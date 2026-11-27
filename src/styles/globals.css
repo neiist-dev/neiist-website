@@ -58,3 +58,9 @@ ul {
   font-size: 0.9rem;
   line-height: 1.6;
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}

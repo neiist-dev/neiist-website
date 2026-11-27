@@ -2611,5 +2611,31 @@
     "error_create": "Não foi possível pré-registar o utilizador.",
     "created_success": "Utilizador IST pré-registado com sucesso.",
     "already_exists": "O utilizador já existe e foi selecionado."
+  },
+  "advent_of_code": {
+    "title": "Advent of Code",
+    "about_title": "O que é o Advent of Code?",
+    "about_text": "O Advent Of Code é um evento que lança desafios diários de programação, desde o dia 1 de dezembro até ao Natal. Estes desafios podem ser resolvidos na linguagem de programação que preferires! Quem obtiver mais pontos no final do evento, ganha!",
+    "prizes_title": "Prémios",
+    "prizes": ["1.º GTA e PS5", "2.º Muitas sweats!!", "3.º Desconto na compra de uma sweat"],
+    "greeting_alt": "Feliz Natal",
+    "sign_up": "Sign Up",
+    "scoreboard_label": "Ver classificação",
+    "join": {
+      "title": "Inscrição no Advent of Code",
+      "intro": "Para participares na classificação do NEIIST, precisas de uma conta no site oficial do Advent of Code e da chave da nossa leaderboard.",
+      "name_notice": "Recomendamos que uses o teu primeiro e último nome, para podermos identificar os vencedores. O nome que definires é mostrado publicamente na classificação desta página.",
+      "steps": [
+        "Cria uma conta ou entra no site oficial do Advent of Code.",
+        "Define o teu nome (primeiro e último) no teu perfil do Advent of Code.",
+        "No Advent of Code, abre “Leaderboard”.",
+        "Cola a chave abaixo no campo para entrar numa leaderboard privada."
+      ],
+      "code_label": "Chave da leaderboard do NEIIST",
+      "code_missing": "A chave da leaderboard ainda não está disponível. Volta a tentar mais tarde ou contacta neiist@tecnico.ulisboa.pt.",
+      "button": "Ir para o Advent of Code",
+      "opens_new_tab": "(abre num novo separador)",
+      "back": "Voltar ao Advent of Code"
+    }
   }
 }

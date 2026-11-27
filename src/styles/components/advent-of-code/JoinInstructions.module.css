@@ -1,0 +1,57 @@
+.page {
+  padding-block: 2rem 4rem;
+  padding-inline: 1rem;
+}
+
+.page h1,
+.page p {
+  margin: 0;
+}
+
+.notice {
+  padding: 0.75rem 1rem;
+  border-inline-start: 4px solid var(--ui-primary);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-hover);
+}
+
+.steps {
+  margin: 0;
+  padding-inline-start: 1.5rem;
+  line-height: 1.6;
+}
+
+.steps li {
+  margin-bottom: 0.5rem;
+}
+
+.code {
+  display: block;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-hover);
+  font-family: monospace;
+  font-size: 1.25rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: fit-content;
+  padding: 0.75rem 2rem;
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-primary);
+  color: var(--ui-text-on-colour);
+}
+
+.cta:hover {
+  background: var(--ui-primary-hover);
+}
+
+.back {
+  width: fit-content;
+}

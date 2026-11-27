@@ -1,0 +1,95 @@
+.hero {
+  --navbar-height: 4rem;
+
+  box-sizing: border-box;
+  min-height: calc(100vh - var(--navbar-height));
+  min-height: calc(100dvh - var(--navbar-height));
+  padding: clamp(0.25rem, 1vh, 0.75rem) clamp(1rem, 3vw, 2.5rem) clamp(0.5rem, 1.5vh, 1rem);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(0.5rem, 1.5vh, 1rem);
+}
+
+.hero .title {
+  background: linear-gradient(90deg, var(--primary-colour), var(--quaternary-colour));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  width: fit-content;
+}
+
+.content {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 2rem;
+}
+
+.description {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 1.25rem;
+}
+
+.description p {
+  margin: 0;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 0.75rem;
+}
+
+.side p {
+  margin: 0;
+}
+
+.description h2,
+.side h2 {
+  margin-bottom: 0;
+}
+
+.imageWrapper {
+  position: relative;
+  flex: 1;
+  min-height: 6rem;
+}
+
+.imageContain {
+  object-fit: contain;
+  object-position: center bottom;
+}
+
+.imageCover {
+  object-fit: cover;
+  object-position: center;
+}
+
+.signUp {
+  align-self: center;
+  background: var(--primary-colour);
+  color: var(--ui-text-on-colour);
+  padding: 0.75rem 3rem;
+  border-radius: 0.5rem;
+  text-align: center;
+}
+
+.arrowDown {
+  align-self: center;
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+@media (max-width: 800px) {
+  .content {
+    grid-template-columns: 1fr;
+  }
+  .imageWrapper {
+    flex: none;
+    height: 14rem;
+  }
+}
