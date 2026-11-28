@@ -1,26 +1,33 @@
-import Link from "next/link";
+"use client";
+
+import { usePathname, useRouter } from "next/navigation";
 import { FiExternalLink } from "react-icons/fi";
-import { Container, Heading, Stack, Text } from "@neiist/ui";
-import styles from "@/styles/components/advent-of-code/JoinInstructions.module.css";
+import { Modal, Stack, Text } from "@neiist/ui";
+import styles from "@/styles/components/advent-of-code/JoinModal.module.css";
 import type { Dictionary } from "@/i18n/dictionaries";
 
-interface JoinInstructionsProps {
+interface JoinModalProps {
   dict: Dictionary["advent_of_code"]["join"];
   joinCode: string | null;
   aocUrl: string;
-  backHref: string;
 }
 
-export default function JoinInstructions({
-  dict,
-  joinCode,
-  aocUrl,
-  backHref,
-}: JoinInstructionsProps) {
+export default function JoinModal({ dict, joinCode, aocUrl }: JoinModalProps) {
+  const router = useRouter();
+  const pathname = usePathname();
+
+  // The modal is open while the URL has ?join=1, so closing it just removes the parameter
+  const close = () => router.replace(pathname, { scroll: false });
+
   return (
-    <Container size="md" className={styles.page}>
-      <Stack gap="lg">
-        <Heading level={1}>{dict.title}</Heading>
+    <Modal
+      open
+      onClose={close}
+      title={dict.title}
+      closeLabel={dict.close}
+      size="md"
+      className={styles.modal}>
+      <Stack gap="lg" className={styles.root}>
         <Stack gap="sm">
           <Text size="sm">{dict.intro}</Text>
           <div role="note" className={styles.notice}>
@@ -43,6 +50,7 @@ export default function JoinInstructions({
           <Text>{dict.code_missing}</Text>
         )}
 
+        {/* TODO(ui): use the lib Button once it supports href (this opens an external site) */}
         <a
           href={aocUrl}
           target="_blank"
@@ -52,11 +60,7 @@ export default function JoinInstructions({
           {dict.button}
           <FiExternalLink aria-hidden="true" />
         </a>
-
-        <Link href={backHref} className={styles.back}>
-          {dict.back}
-        </Link>
       </Stack>
-    </Container>
+    </Modal>
   );
 }

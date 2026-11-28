@@ -1,13 +1,3 @@
-.page {
-  padding-block: 2rem 4rem;
-  padding-inline: 1rem;
-}
-
-.page h1,
-.page p {
-  margin: 0;
-}
-
 .notice {
   padding: 0.75rem 1rem;
   border-inline-start: 4px solid var(--ui-primary);
@@ -22,7 +12,7 @@
 }
 
 .steps li {
-  margin-bottom: 0.5rem;
+  margin-bottom: 0.25rem;
 }
 
 .code {
@@ -52,6 +42,11 @@
   background: var(--ui-primary-hover);
 }
 
-.back {
-  width: fit-content;
+.root p {
+  margin: 0;
+}
+
+dialog .modal {
+  max-block-size: 90vh;
+  max-block-size: 90dvh;
 }

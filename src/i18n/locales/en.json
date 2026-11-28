@@ -2628,19 +2628,19 @@
     "scoreboard_label": "View leaderboard",
     "join": {
       "title": "Advent of Code sign-up",
-      "intro": "To take part in the NEIIST leaderboard, you need an account on the official Advent of Code website and our leaderboard key.",
+      "intro": "To take part in the NEIIST leaderboard, you need an account on the official Advent of Code website and our leaderboard join code.",
       "name_notice": "We recommend using your first and last name so we can identify the winners. The name you set is shown publicly on this page's leaderboard.",
       "steps": [
         "Create an account or log in on the official Advent of Code website.",
-        "Set your name (first and last) in your Advent of Code profile.",
-        "On Advent of Code, open “Leaderboard”.",
-        "Paste the key below into the field to join a private leaderboard."
+        "Set your name (first and last) in your profile.",
+        "On Advent of Code, open “Leaderboards”.",
+        "Paste the code below into the field to join a private leaderboard."
       ],
-      "code_label": "NEIIST leaderboard key",
-      "code_missing": "The leaderboard key is not available yet. Please try again later or contact neiist@tecnico.ulisboa.pt.",
+      "code_label": "Leaderboard join code:",
+      "code_missing": "The leaderboard join code is not available yet. Please try again later or contact neiist@tecnico.ulisboa.pt.",
       "button": "Go to Advent of Code",
       "opens_new_tab": "(opens in a new tab)",
-      "back": "Back to Advent of Code"
+      "close": "Close"
     }
   }
 }

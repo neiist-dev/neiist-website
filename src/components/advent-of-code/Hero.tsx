@@ -53,7 +53,7 @@ export default function Hero({ dict, basePath }: HeroProps) {
         </aside>
       </div>
 
-      <Link href={`${basePath}/advent-of-code/join`} className={styles.signUp}>
+      <Link href={`${basePath}/advent-of-code?join=1`} scroll={false} className={styles.signUp}>
         {dict.sign_up}
       </Link>
 

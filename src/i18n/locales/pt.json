@@ -2627,15 +2627,15 @@
       "name_notice": "Recomendamos que uses o teu primeiro e último nome, para podermos identificar os vencedores. O nome que definires é mostrado publicamente na classificação desta página.",
       "steps": [
         "Cria uma conta ou entra no site oficial do Advent of Code.",
-        "Define o teu nome (primeiro e último) no teu perfil do Advent of Code.",
-        "No Advent of Code, abre “Leaderboard”.",
+        "Define o teu nome (primeiro e último) no teu perfil.",
+        "No Advent of Code, abre “Leaderboards”.",
         "Cola a chave abaixo no campo para entrar numa leaderboard privada."
       ],
-      "code_label": "Chave da leaderboard do NEIIST",
+      "code_label": "Chave da leaderboard:",
       "code_missing": "A chave da leaderboard ainda não está disponível. Volta a tentar mais tarde ou contacta neiist@tecnico.ulisboa.pt.",
       "button": "Ir para o Advent of Code",
       "opens_new_tab": "(abre num novo separador)",
-      "back": "Voltar ao Advent of Code"
+      "close": "Fechar"
     }
   }
 }
