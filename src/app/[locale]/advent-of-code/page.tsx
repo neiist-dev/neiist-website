@@ -7,6 +7,10 @@ import { requireUser } from "@/lib/auth";
 import { getDictionary, type Dictionary } from "@/i18n/dictionaries";
 import { defaultLocale, isValidLocale, LocaleParams } from "@/i18n/i18n-config";
 
+// The page reads params and searchParams at the top level, so it can't be an instant navigation.
+// TODO(confirm): revisit when the leaderboard streams in (Part 5).
+export const instant = false;
+
 const mockLeaderboard = [
   { rank: 1, name: "MiguelR", stars: 11, points: 1920 },
   { rank: 2, name: "ÍrisE", stars: 6, points: 1750 },

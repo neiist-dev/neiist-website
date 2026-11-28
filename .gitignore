@@ -40,3 +40,5 @@ next-env.d.ts
 .DS_Store
 
 certificates
+
+.aoc-raw.json
