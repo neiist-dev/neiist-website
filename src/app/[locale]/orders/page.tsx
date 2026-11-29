@@ -57,14 +57,14 @@ async function OrdersManagementContent({ params, searchParams }: PageProps) {
         basePath={`/${locale}`}
         isArchive={isArchive}
         canEdit={canEditOrder}
-        canOverride={canDeleteOrder}
+        canDelete={canDeleteOrder}
       />
       {selectedOrder && (
         <OrderDetailOverlay
           order={selectedOrder}
           canManage={canEditOrder}
           canDeliver={canDeliver}
-          canOverride={canDeleteOrder}
+          canDelete={canDeleteOrder}
           basePath={overlayBasePath}
           dict={dict.order_details}
         />

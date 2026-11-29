@@ -11,7 +11,6 @@ import {
   FiMail,
   FiClock,
   FiEye,
-  FiCheckCircle,
   FiPackage,
   FiTruck,
   FiXCircle,
@@ -91,7 +90,7 @@ interface OrdersTableProps {
   basePath: string;
   isArchive?: boolean;
   canEdit?: boolean;
-  canOverride?: boolean;
+  canDelete?: boolean;
 }
 
 interface FilterState {
@@ -108,7 +107,7 @@ export default function OrdersTable({
   basePath,
   isArchive = false,
   canEdit = false,
-  canOverride = false,
+  canDelete = false,
 }: OrdersTableProps) {
   const router = useRouter();
   const [editingOrder, setEditingOrder] = useState<Order | null>(null);
@@ -298,7 +297,7 @@ export default function OrdersTable({
           onClick={() => handleRowClick(order.order_number)}>
           Ver Detalhes
         </DropdownMenu.Item>
-        {(canEdit || canOverride) && order.status !== "cancelled" && (
+        {canEdit && order.status !== "cancelled" && (
           <DropdownMenu.Item icon={<FiEdit2 size={14} />} onClick={() => setEditingOrder(order)}>
             {dict.edit_order}
           </DropdownMenu.Item>
@@ -330,13 +329,6 @@ export default function OrdersTable({
             </DropdownMenu.Item>
           ))}
         <DropdownMenu.Divider />
-        {order.status === "pending" && (
-          <DropdownMenu.Item
-            icon={<FiCheckCircle size={14} />}
-            onClick={() => handleSingleStatusChange(order.order_number, "paid")}>
-            {dict.mark_paid}
-          </DropdownMenu.Item>
-        )}
         {order.status === "paid" && !isTicketOrder(order) && (
           <DropdownMenu.Item
             icon={<FiPackage size={14} />}
@@ -351,20 +343,21 @@ export default function OrdersTable({
             {dict.mark_delivered}
           </DropdownMenu.Item>
         )}
-        {(order.status === "pending" || canOverride) && order.status !== "cancelled" && (
-          <>
-            <DropdownMenu.Divider />
-            <DropdownMenu.Item
-              icon={<FiXCircle size={14} />}
-              destructive
-              onClick={() => handleSingleStatusChange(order.order_number, "cancelled")}>
-              {dict.cancel_orders}
-            </DropdownMenu.Item>
-          </>
-        )}
+        {order.status !== "cancelled" &&
+          (order.status === "pending" ? canEdit || canDelete : canDelete) && (
+            <>
+              <DropdownMenu.Divider />
+              <DropdownMenu.Item
+                icon={<FiXCircle size={14} />}
+                destructive
+                onClick={() => handleSingleStatusChange(order.order_number, "cancelled")}>
+                {dict.cancel_orders}
+              </DropdownMenu.Item>
+            </>
+          )}
       </>
     ),
-    [dict, handleRowClick, canEdit, canOverride, handleClearSinglePickupDeadline]
+    [dict, handleRowClick, canEdit, canDelete, handleClearSinglePickupDeadline]
   );
 
   const selectedOrdersList = useMemo(
@@ -753,11 +746,6 @@ export default function OrdersTable({
                   </DropdownMenu.Trigger>
                   <DropdownMenu.Content align="end" mobileTitle="Alterar Estado">
                     <DropdownMenu.Item
-                      icon={<FiCheckCircle size={14} />}
-                      onClick={() => handleBulkStatusChange("paid")}>
-                      {dict.mark_paid}
-                    </DropdownMenu.Item>
-                    <DropdownMenu.Item
                       icon={<FiPackage size={14} />}
                       onClick={() => handleBulkStatusChange("ready")}>
                       {dict.mark_ready}
@@ -768,7 +756,8 @@ export default function OrdersTable({
                       {dict.mark_delivered}
                     </DropdownMenu.Item>
                     {selectedOrdersList.some((o) => o.status !== "cancelled") &&
-                      (canOverride || selectedOrdersList.every((o) => o.status === "pending")) && (
+                      (canDelete ||
+                        (canEdit && selectedOrdersList.every((o) => o.status === "pending"))) && (
                         <>
                           <DropdownMenu.Divider />
                           <DropdownMenu.Item

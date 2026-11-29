@@ -4,6 +4,7 @@ import { Order } from "@/types/shop/order";
 import { getOrderByNumber } from "@/lib/db/repositories/shop.repository";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/security/permissions";
+import { sanitizeOrder } from "@/utils/shop/shopUtils";
 
 function isOrderOwner(order: Order, user: User) {
   return order.user_istid === user.istid;
@@ -25,6 +26,9 @@ export async function GET(
 
   if (!isOrderOwner(order, user) && !hasPermission(user, "orders:read"))
     return NextResponse.json({ error: "Insufficient permissions" }, { status: 403 });
+
+  if (!isOrderOwner(order, user) && !hasPermission(user, "orders:read_customer"))
+    return NextResponse.json(sanitizeOrder(order));
 
   return NextResponse.json(order);
 }

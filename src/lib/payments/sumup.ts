@@ -181,35 +181,28 @@ type SumUpCheckOutcome =
 
 async function authorizeAndCheckSumUpCheckout(params: {
   checkoutId: string;
+  orderNumber: string;
   expectedAmount: number;
   expectedReference?: string | null;
   applePayToken?: ApplePayPaymentToken;
 }): Promise<SumUpCheckOutcome> {
-  const { checkoutId, expectedAmount, expectedReference, applePayToken } = params;
+  const { checkoutId, orderNumber, expectedAmount, expectedReference, applePayToken } = params;
 
   if (applePayToken) {
-    const amount = Math.round(expectedAmount * 100) / 100;
-    const result = await fetch(`https://api.sumup.com/v0.1/checkouts/${checkoutId}`, {
-      method: "PUT",
-      headers: {
-        Authorization: `Bearer ${process.env.SUMUP_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        payment_type: "apple_pay",
-        id: checkoutId,
-        amount,
-        currency: "EUR",
-        apple_pay: { token: applePayToken },
-      }),
-    });
-
-    if (!result.ok)
+    try {
+      await withSumUp((client) =>
+        client.checkouts.process(encodeURIComponent(checkoutId), {
+          payment_type: "apple_pay",
+          apple_pay: { token: applePayToken },
+        })
+      );
+    } catch (err) {
       return {
         kind: "error",
         error: "Apple Pay processing failed",
-        statusCode: result.status,
+        statusCode: getErrorStatus(err),
       };
+    }
   }
 
   let checkout: SumUpCheckout;
@@ -239,6 +232,14 @@ async function authorizeAndCheckSumUpCheckout(params: {
     return { kind: "error", error: "Payment amount mismatch", statusCode: 400 };
 
   if (expectedReference && expectedReference !== checkoutId)
+    return {
+      kind: "error",
+      error: "Payment session does not match order",
+      statusCode: 400,
+    };
+
+  const checkoutRef = String(checkout.checkout_reference ?? "").trim();
+  if (!checkoutRef || (checkoutRef !== orderNumber && !checkoutRef.startsWith(`${orderNumber}-`)))
     return {
       kind: "error",
       error: "Payment session does not match order",
@@ -288,6 +289,7 @@ export async function verifyAndSettleSumUpCheckout({
 
   const outcome = await authorizeAndCheckSumUpCheckout({
     checkoutId,
+    orderNumber: target.order_number,
     expectedAmount: Number(target.total_amount),
     expectedReference: session ? session.reference : order!.payment_reference,
     applePayToken,

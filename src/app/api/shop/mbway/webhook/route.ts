@@ -19,15 +19,16 @@ export async function POST(req: NextRequest) {
     const totalAmount = cached?.totalAmount ?? "0.00";
 
     const signature = req.headers.get("X-Ifthenpay-Signature");
-    if (signature && orderNumber) {
-      const isValid = verifyMbWayNotificationSignature(
-        signature,
-        orderNumber,
-        totalAmount,
-        RequestId
-      );
-      if (!isValid) return NextResponse.json({ error: "Invalid signature" }, { status: 403 });
-    }
+    if (!signature || !orderNumber)
+      return NextResponse.json({ error: "Invalid signature" }, { status: 403 });
+
+    const isValid = verifyMbWayNotificationSignature(
+      signature,
+      orderNumber.slice(0, 15),
+      totalAmount,
+      RequestId
+    );
+    if (!isValid) return NextResponse.json({ error: "Invalid signature" }, { status: 403 });
 
     await handleMbWayStatusUpdate({
       requestId: RequestId,
