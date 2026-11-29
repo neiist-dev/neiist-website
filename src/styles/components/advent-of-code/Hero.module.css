@@ -1,13 +1,20 @@
 .hero {
   --navbar-height: 4rem;
+  --hero-bg: #101022;
+  --hero-fg: #f3f4f6;
+  --hero-accent: #16a34a;
+
+  --ui-fg: var(--hero-fg);
 
   box-sizing: border-box;
   min-height: calc(100vh - var(--navbar-height));
   min-height: calc(100dvh - var(--navbar-height));
-  padding: clamp(0.25rem, 1vh, 0.75rem) clamp(1rem, 3vw, 2.5rem) clamp(0.5rem, 1.5vh, 1rem);
+  padding: 1.8rem clamp(1rem, 3vw, 2.5rem);
   display: flex;
   flex-direction: column;
-  gap: clamp(0.5rem, 1.5vh, 1rem);
+  gap: 0.25rem;
+  background: var(--hero-bg);
+  color: var(--hero-fg);
 }
 
 .hero .title {
@@ -19,77 +26,71 @@
 }
 
 .content {
-  flex: 1;
-  min-height: 0;
   display: grid;
   grid-template-columns: 2fr 1fr;
   gap: 2rem;
 }
 
-.description {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  gap: 1.25rem;
-}
-
-.description p {
-  margin: 0;
-}
-
+.description,
 .side {
   display: flex;
   flex-direction: column;
-  min-height: 0;
-  gap: 0.75rem;
+  gap: 0.25rem;
 }
 
+.description p,
 .side p {
   margin: 0;
+  line-height: 1.4;
 }
 
-.description h2,
 .side h2 {
   margin-bottom: 0;
+  font-size: clamp(1.25rem, 3vh, 1.75rem);
+  color: var(--hero-accent);
 }
 
-.imageWrapper {
-  position: relative;
+.treeSlot {
   flex: 1;
-  min-height: 6rem;
-}
-
-.imageContain {
-  object-fit: contain;
-  object-position: center bottom;
-}
-
-.imageCover {
-  object-fit: cover;
-  object-position: center;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .signUp {
   align-self: center;
   background: var(--primary-colour);
   color: var(--ui-text-on-colour);
-  padding: 0.75rem 3rem;
+  padding: 0.4rem 2rem;
   border-radius: 0.5rem;
   text-align: center;
 }
 
 .arrowDown {
   align-self: center;
-  font-size: 1.5rem;
+  font-size: 1.25rem;
   line-height: 1;
+  color: var(--hero-fg);
 }
 
 @media (max-width: 800px) {
   .content {
     grid-template-columns: 1fr;
+    gap: 1rem;
   }
-  .imageWrapper {
-    flex: none;
-    height: 14rem;
+}
+
+/* Desktop: the hero is exactly one screen tall, and the tree slot is a size
+   container so the tree can scale to fill whatever space is left */
+@media (min-width: 801px) {
+  .hero {
+    height: calc(100vh - var(--navbar-height));
+    height: calc(100dvh - var(--navbar-height));
+    overflow: hidden;
+  }
+
+  .treeSlot {
+    container-type: size;
   }
 }

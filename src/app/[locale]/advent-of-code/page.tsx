@@ -1,48 +1,71 @@
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
 import { connection } from "next/server";
 import Hero from "@/components/advent-of-code/Hero";
 import JoinModal from "@/components/advent-of-code/JoinModal";
 import ScoreBoard from "@/components/advent-of-code/ScoreBoard";
-import { AocError, getLeaderboard, YEAR, type AocErrorKind } from "@/lib/aoc";
+import Tree from "@/components/advent-of-code/Tree";
+import { rowStates } from "@/lib/aggregate";
+import { AocError, DAYS, getLeaderboard, YEAR, type AocErrorKind } from "@/lib/aoc";
 import { requireUser } from "@/lib/auth";
 import { getDictionary, type Dictionary } from "@/i18n/dictionaries";
 import { defaultLocale, isValidLocale, LocaleParams } from "@/i18n/i18n-config";
+import type { Member } from "@/types/adventOfCode";
 
 // The page reads params at the top level, so it can't be an instant navigation.
-// The leaderboard itself streams in through <Suspense> (see <Leaderboard>).
+// The leaderboard and the tree stream in through <Suspense>.
 export const instant = false;
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
 // Fetch/parse/cache failures become an error state instead of breaking the page.
-async function loadEntries(): Promise<{
-  entries: { rank: number; name: string; stars: number; points: number }[];
-  errorKind: AocErrorKind | "unknown" | null;
-}> {
-  // Opt out of prerendering: the data comes from Redis (15 min cache), not from the build
-  await connection();
+// cache() makes the tree and the table share one call per request.
+const loadMembers = cache(
+  async (): Promise<{ members: Member[]; errorKind: AocErrorKind | "unknown" | null }> => {
+    // Opt out of prerendering: the data comes from Redis (15 min cache), not from the build
+    await connection();
 
-  try {
-    const members = await getLeaderboard();
-    const entries = members.map((member, index) => ({
-      rank: index + 1,
-      name: member.name,
-      stars: member.stars,
-      points: member.score,
-    }));
-    return { entries, errorKind: null };
-  } catch (error) {
-    console.error("[aoc]", error);
-    return { entries: [], errorKind: error instanceof AocError ? error.kind : "unknown" };
+    try {
+      return { members: await getLeaderboard(), errorKind: null };
+    } catch (error) {
+      console.error("[aoc]", error);
+      return { members: [], errorKind: error instanceof AocError ? error.kind : "unknown" };
+    }
   }
-}
+);
 
 // Loads the leaderboard on the server; the page shell does not wait for it
 async function Leaderboard({ dict }: { dict: Dictionary["advent_of_code"] }) {
-  const { entries, errorKind } = await loadEntries();
+  const { members, errorKind } = await loadMembers();
+  const entries = members.map((member, index) => ({
+    rank: index + 1,
+    name: member.name,
+    stars: member.stars,
+    points: member.score,
+  }));
   const error = errorKind ? dict.error[errorKind] : null;
 
   return <ScoreBoard entries={entries} error={error} />;
+}
+
+/* Testar a árvore acesa a meio:
+async function ProgressTree({ dict }: { dict: Dictionary["advent_of_code"]["tree"] }) {
+  await loadMembers();
+  // TEMP preview: remove before committing
+  return <Tree lit={rowStates([{ days: [2, 2, 1] }], DAYS)} dict={dict} />;
+}
+*/
+
+/* Testar a árvore toda acesa:
+async function ProgressTree({ dict }: { dict: Dictionary["advent_of_code"]["tree"] }) {
+  await loadMembers();
+  // TEMP preview: remove before committing
+  return <Tree lit={Array<boolean>(DAYS * 2).fill(true)} dict={dict} />;
+}
+*/
+
+async function ProgressTree({ dict }: { dict: Dictionary["advent_of_code"]["tree"] }) {
+  const { members } = await loadMembers();
+  return <Tree lit={rowStates(members, DAYS)} dict={dict} />;
 }
 
 // Renders the sign-up modal only when the URL has ?join=1 and the user is logged in
@@ -87,7 +110,15 @@ export default async function AdventOfCodePage({
 
   return (
     <>
-      <Hero dict={dict.advent_of_code} basePath={`/${locale}`} />
+      <Hero
+        dict={dict.advent_of_code}
+        basePath={`/${locale}`}
+        tree={
+          <Suspense fallback={<Tree lit={rowStates([], DAYS)} dict={dict.advent_of_code.tree} />}>
+            <ProgressTree dict={dict.advent_of_code.tree} />
+          </Suspense>
+        }
+      />
       <Suspense fallback={<ScoreBoard entries={[]} loadingText={dict.advent_of_code.loading} />}>
         <Leaderboard dict={dict.advent_of_code} />
       </Suspense>

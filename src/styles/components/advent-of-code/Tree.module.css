@@ -1,0 +1,70 @@
+.wrapper {
+  position: relative;
+}
+
+.tree {
+  margin: 0;
+  padding: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: clamp(0.4rem, 2.8vw, 0.9rem);
+  line-height: 1.1;
+  text-align: center;
+  white-space: pre;
+}
+
+/* Desktop: the largest size that fits the free space of the hero */
+@media (min-width: 801px) {
+  .tree {
+    font-size: min(2.95cqh, 3.2cqw);
+  }
+}
+
+.row {
+  display: block;
+}
+
+.dim {
+  color: #414141;
+}
+
+.base {
+  color: #666666;
+}
+
+.leaf {
+  color: #009900;
+}
+
+.orange {
+  color: #ff9900;
+}
+
+.blue {
+  color: #4a90ff;
+}
+
+.red {
+  color: #ff3333;
+}
+
+.silver {
+  color: #9999cc;
+}
+
+.gold,
+.topperLit {
+  color: #ffff66;
+  text-shadow: 0 0 5px #ffff66;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  list-style: none;
+}

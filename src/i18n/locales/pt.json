@@ -2615,7 +2615,7 @@
   "advent_of_code": {
     "title": "Advent of Code",
     "about_title": "O que é o Advent of Code?",
-    "about_text": "O Advent Of Code é um evento que lança desafios diários de programação, desde o dia 1 de dezembro até ao Natal. Estes desafios podem ser resolvidos na linguagem de programação que preferires! Quem obtiver mais pontos no final do evento, ganha!",
+    "about_text": "O Advent of Code é um evento de programação com um desafio novo por dia, de 1 a 12 de dezembro. Cada dia tem duas partes: resolver a primeira dá uma estrela e a segunda, que só abre depois da primeira, dá outra. Os desafios podem ser resolvidos na linguagem de programação que preferires. Os pontos dependem da rapidez com que resolves e ganha quem tiver mais no final do evento. Faz já sign up e entra na leaderboard do NEIIST!",
     "prizes_title": "Prémios",
     "prizes": ["1.º GTA e PS5", "2.º Muitas sweats!!", "3.º Desconto na compra de uma sweat"],
     "greeting_alt": "Feliz Natal",
@@ -2645,6 +2645,11 @@
       "cache": "A cache da leaderboard (Redis) não está disponível.",
       "unknown": "Não foi possível carregar a leaderboard."
     },
-    "loading": "A carregar a leaderboard…"
+    "loading": "A carregar a leaderboard…",
+    "tree": {
+      "label": "Árvore de progresso do Advent of Code",
+      "row_done": "Dia {day}, parte {part}: concluída por alguém",
+      "row_pending": "Dia {day}, parte {part}: por concluir"
+    }
   }
 }

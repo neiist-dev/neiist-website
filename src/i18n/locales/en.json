@@ -2620,7 +2620,7 @@
   "advent_of_code": {
     "title": "Advent of Code",
     "about_title": "What is Advent of Code?",
-    "about_text": "Advent of Code is an event featuring daily coding challenges from December 1st until Christmas. You can solve these challenges in any programming language you like! Whoever scores the most points by the end wins!",
+    "about_text": "Advent of Code is a programming event with a new puzzle every day, from December 1st to 12th. Each day has two parts: solving the first earns a star, and the second, which only unlocks after the first, earns another. The puzzles can be solved in any programming language you prefer. Points depend on how fast you solve them, and whoever has the most at the end of the event wins. Sign up now and join the NEIIST leaderboard!",
     "prizes_title": "Prizes",
     "prizes": ["1st GTA and PS5", "2nd Lots of sweatshirts!!", "3rd Discount on a sweatshirt"],
     "greeting_alt": "Merry Christmas",
@@ -2650,6 +2650,11 @@
       "cache": "The leaderboard cache (Redis) is not available.",
       "unknown": "Could not load the leaderboard."
     },
-    "loading": "Loading the leaderboard…"
+    "loading": "Loading the leaderboard…",
+    "tree": {
+      "label": "Advent of Code progress tree",
+      "row_done": "Day {day}, part {part}: done by someone",
+      "row_pending": "Day {day}, part {part}: not done"
+    }
   }
 }
