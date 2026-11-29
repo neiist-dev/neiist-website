@@ -75,7 +75,7 @@ interface OrderDetailOverlayProps {
   order: Order | null;
   canManage?: boolean;
   canDeliver?: boolean;
-  canOverride?: boolean;
+  canDelete?: boolean;
   basePath: string;
   dict: Dictionary["order_details"];
 }
@@ -84,7 +84,7 @@ export default function OrderDetailOverlay({
   order: initialOrder,
   canManage = false,
   canDeliver = false,
-  canOverride = false,
+  canDelete = false,
   basePath,
   dict,
 }: OrderDetailOverlayProps) {
@@ -286,10 +286,8 @@ export default function OrderDetailOverlay({
     canTransitionOrderStatus(order.status, "delivered", isTicket);
   const canCancel =
     order.status !== "cancelled" &&
-    (canManage || canOverride) &&
-    (canTransitionOrderStatus(order.status, "cancelled", isTicket) || canOverride) &&
-    (order.status === "pending" || canOverride);
-  const userCanCancel = !canManage && !canOverride && order.status === "pending";
+    (order.status === "pending" ? canManage || canDelete : canDelete);
+  const userCanCancel = !canManage && !canDelete && order.status === "pending";
 
   const paymentDisplay = getPaymentDisplay(order, dict);
 
@@ -607,43 +605,41 @@ export default function OrderDetailOverlay({
           </div>
         )}
 
-        {canManage ? (
+        {canManage || canDelete ? (
           <div className={styles.modalFooter}>
             <div className={styles.footerLeft}>
-              {!isCancelled && isPaidOrBeyond && (
-                <>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() =>
-                      setPendingConfirm({
-                        title: dict.resend_email,
-                        message: dict.confirm_resend_email,
-                        onConfirm: handleResendEmail,
-                      })
-                    }
-                    disabled={emailSending}>
-                    <FiMail className={styles.btnIcon} />
-                    {emailSending ? dict.saving : dict.resend_email}
-                  </Button>
+              {canManage && Boolean(order.customer_email) && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    setPendingConfirm({
+                      title: dict.resend_email,
+                      message: dict.confirm_resend_email,
+                      onConfirm: handleResendEmail,
+                    })
+                  }
+                  disabled={emailSending}>
+                  <FiMail className={styles.btnIcon} />
+                  {emailSending ? dict.saving : dict.resend_email}
+                </Button>
+              )}
 
-                  {hasEventHook && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        setPendingConfirm({
-                          title: dict.retry_registration,
-                          message: dict.confirm_retry_registration,
-                          onConfirm: handleRetryHook,
-                        })
-                      }
-                      disabled={retryingHook}>
-                      <FiRefreshCw className={styles.btnIcon} />
-                      {retryingHook ? dict.saving : dict.retry_registration}
-                    </Button>
-                  )}
-                </>
+              {canManage && !isCancelled && isPaidOrBeyond && hasEventHook && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    setPendingConfirm({
+                      title: dict.retry_registration,
+                      message: dict.confirm_retry_registration,
+                      onConfirm: handleRetryHook,
+                    })
+                  }
+                  disabled={retryingHook}>
+                  <FiRefreshCw className={styles.btnIcon} />
+                  {retryingHook ? dict.saving : dict.retry_registration}
+                </Button>
               )}
             </div>
 

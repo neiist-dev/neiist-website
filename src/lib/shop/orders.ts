@@ -141,7 +141,8 @@ async function promoteRedisCheckoutSession(
   session: CheckoutSessionData,
   reference: string,
   paymentMethodOverride?: PaymentMethod,
-  verifiedBy: string | null = null
+  verifiedBy: string | null = null,
+  receivedBy: string | null = null
 ): Promise<Order | null> {
   const effectiveMethod = paymentMethodOverride ?? session.payment_method;
   if (!effectiveMethod) return null;
@@ -154,6 +155,7 @@ async function promoteRedisCheckoutSession(
       reference,
       amount: session.total_amount,
       shiftId: session.shift_id ?? null,
+      receivedBy,
       verifiedBy,
     }),
     async (createdOrder) => {
@@ -395,7 +397,8 @@ export async function finalizePaidOrders({
           session,
           reference ?? "",
           effectiveMethod,
-          verifiedBy
+          verifiedBy,
+          receivedBy ?? null
         );
         if (!promoted) {
           return { success: false, error: "Failed to promote order", statusCode: 500 };

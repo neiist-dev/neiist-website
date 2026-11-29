@@ -6,7 +6,6 @@ import { hasPermission } from "@/lib/security/permissions";
 import {
   getAllOrders,
   getOrderByNumber,
-  getOrderItemById,
   setOrderItemStatus,
   setOrderItemsStatusBatch,
   cancelOrder,
@@ -18,12 +17,12 @@ import { OrderStatus } from "@/types/shop/orderStatus";
 import {
   PaymentMethod,
   POS_PAYMENT_VERIFIED_BY,
-  isPaymentMethod,
   isPaymentMethodAllowedForChannel,
 } from "@/types/shop/payment";
 import { sendEmail } from "@/lib/email";
 import {
   formatPickupDeadline,
+  getAutoCancelledOrderEmailTemplate,
   getPaidOrderEmailTemplate,
   getPendingOrderEmailTemplate,
   getStatusUpdateOrderEmailTemplate,
@@ -81,9 +80,8 @@ export async function setOrderStatusAction(
   }
 
   if (nextStatus === "delivered") {
-    if (!canDeliver && !canWrite && !canOverride)
-      throw new Error("Forbidden: orders:deliver required");
-  } else if (!canWrite && !canOverride) {
+    if (!canDeliver && !canWrite) throw new Error("Forbidden: orders:deliver required");
+  } else if (!canWrite) {
     throw new Error("Forbidden: orders:write required");
   }
 
@@ -127,35 +125,19 @@ export async function updateOrderAction(
   orderNumber: string,
   updates: Record<string, unknown>
 ): Promise<Order> {
-  const session = await requireUser();
-  const user = session.user;
-  const canWrite = hasPermission(user, "orders:write");
-  const canOverride = hasPermission(user, "orders:override");
-  if (!canWrite && !canOverride) throw new Error("Forbidden: orders:write required");
+  const session = await requirePermission("orders:write");
+  const { user } = session;
 
   const order = await getOrderByNumber(orderNumber);
   if (!order) throw new Error("Order not found");
   if (updates.pickup_deadline !== undefined && order.status === "cancelled")
     throw new Error("Cannot set pickup deadline on a cancelled order");
 
-  const allowedFields = [
-    "delivered_at",
-    "delivered_by",
-    "notes",
-    "payment_reference",
-    "pickup_deadline",
-    "campus",
-    "nif",
-  ];
+  const allowedFields = ["notes", "pickup_deadline", "campus", "nif"];
 
   const filteredUpdates: Record<string, unknown> = {};
   for (const key of allowedFields) {
     if (updates[key] !== undefined) filteredUpdates[key] = updates[key];
-  }
-
-  if (updates.payment_method !== undefined) {
-    if (!isPaymentMethod(updates.payment_method)) throw new Error("Invalid payment method");
-    filteredUpdates.payment_method = updates.payment_method;
   }
 
   if (updates.customer_nif !== undefined) filteredUpdates.nif = updates.customer_nif;
@@ -217,7 +199,6 @@ export async function cancelOrderAction(orderNumber: string): Promise<boolean> {
   const user = session.user;
   const canWrite = hasPermission(user, "orders:write");
   const canDelete = hasPermission(user, "orders:delete");
-  const canOverride = hasPermission(user, "orders:override");
   const canPos = hasPermission(user, "pos:access");
 
   const order = await getOrderByNumber(orderNumber);
@@ -230,7 +211,7 @@ export async function cancelOrderAction(orderNumber: string): Promise<boolean> {
     if (!canDelete)
       throw new Error("Forbidden: orders:delete required to cancel a non-pending order");
   } else {
-    if (!canWrite && !canDelete && !canOverride && !canPos && !isOwner)
+    if (!canWrite && !canDelete && !canPos && !isOwner)
       throw new Error("Forbidden: orders:write, orders:delete, or pos:access required");
   }
 
@@ -248,40 +229,17 @@ export async function setOrderItemStatusAction(
   orderItemId: number,
   status: OrderStatus
 ): Promise<Order | null> {
+  if (status === "paid") throw new Error("Use settlePosOrderAction to mark order as paid");
+  if (status === "cancelled") throw new Error("Use cancelOrderAction to cancel an order");
+
   const session = await requireUser();
-  const canOverride = hasPermission(session.user, "orders:override");
   const canWrite = hasPermission(session.user, "orders:write");
-  const canDelete = hasPermission(session.user, "orders:delete");
   const canDeliver = hasPermission(session.user, "orders:deliver");
 
-  if (status === "cancelled") {
-    const item = await getOrderItemById(orderItemId);
-    if (!item) throw new Error("Order item not found");
-
-    if (item.status === "cancelled") throw new Error("Order item is already cancelled");
-
-    if (item.status !== "pending") {
-      if (!canDelete)
-        throw new Error("Forbidden: orders:delete required to cancel a non-pending order item");
-    } else {
-      if (!canWrite && !canDelete && !canOverride)
-        throw new Error("Forbidden: orders:write or orders:delete required to cancel item");
-    }
-
-    const updatedOrder = await setOrderItemStatus(orderItemId, status, session.user.istid);
-    revalidateTag("orders", "max");
-    if (updatedOrder?.order_number) revalidateTag(`order-${updatedOrder.order_number}`, "max");
-
-    revalidatePath("/orders");
-    revalidatePath("/my-orders");
-    return updatedOrder ?? null;
-  }
-
   if (status === "delivered") {
-    if (!canDeliver && !canWrite && !canOverride)
-      throw new Error("Forbidden: orders:deliver required");
+    if (!canDeliver && !canWrite) throw new Error("Forbidden: orders:deliver required");
   } else {
-    if (!canWrite && !canOverride) throw new Error("Forbidden: orders:write required");
+    if (!canWrite) throw new Error("Forbidden: orders:write required");
   }
 
   const updatedOrder = await setOrderItemStatus(orderItemId, status, session.user.istid);
@@ -361,6 +319,17 @@ export async function resendOrderEmailAction(orderNumber: string): Promise<{ suc
       customDeadlineIso,
       undefined,
       isTicketOrder(order),
+      orderLocale
+    );
+  } else if (order.status === "cancelled" && order.updated_by === "system-expiry") {
+    subject =
+      orderLocale === "en"
+        ? `Order ${order.order_number} - Cancelled due to expiration`
+        : `Encomenda ${order.order_number} - Cancelada por expiração`;
+    html = getAutoCancelledOrderEmailTemplate(
+      order.order_number,
+      customerName,
+      order.campus ?? undefined,
       orderLocale
     );
   } else {

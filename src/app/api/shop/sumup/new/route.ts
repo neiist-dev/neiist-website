@@ -61,10 +61,13 @@ export async function POST(req: NextRequest) {
     const credentialError = validateSumUpCredentials();
     if (credentialError) return credentialError;
 
-    if (session.reference) {
+    if (session.reference && session.payment_method === "sumup") {
       try {
         const existing = await withSumUp((client) => client.checkouts.get(session.reference!));
-        if (existing?.status === "PENDING") {
+        if (
+          existing?.status === "PENDING" &&
+          Math.round(Number(existing.amount) * 100) === Math.round(amount * 100)
+        ) {
           return NextResponse.json({
             checkoutId: session.reference,
             amount,
@@ -100,6 +103,7 @@ export async function POST(req: NextRequest) {
       await saveCheckoutSession(
         {
           ...session,
+          payment_method: "sumup",
           reference: checkoutId,
         },
         Math.max(1, remainingSeconds)

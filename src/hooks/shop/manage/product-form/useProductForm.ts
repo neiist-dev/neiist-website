@@ -27,6 +27,7 @@ export type GroupSlot = { existing: string[]; newFiles: ImageFile[]; price_modif
 export type GroupImages = Record<string, GroupSlot>;
 export type VariantForm = {
   id?: number;
+  sku?: string | null;
   options: Record<string, string>;
   price_modifier: number;
   stock_quantity: number;
@@ -203,6 +204,7 @@ export function useProductForm({
     return (
       product?.variants?.map((v: ProductVariant) => ({
         id: v.id,
+        sku: v.sku ?? null,
         options: Object.fromEntries(
           Object.entries(v.options ?? {}).map(([k, val]) => [
             k,
@@ -342,7 +344,7 @@ export function useProductForm({
 
         variantsPayload.push({
           id: variant.id,
-          sku: null,
+          sku: variant.sku ?? null,
           images: [...variant.existingImages, ...newVariantPaths],
           price_modifier: Number(variant.price_modifier) || 0,
           stock_quantity:

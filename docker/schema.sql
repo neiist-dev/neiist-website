@@ -748,25 +748,27 @@ SECURITY DEFINER
 AS $$
 BEGIN
   IF OLD.status <> 'cancelled' AND NEW.status = 'cancelled' THEN
-    -- 1. Restock variant stock (only for limited stock products)
-    IF NEW.variant_id IS NOT NULL THEN
-      UPDATE neiist.product_variants pv
-      SET stock_quantity = COALESCE(pv.stock_quantity, 0) + NEW.quantity,
-          updated_at = NOW()
-      FROM neiist.products p
-      WHERE pv.id = NEW.variant_id
-        AND pv.product_id = p.id
-        AND p.stock_type = 'limited';
-    ELSE
-      -- Restock base product stock
-      UPDATE neiist.products
-      SET stock_quantity = COALESCE(stock_quantity, 0) + NEW.quantity
-      WHERE id = NEW.product_id AND stock_type = 'limited';
+    -- 1. Restock variant/base product stock (only what was actually decremented)
+    IF NEW.stock_decremented > 0 THEN
+      IF NEW.variant_id IS NOT NULL THEN
+        UPDATE neiist.product_variants pv
+        SET stock_quantity = COALESCE(pv.stock_quantity, 0) + NEW.stock_decremented,
+            updated_at = NOW()
+        FROM neiist.products p
+        WHERE pv.id = NEW.variant_id
+          AND pv.product_id = p.id
+          AND p.stock_type = 'limited';
+      ELSE
+        UPDATE neiist.products
+        SET stock_quantity = COALESCE(stock_quantity, 0) + NEW.stock_decremented
+        WHERE id = NEW.product_id AND stock_type = 'limited';
+      END IF;
     END IF;
 
-    -- 2. Revoke event admission if this was a ticket
+    -- 2. Revoke event admission only for this item's event
     DELETE FROM neiist.activities_sign_up
-    WHERE order_number = NEW.order_number;
+    WHERE order_number = NEW.order_number
+      AND event_id = (SELECT event_id FROM neiist.products WHERE id = NEW.product_id);
   END IF;
 
   RETURN NEW;
@@ -4207,13 +4209,20 @@ CREATE OR REPLACE FUNCTION neiist.cancel_order(
 ) RETURNS BOOLEAN LANGUAGE plpgsql SECURITY DEFINER AS $$
 DECLARE
   v_current_status neiist.shop_order_status_enum;
+  v_discount_code TEXT;
 BEGIN
-  PERFORM 1 FROM neiist.orders WHERE order_number = p_order_number FOR UPDATE;
+  SELECT discount_code INTO v_discount_code
+  FROM neiist.orders
+  WHERE order_number = p_order_number
+  FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Order % not found', p_order_number;
   END IF;
 
   SELECT neiist.compute_order_status(p_order_number) INTO v_current_status;
+  IF v_current_status = 'cancelled' THEN
+    RETURN FALSE;
+  END IF;
   IF p_only_if_pending AND v_current_status <> 'pending' THEN
     RETURN FALSE;
   END IF;
@@ -4230,6 +4239,27 @@ BEGIN
   WHERE op.payment_id = p.id
     AND op.order_number = p_order_number
     AND p.status = 'pending';
+
+  UPDATE neiist.payments p
+  SET status = 'refunded'
+  FROM neiist.order_payments op
+  WHERE op.payment_id = p.id
+    AND op.order_number = p_order_number
+    AND p.status = 'successful'
+    AND NOT EXISTS (
+      SELECT 1
+      FROM neiist.order_payments op2
+      JOIN neiist.order_items oi2 ON oi2.order_number = op2.order_number
+      WHERE op2.payment_id = p.id
+        AND oi2.status <> 'cancelled'
+    );
+
+  IF v_discount_code IS NOT NULL THEN
+    UPDATE neiist.discount_codes
+    SET current_uses = GREATEST(0, current_uses - 1),
+        updated_at = NOW()
+    WHERE UPPER(code) = UPPER(v_discount_code);
+  END IF;
 
   UPDATE neiist.orders
   SET updated_at = NOW(),

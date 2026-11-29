@@ -24,18 +24,19 @@ export async function POST(req: NextRequest) {
     const orderNumber = typeof body.orderNumber === "string" ? body.orderNumber.trim() : "";
 
     if (!checkoutId) return sumupErrorResponse("Missing checkoutId", 400);
+    if (!orderNumber) return sumupErrorResponse("Missing orderNumber", 400);
 
-    if (orderNumber) {
-      const session = await getCheckoutSession(orderNumber);
-      if (session?.user_istid && auth.user && session.user_istid !== auth.user.istid)
-        return sumupErrorResponse("Not order owner", 403);
+    const session = await getCheckoutSession(orderNumber);
+    if (!session) return sumupErrorResponse("Checkout session not found", 404);
 
-      if (session && session.reference === checkoutId) {
-        const remaining = getRemainingSessionSeconds(session);
-        if (remaining > 0)
-          await saveCheckoutSession({ ...session, reference: undefined }, remaining);
-      }
-    }
+    if (session.user_istid && session.user_istid !== auth.user.istid)
+      return sumupErrorResponse("Not order owner", 403);
+
+    if (session.reference !== checkoutId)
+      return sumupErrorResponse("Checkout does not match order", 400);
+
+    const remaining = getRemainingSessionSeconds(session);
+    if (remaining > 0) await saveCheckoutSession({ ...session, reference: undefined }, remaining);
 
     try {
       await withSumUp((client) => client.checkouts.deactivate(checkoutId));

@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyPermission } from "@/lib/auth";
+import { hasPermission } from "@/lib/security/permissions";
 import { getAllOrdersNoCache } from "@/lib/db/repositories/shop.repository";
 import * as XLSX from "xlsx";
 import { getStatusLabel, isTicketOrder } from "@/utils/shop/orderStatusUtils";
-import { getColorFromOptions, formatVariantSimple } from "@/utils/shop/shopUtils";
+import { getColorFromOptions, formatVariantSimple, sanitizeOrder } from "@/utils/shop/shopUtils";
 import { withSumUp } from "@/lib/payments/sumup";
 import { getDictionary } from "@/i18n/dictionaries";
 import { handleApiError } from "@/utils/apiErrorUtils";
@@ -291,8 +292,10 @@ export async function POST(request: NextRequest) {
     const orders = selectedOrderNumbers
       ? allOrders.filter((o) => selectedOrderNumbers.has(o.order_number))
       : allOrders;
+    const canReadCustomer = hasPermission(auth.user, "orders:read_customer");
+    const exportOrders = canReadCustomer ? orders : orders.map(sanitizeOrder);
 
-    const buffer = await buildOrdersWorkbook(orders);
+    const buffer = await buildOrdersWorkbook(exportOrders);
 
     return new NextResponse(buffer as unknown as BodyInit, {
       status: 200,

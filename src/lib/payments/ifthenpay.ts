@@ -207,17 +207,25 @@ export async function handleMbWayStatusUpdate(
   };
 
   if (statusCode === MBWAY_STATUS.PAID) {
-    const successMsg = params.message || "Pagamento confirmado!";
+    if (!existingCached || normalizedOrderNumbers.length === 0)
+      return {
+        status: "failed",
+        message: "Pagamento não encontrado ou expirado.",
+        orderNumber: null,
+      };
 
-    if (normalizedOrderNumbers.length > 0)
-      await finalizePaidOrders({
-        orderNumbers: normalizedOrderNumbers,
-        paymentReference: requestId,
-        receivedBy: existingCached?.operatorIstid ?? null,
-        verifiedBy,
-        paymentMethod: "mbway",
-        shiftId: shiftId ?? null,
-      });
+    const successMsg = params.message || "Pagamento confirmado!";
+    const settleResult = await finalizePaidOrders({
+      orderNumbers: normalizedOrderNumbers,
+      paymentReference: requestId,
+      receivedBy: existingCached.operatorIstid ?? null,
+      verifiedBy,
+      paymentMethod: "mbway",
+      shiftId: shiftId ?? null,
+    });
+
+    if (!settleResult.success)
+      return cacheAndBroadcast("failed", settleResult.error || "Falha ao confirmar a encomenda.");
 
     return cacheAndBroadcast("paid", successMsg);
   }
