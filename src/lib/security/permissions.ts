@@ -85,7 +85,7 @@ function hasSinglePermission(user: User, permission: Permission, department?: st
   }
 
   if (user.departmentPermissions)
-    return Object.values(user.departmentPermissions).some((perms) => perms.includes(permission));
+    return Object.values(user.departmentPermissions).some((perms) => perms?.includes(permission));
 
   return false;
 }

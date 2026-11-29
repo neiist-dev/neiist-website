@@ -8,7 +8,10 @@ import { IST_ID_REGEX, EMAIL_REGEX } from "@/utils/userUtils";
 import type { UserProfile } from "@/types/user";
 
 export async function GET(request: NextRequest) {
-  const auth = await verifyPermission(["users:read", "pos:access"], { match: "any" });
+  const auth = await verifyPermission(
+    ["users:read", "pos:access", "memberships:write_global", "memberships:write_dept"],
+    { match: "any" }
+  );
   if (auth.error) return auth.error;
 
   try {

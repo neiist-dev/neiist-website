@@ -18,9 +18,7 @@ export async function saveRolePermissionsAction(params: {
   roleName: string;
   permissions: Permission[];
 }) {
-  await requirePermission("roles:write", {
-    department: params.departmentName,
-  });
+  await requirePermission("roles:write");
 
   const success = await setRolePermissions(
     params.departmentName,
@@ -43,9 +41,7 @@ export async function addRoleAction(params: {
   roleName: string;
   permissions: Permission[];
 }) {
-  await requirePermission("roles:write", {
-    department: params.departmentName,
-  });
+  await requirePermission("roles:write");
 
   const accessLabel = deriveAccessLabel(params.permissions);
   const success = await addValidDepartmentRole(params.departmentName, params.roleName, accessLabel);
@@ -65,9 +61,7 @@ export async function removeRoleAction(params: {
   roleName: string;
   permanent?: boolean;
 }) {
-  await requirePermission("roles:delete", {
-    department: params.departmentName,
-  });
+  await requirePermission("roles:delete");
 
   const success = params.permanent
     ? await deleteValidDepartmentRole(params.departmentName, params.roleName)
@@ -85,9 +79,7 @@ export async function reorderRoleHierarchyAction(params: {
   departmentName: string;
   roles: string[];
 }) {
-  await requirePermission("roles:write", {
-    department: params.departmentName,
-  });
+  await requirePermission("roles:write");
 
   const success = await setDepartmentRoleOrder(params.departmentName, params.roles);
   if (!success) throw new Error("Failed to reorder roles");

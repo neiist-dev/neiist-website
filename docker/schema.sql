@@ -316,7 +316,7 @@ CREATE TABLE neiist.departments (
   name TEXT PRIMARY KEY,
   active BOOLEAN NOT NULL DEFAULT TRUE,
   department_type TEXT CHECK (department_type IN ('team', 'admin_body')),
-  display_order INTEGER NOT NULL DEFAULT 999
+  display_order INTEGER DEFAULT NULL
 );
 
 -- TEAMS TABLE
@@ -358,7 +358,7 @@ CREATE TABLE neiist.membership (
   to_date DATE DEFAULT NULL,
   FOREIGN KEY (department_name, role_name)
     REFERENCES neiist.valid_department_roles(department_name, role_name),
-  CONSTRAINT valid_member_dates CHECK (to_date IS NULL OR to_date > from_date),
+  CONSTRAINT valid_member_dates CHECK (to_date IS NULL OR to_date >= from_date),
   PRIMARY KEY (user_istid, department_name, role_name, from_date)
 );
 
@@ -852,7 +852,7 @@ BEGIN
     JOIN neiist.valid_department_roles vdr ON m.department_name = vdr.department_name AND m.role_name = vdr.role_name
     LEFT JOIN neiist.role_permissions rp ON vdr.department_name = rp.department_name AND vdr.role_name = rp.role_name
     WHERE m.user_istid = u_istid
-      AND (m.to_date IS NULL OR m.to_date >= CURRENT_DATE)
+      AND (m.to_date IS NULL OR m.to_date > CURRENT_DATE)
       AND vdr.active = TRUE
     GROUP BY m.user_istid
   ) derived_permissions ON u.istid = derived_permissions.user_istid
@@ -864,12 +864,15 @@ BEGIN
       SELECT
         m.user_istid,
         m.department_name::TEXT AS department_name,
-        jsonb_agg(DISTINCT rp.permission_name::TEXT) FILTER (WHERE rp.permission_name IS NOT NULL) AS perms
+        COALESCE(
+          jsonb_agg(DISTINCT rp.permission_name::TEXT) FILTER (WHERE rp.permission_name IS NOT NULL),
+          '[]'::JSONB
+        ) AS perms
       FROM neiist.membership m
       JOIN neiist.valid_department_roles vdr ON m.department_name = vdr.department_name AND m.role_name = vdr.role_name
       LEFT JOIN neiist.role_permissions rp ON vdr.department_name = rp.department_name AND vdr.role_name = rp.role_name
       WHERE m.user_istid = u_istid
-        AND (m.to_date IS NULL OR m.to_date >= CURRENT_DATE)
+        AND (m.to_date IS NULL OR m.to_date > CURRENT_DATE)
         AND vdr.active = TRUE
       GROUP BY m.user_istid, m.department_name
     ) sub
@@ -885,7 +888,7 @@ BEGIN
     FROM neiist.membership m
     JOIN neiist.valid_department_roles vdr ON m.department_name = vdr.department_name AND m.role_name = vdr.role_name
     WHERE m.user_istid = u_istid
-      AND (m.to_date IS NULL OR m.to_date >= CURRENT_DATE)
+      AND (m.to_date IS NULL OR m.to_date > CURRENT_DATE)
       AND vdr.active = TRUE
     GROUP BY m.user_istid
   ) derived_label ON u.istid = derived_label.user_istid
@@ -895,7 +898,7 @@ BEGIN
       array_agg(DISTINCT m.department_name::TEXT) AS team_array
     FROM neiist.membership m
     WHERE m.user_istid = u_istid
-      AND (m.to_date IS NULL OR m.to_date >= CURRENT_DATE)
+      AND (m.to_date IS NULL OR m.to_date > CURRENT_DATE)
     GROUP BY m.user_istid
   ) team_list ON u.istid = team_list.user_istid
   WHERE u.istid = u_istid;
@@ -998,7 +1001,7 @@ BEGIN
   UPDATE neiist.departments SET active = FALSE WHERE name = u_name;
   UPDATE neiist.valid_department_roles SET active = FALSE WHERE department_name = u_name;
   UPDATE neiist.membership SET to_date = CURRENT_DATE WHERE department_name = u_name
-    AND (to_date IS NULL OR to_date >= CURRENT_DATE);
+    AND (to_date IS NULL OR to_date > CURRENT_DATE);
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
@@ -1122,7 +1125,7 @@ BEGIN
     WHERE department_name = u_department_name AND role_name = u_role_name;
   UPDATE neiist.membership SET to_date = CURRENT_DATE
     WHERE department_name = u_department_name AND role_name = u_role_name
-      AND (to_date IS NULL OR to_date >= CURRENT_DATE);
+      AND (to_date IS NULL OR to_date > CURRENT_DATE);
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
@@ -1191,7 +1194,7 @@ BEGIN
     AND department_name = p_department_name
     AND role_name = p_role_name
     AND from_date = p_from_date
-    AND (to_date IS NULL OR to_date >= CURRENT_DATE);
+    AND (to_date IS NULL OR to_date > CURRENT_DATE);
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Mandato ativo não encontrado para conclusão.';
@@ -1261,7 +1264,7 @@ BEGIN
     FROM neiist.membership m
     JOIN neiist.valid_department_roles vdr ON m.department_name = vdr.department_name AND m.role_name = vdr.role_name
     LEFT JOIN neiist.role_permissions rp ON vdr.department_name = rp.department_name AND vdr.role_name = rp.role_name
-    WHERE (m.to_date IS NULL OR m.to_date >= CURRENT_DATE)
+    WHERE (m.to_date IS NULL OR m.to_date > CURRENT_DATE)
       AND vdr.active = TRUE
     GROUP BY m.user_istid
   ) derived_permissions ON u.istid = derived_permissions.user_istid
@@ -1273,11 +1276,14 @@ BEGIN
       SELECT
         m.user_istid,
         m.department_name::TEXT AS department_name,
-        jsonb_agg(DISTINCT rp.permission_name::TEXT) FILTER (WHERE rp.permission_name IS NOT NULL) AS perms
+        COALESCE(
+          jsonb_agg(DISTINCT rp.permission_name::TEXT) FILTER (WHERE rp.permission_name IS NOT NULL),
+          '[]'::JSONB
+        ) AS perms
       FROM neiist.membership m
       JOIN neiist.valid_department_roles vdr ON m.department_name = vdr.department_name AND m.role_name = vdr.role_name
       LEFT JOIN neiist.role_permissions rp ON vdr.department_name = rp.department_name AND vdr.role_name = rp.role_name
-      WHERE (m.to_date IS NULL OR m.to_date >= CURRENT_DATE)
+      WHERE (m.to_date IS NULL OR m.to_date > CURRENT_DATE)
         AND vdr.active = TRUE
       GROUP BY m.user_istid, m.department_name
     ) sub
@@ -1292,7 +1298,7 @@ BEGIN
       END AS top_label
     FROM neiist.membership m
     JOIN neiist.valid_department_roles vdr ON m.department_name = vdr.department_name AND m.role_name = vdr.role_name
-    WHERE (m.to_date IS NULL OR m.to_date >= CURRENT_DATE)
+    WHERE (m.to_date IS NULL OR m.to_date > CURRENT_DATE)
       AND vdr.active = TRUE
     GROUP BY m.user_istid
   ) derived_label ON u.istid = derived_label.user_istid
@@ -1301,7 +1307,7 @@ BEGIN
       m.user_istid,
       array_agg(DISTINCT m.department_name::TEXT) as teams_array
     FROM neiist.membership m
-    WHERE m.to_date IS NULL OR m.to_date >= CURRENT_DATE
+    WHERE m.to_date IS NULL OR m.to_date > CURRENT_DATE
     GROUP BY m.user_istid
   ) user_teams ON u.istid = user_teams.user_istid
   ORDER BY
@@ -1559,7 +1565,7 @@ BEGIN
     m.from_date,
     m.to_date,
     CASE
-      WHEN m.to_date IS NULL OR m.to_date >= CURRENT_DATE THEN TRUE
+      WHEN m.to_date IS NULL OR m.to_date > CURRENT_DATE THEN TRUE
       ELSE FALSE
     END AS active
   FROM neiist.membership m
@@ -1682,7 +1688,7 @@ BEGIN
     m.from_date,
     m.to_date,
     CASE
-      WHEN m.to_date IS NULL OR m.to_date >= CURRENT_DATE THEN TRUE
+      WHEN m.to_date IS NULL OR m.to_date > CURRENT_DATE THEN TRUE
       ELSE FALSE
     END AS active
   FROM neiist.membership m
@@ -1714,11 +1720,16 @@ CREATE OR REPLACE FUNCTION neiist.set_department_role_order(
 ) RETURNS VOID AS $$
 BEGIN
   DELETE FROM neiist.department_role_order
-  WHERE department_name = p_department;
+  WHERE department_name = p_department
+    AND role_name IN (
+      SELECT role_name FROM neiist.valid_department_roles
+      WHERE department_name = p_department AND active = TRUE
+    );
 
   INSERT INTO neiist.department_role_order (department_name, role_name, position)
   SELECT p_department, role, idx
-  FROM unnest(p_roles) WITH ORDINALITY AS t(role, idx);
+  FROM unnest(p_roles) WITH ORDINALITY AS t(role, idx)
+  ON CONFLICT (department_name, role_name) DO UPDATE SET position = EXCLUDED.position;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
@@ -3666,12 +3677,12 @@ BEGIN
     m.role_name::TEXT,
     m.from_date,
     m.to_date,
-    (m.to_date IS NULL OR m.to_date >= CURRENT_DATE) AS active
+    (m.to_date IS NULL OR m.to_date > CURRENT_DATE) AS active
   FROM neiist.membership m
   JOIN neiist.users u ON m.user_istid = u.istid
   LEFT JOIN neiist.departments d ON m.department_name = d.name
   WHERE m.user_istid = p_istid
-    AND (NOT p_active_only OR (m.to_date IS NULL OR m.to_date >= CURRENT_DATE))
+    AND (NOT p_active_only OR (m.to_date IS NULL OR m.to_date > CURRENT_DATE))
   ORDER BY m.from_date DESC;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
@@ -3706,7 +3717,7 @@ BEGIN
   IF EXISTS (
     SELECT 1 FROM neiist.membership
     WHERE user_istid = p_istid
-      AND (to_date IS NULL OR to_date >= CURRENT_DATE)
+      AND (to_date IS NULL OR to_date > CURRENT_DATE)
   ) THEN
     RAISE EXCEPTION 'Cannot delete user with active membership';
   END IF;
@@ -3790,9 +3801,10 @@ DECLARE
   dept_name TEXT;
   idx INT := 1;
 BEGIN
+  UPDATE neiist.departments SET display_order = NULL WHERE active = TRUE;
   FOREACH dept_name IN ARRAY p_departments
   LOOP
-    UPDATE neiist.departments SET display_order = idx WHERE name = dept_name;
+    UPDATE neiist.departments SET display_order = idx WHERE name = dept_name AND active = TRUE;
     idx := idx + 1;
   END LOOP;
   RETURN TRUE;

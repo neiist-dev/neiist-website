@@ -41,7 +41,7 @@ interface DepartmentItem {
   type: "team" | "admin_body";
   description?: Description;
   active: boolean;
-  display_order?: number;
+  display_order?: number | null;
   totalMemberCount?: number;
 }
 
@@ -52,7 +52,7 @@ interface DepartmentsTabProps {
     name: string;
     active: boolean;
     department_type?: string;
-    display_order?: number;
+    display_order?: number | null;
     totalMemberCount?: number;
   }[];
   canManageDepartments: boolean;
@@ -97,8 +97,8 @@ export default function DepartmentsTab({
 
   const [orderedDeptNames, setOrderedDeptNames] = useState<string[]>(() => {
     return [...departments]
-      .filter((department) => department.active)
-      .sort((a, b) => (a.display_order ?? 999) - (b.display_order ?? 999))
+      .filter((department) => department.active && department.display_order != null)
+      .sort((first, second) => (first.display_order ?? 999) - (second.display_order ?? 999))
       .map((department) => department.name);
   });
 
@@ -115,21 +115,31 @@ export default function DepartmentsTab({
   const moveOrder = useCallback(
     async (deptName: string, direction: "up" | "down") => {
       const currentIndex = orderedDeptNames.indexOf(deptName);
-      if (currentIndex === -1) return;
-
-      const targetIndex = direction === "up" ? currentIndex - 1 : currentIndex + 1;
-      if (targetIndex < 0 || targetIndex >= orderedDeptNames.length) return;
-
       const newOrdered = [...orderedDeptNames];
-      const [moved] = newOrdered.splice(currentIndex, 1);
-      newOrdered.splice(targetIndex, 0, moved);
 
-      // Optimistic update
+      if (currentIndex === -1) {
+        if (direction !== "up") return;
+        newOrdered.push(deptName);
+      } else if (direction === "up") {
+        if (currentIndex === 0) return;
+        const [moved] = newOrdered.splice(currentIndex, 1);
+        newOrdered.splice(currentIndex - 1, 0, moved);
+      } else {
+        if (currentIndex === orderedDeptNames.length - 1) {
+          newOrdered.splice(currentIndex, 1);
+        } else {
+          const [moved] = newOrdered.splice(currentIndex, 1);
+          newOrdered.splice(currentIndex + 1, 0, moved);
+        }
+      }
+
+      const previousDepartments = departments;
       setOrderedDeptNames(newOrdered);
       setDepartments((prev) =>
         prev.map((department) => {
+          if (!department.active) return department;
           const idx = newOrdered.indexOf(department.name);
-          return idx !== -1 ? { ...department, display_order: idx } : department;
+          return { ...department, display_order: idx !== -1 ? idx + 1 : null };
         })
       );
 
@@ -137,30 +147,36 @@ export default function DepartmentsTab({
         await reorderDepartmentsAction(newOrdered);
       } catch (err: unknown) {
         Alert.error(err instanceof Error ? err.message : tDict.reorder_failed);
-        // Revert on error
         setOrderedDeptNames(orderedDeptNames);
+        setDepartments(previousDepartments);
       }
     },
-    [orderedDeptNames, tDict.reorder_failed]
+    [departments, orderedDeptNames, tDict.reorder_failed]
   );
 
   const sortedAndFilteredDepts = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const filtered = departments.filter((d) => {
-      if (q && !d.name.toLowerCase().includes(q)) return false;
-      return !(!showInactive && !d.active);
+    const query = search.trim().toLowerCase();
+    const filtered = departments.filter((department) => {
+      if (query && !department.name.toLowerCase().includes(query)) return false;
+      return !(!showInactive && !department.active);
     });
 
-    return filtered.sort((a, b) => {
-      if (a.active && !b.active) return -1;
-      if (!a.active && b.active) return 1;
+    return filtered.sort((first, second) => {
+      if (first.active && !second.active) return -1;
+      if (!first.active && second.active) return 1;
 
-      const orderA = a.active ? orderedDeptNames.indexOf(a.name) : (a.display_order ?? 999);
-      const orderB = b.active ? orderedDeptNames.indexOf(b.name) : (b.display_order ?? 999);
+      const orderFirst = first.active
+        ? orderedDeptNames.indexOf(first.name)
+        : (first.display_order ?? 999);
+      const orderSecond = second.active
+        ? orderedDeptNames.indexOf(second.name)
+        : (second.display_order ?? 999);
 
-      if (orderA !== -1 && orderB !== -1 && orderA !== orderB) return orderA - orderB;
+      if (orderFirst !== -1 && orderSecond !== -1 && orderFirst !== orderSecond)
+        return orderFirst - orderSecond;
+      if (first.active && orderFirst !== orderSecond) return orderFirst === -1 ? 1 : -1;
 
-      return a.name.localeCompare(b.name);
+      return first.name.localeCompare(second.name);
     });
   }, [departments, orderedDeptNames, search, showInactive]);
 
@@ -203,7 +219,7 @@ export default function DepartmentsTab({
   const selectedDeptRank = useMemo(() => {
     if (!selectedDepartment || !selectedDepartment.active) return null;
     const index = orderedDeptNames.indexOf(selectedDepartment.name);
-    return index !== -1 ? index + 1 : (selectedDepartment.display_order ?? 0) + 1;
+    return index !== -1 ? index + 1 : null;
   }, [selectedDepartment, orderedDeptNames]);
 
   const columns: ColumnDef<DepartmentItem>[] = useMemo(
@@ -216,14 +232,14 @@ export default function DepartmentsTab({
           if (!row.active) return <span className={styles.rankBadge}>—</span>;
           const index = orderedDeptNames.indexOf(row.name);
           const isFirst = index === 0;
-          const isLast = index === orderedDeptNames.length - 1;
+          const isHidden = index === -1;
           const orderDisplay = index !== -1 ? `#${index + 1}` : "—";
           const isFiltered = search.trim() !== "";
 
           return (
-            <div className={styles.orderControls} onClick={(e) => e.stopPropagation()}>
+            <div className={styles.orderControls} onClick={(event) => event.stopPropagation()}>
               <span className={styles.rankBadge}>{orderDisplay}</span>
-              {canManageDepartments && index !== -1 && (
+              {canManageDepartments && (
                 <>
                   <Button
                     variant="ghost"
@@ -239,7 +255,7 @@ export default function DepartmentsTab({
                   <Button
                     variant="ghost"
                     size="sm"
-                    disabled={isLast || isFiltered}
+                    disabled={isHidden || isFiltered}
                     onClick={(event) => {
                       event.stopPropagation();
                       moveOrder(row.name, "down");

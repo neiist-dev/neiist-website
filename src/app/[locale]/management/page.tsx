@@ -34,18 +34,27 @@ async function ManagementContent({ params, searchParams }: PageProps) {
     [
       "departments:read",
       "departments:write",
+      "departments:delete",
       "roles:read",
       "roles:write",
+      "roles:delete",
       "memberships:read",
       "memberships:write_dept",
       "memberships:write_global",
+      "memberships:delete",
       "photos:write_dept",
       "photos:write_global",
       "users:read",
       "users:write",
+      "users:delete",
     ],
     { match: "any" }
   );
+
+  const canAccessUsers =
+    hasPermission(user, "users:read") ||
+    hasPermission(user, "users:write") ||
+    hasPermission(user, "users:delete");
 
   const currentAcademicYear = getCurrentAcademicYear();
   const dbYears = await getAcademicYears();
@@ -61,7 +70,7 @@ async function ManagementContent({ params, searchParams }: PageProps) {
     Awaited<ReturnType<typeof getAllDepartmentRoles>>,
     Awaited<ReturnType<typeof getDepartmentMemberCounts>>,
   ] = await Promise.all([
-    getAllUsers(),
+    canAccessUsers ? getAllUsers() : Promise.resolve([]),
     getAllTeams(),
     getAllAdminBodies(),
     getAllDepartments(),

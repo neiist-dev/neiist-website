@@ -86,14 +86,20 @@ async function AboutUsContent({ params, searchParams }: PageProps) {
     name: body.name,
   }));
 
+  const deptOrderMap = new Map(
+    departmentOrderList
+      .filter((department) => department.display_order != null)
+      .map((department) => [department.name, department.display_order as number])
+  );
   const departmentNamesWithMembers = Array.from(
     new Set(memberships.map((membership) => membership.departmentName))
   );
-  const teamsWithMembers: Team[] = teams.filter((team) =>
-    departmentNamesWithMembers.includes(team.name)
+  const teamsWithMembers: Team[] = teams.filter(
+    (team) => departmentNamesWithMembers.includes(team.name) && deptOrderMap.has(team.name)
   );
-  const allDepartmentsWithMembers: Department[] = [...adminBodies, ...teams].filter((d) =>
-    departmentNamesWithMembers.includes(d.name)
+  const allDepartmentsWithMembers: Department[] = [...adminBodies, ...teams].filter(
+    (department) =>
+      departmentNamesWithMembers.includes(department.name) && deptOrderMap.has(department.name)
   );
 
   const membersByDepartmentAndRole: Record<string, Record<string, Membership[]>> = {};
@@ -115,15 +121,14 @@ async function AboutUsContent({ params, searchParams }: PageProps) {
       .map((ro) => ro.role_name);
   });
 
-  const deptOrderMap = new Map(
-    departmentOrderList.map((d, idx) => [d.name, d.display_order ?? idx])
+  const sortedDepartmentsWithMembers: Department[] = [...allDepartmentsWithMembers].sort(
+    (first, second) => {
+      const orderFirst = deptOrderMap.get(first.name) ?? 999;
+      const orderSecond = deptOrderMap.get(second.name) ?? 999;
+      if (orderFirst !== orderSecond) return orderFirst - orderSecond;
+      return first.name.localeCompare(second.name, locale);
+    }
   );
-  const sortedDepartmentsWithMembers: Department[] = [...allDepartmentsWithMembers].sort((a, b) => {
-    const orderA = deptOrderMap.get(a.name) ?? 999;
-    const orderB = deptOrderMap.get(b.name) ?? 999;
-    if (orderA !== orderB) return orderA - orderB;
-    return a.name.localeCompare(b.name, locale);
-  });
 
   const uniqueIstids = [...new Set(memberships.map((m) => m.userNumber))];
 

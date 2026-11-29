@@ -48,7 +48,7 @@ interface Department {
   name: string;
   active: boolean;
   department_type?: string;
-  display_order?: number;
+  display_order?: number | null;
 }
 
 interface MembershipsTabProps {
@@ -240,7 +240,6 @@ export default function MembershipsTab({
     try {
       if (action === "conclude") {
         await concludeMembershipAction({
-          membershipId: membership.id,
           userNumber: membership.userNumber,
           departmentName: membership.departmentName,
           roleName: membership.roleName,
@@ -256,7 +255,6 @@ export default function MembershipsTab({
         );
       } else {
         await deleteMembershipAction({
-          membershipId: membership.id,
           userNumber: membership.userNumber,
           departmentName: membership.departmentName,
           roleName: membership.roleName,

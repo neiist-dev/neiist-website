@@ -17,7 +17,7 @@ interface Department {
   name: string;
   active: boolean;
   department_type?: string;
-  display_order?: number;
+  display_order?: number | null;
 }
 
 interface AddMembershipModalProps {

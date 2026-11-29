@@ -13,7 +13,7 @@ interface DepartmentItem {
   type: "team" | "admin_body";
   description?: Description;
   active: boolean;
-  display_order?: number;
+  display_order?: number | null;
   totalMemberCount?: number;
 }
 

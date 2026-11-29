@@ -25,7 +25,7 @@ export interface ManagementConsoleProps {
     name: string;
     active: boolean;
     department_type?: string;
-    display_order?: number;
+    display_order?: number | null;
     memberCount: number;
     totalMemberCount: number;
   }>;
@@ -96,6 +96,7 @@ export default function ManagementConsole({
       hasPermission(currentUser, "memberships:read") ||
       hasPermission(currentUser, "memberships:write_dept") ||
       hasPermission(currentUser, "memberships:write_global") ||
+      hasPermission(currentUser, "memberships:delete") ||
       hasPermission(currentUser, "photos:write_dept") ||
       hasPermission(currentUser, "photos:write_global")
     ) {
@@ -125,7 +126,8 @@ export default function ManagementConsole({
     // Departments tab
     if (
       hasPermission(currentUser, "departments:read") ||
-      hasPermission(currentUser, "departments:write")
+      hasPermission(currentUser, "departments:write") ||
+      hasPermission(currentUser, "departments:delete")
     ) {
       items.push({
         id: "departments",
@@ -143,7 +145,11 @@ export default function ManagementConsole({
     }
 
     // Roles tab
-    if (hasPermission(currentUser, "roles:read") || hasPermission(currentUser, "roles:write")) {
+    if (
+      hasPermission(currentUser, "roles:read") ||
+      hasPermission(currentUser, "roles:write") ||
+      hasPermission(currentUser, "roles:delete")
+    ) {
       items.push({
         id: "roles",
         name: dict.admin.management.tab_roles,
@@ -164,7 +170,11 @@ export default function ManagementConsole({
     }
 
     // Users tab
-    if (hasPermission(currentUser, "users:read") || hasPermission(currentUser, "users:write")) {
+    if (
+      hasPermission(currentUser, "users:read") ||
+      hasPermission(currentUser, "users:write") ||
+      hasPermission(currentUser, "users:delete")
+    ) {
       items.push({
         id: "users",
         name: dict.admin.management.tab_users,

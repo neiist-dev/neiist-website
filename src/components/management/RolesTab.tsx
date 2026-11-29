@@ -98,43 +98,58 @@ export default function RolesTab({
 
   const moveHierarchy = useCallback(
     async (roleName: string, direction: "up" | "down") => {
-      const activeRoles = activeDepartmentRoles
-        .filter((role) => role.active)
-        .sort((a, b) => {
-          const posA = rolePositions[`${selectedDept}-${a.role_name}`] ?? 999;
-          const posB = rolePositions[`${selectedDept}-${b.role_name}`] ?? 999;
-          if (posA !== posB) return posA - posB;
-          return a.role_name.localeCompare(b.role_name);
-        });
+      const orderedActiveRoles = activeDepartmentRoles
+        .filter((role) => role.active && rolePositions[`${selectedDept}-${role.role_name}`] != null)
+        .sort(
+          (first, second) =>
+            rolePositions[`${selectedDept}-${first.role_name}`] -
+            rolePositions[`${selectedDept}-${second.role_name}`]
+        );
 
-      const currentIndex = activeRoles.findIndex((role) => role.role_name === roleName);
-      if (currentIndex === -1) return;
+      const orderedIndex = orderedActiveRoles.findIndex((role) => role.role_name === roleName);
+      const reorderedList = [...orderedActiveRoles];
 
-      const targetIndex = direction === "up" ? currentIndex - 1 : currentIndex + 1;
-      if (targetIndex < 0 || targetIndex >= activeRoles.length) return;
+      if (orderedIndex === -1) {
+        if (direction !== "up") return;
+        const unorderedRole = activeDepartmentRoles.find(
+          (role) => role.active && role.role_name === roleName
+        );
+        if (!unorderedRole) return;
+        reorderedList.push(unorderedRole);
+      } else if (direction === "up") {
+        if (orderedIndex === 0) return;
+        const [moved] = reorderedList.splice(orderedIndex, 1);
+        reorderedList.splice(orderedIndex - 1, 0, moved);
+      } else {
+        if (orderedIndex === orderedActiveRoles.length - 1) {
+          reorderedList.splice(orderedIndex, 1);
+        } else {
+          const [moved] = reorderedList.splice(orderedIndex, 1);
+          reorderedList.splice(orderedIndex + 1, 0, moved);
+        }
+      }
 
-      const targetRole = activeRoles[targetIndex];
+      const nextPositions: Record<string, number> = {};
+      for (const [key, pos] of Object.entries(rolePositions)) {
+        if (!key.startsWith(`${selectedDept}-`)) {
+          nextPositions[key] = pos;
+          continue;
+        }
+        const matchedRole = activeDepartmentRoles.find(
+          (role) => `${selectedDept}-${role.role_name}` === key
+        );
+        if (matchedRole && !matchedRole.active) nextPositions[key] = pos;
+      }
+      reorderedList.forEach((role, idx) => {
+        nextPositions[`${selectedDept}-${role.role_name}`] = idx + 1;
+      });
 
-      const currentPos = rolePositions[`${selectedDept}-${roleName}`] ?? currentIndex + 1;
-      const targetPos = rolePositions[`${selectedDept}-${targetRole.role_name}`] ?? targetIndex + 1;
-
-      const reorderedList = [...activeRoles];
-      const [moved] = reorderedList.splice(currentIndex, 1);
-      reorderedList.splice(targetIndex, 0, moved);
-
-      // Swap positions
-      const newPositions = {
-        ...rolePositions,
-        [`${selectedDept}-${roleName}`]: targetPos,
-        [`${selectedDept}-${targetRole.role_name}`]: currentPos,
-      };
-
-      setRolePositions(newPositions);
+      setRolePositions(nextPositions);
 
       try {
         await reorderRoleHierarchyAction({
           departmentName: selectedDept,
-          roles: reorderedList.map((r) => r.role_name),
+          roles: reorderedList.map((role) => role.role_name),
         });
       } catch (err: unknown) {
         Alert.error(err instanceof Error ? err.message : rDict.reorder_failed);
@@ -157,21 +172,21 @@ export default function RolesTab({
       if (permanent) {
         setAllRoles((prev) =>
           prev.filter(
-            (role) =>
+            (item) =>
               !(
-                role.role_name === role.role_name &&
-                (role.department_name || role.department) === selectedDept
+                item.role_name === role.role_name &&
+                (item.department_name || item.department) === selectedDept
               )
           )
         );
         Alert.success(rDict.role_deleted.replace("{role}", role.role_name));
       } else {
         setAllRoles((prev) =>
-          prev.map((role) =>
-            role.role_name === role.role_name &&
-            (role.department_name || role.department) === selectedDept
-              ? { ...role, active: false }
-              : role
+          prev.map((item) =>
+            item.role_name === role.role_name &&
+            (item.department_name || item.department) === selectedDept
+              ? { ...item, active: false }
+              : item
           )
         );
         Alert.success(rDict.role_deactivated.replace("{role}", role.role_name));
@@ -190,16 +205,20 @@ export default function RolesTab({
         width: 120,
         cell: (row) => {
           if (!row.active) return <span className={styles.rankBadge}>—</span>;
-          const pos = rolePositions[`${selectedDept}-${row.role_name}`] ?? "—";
-          const activeRoles = sortedAndFilteredRoles.filter((role) => role.active);
-          const index = activeRoles.findIndex((role) => role.role_name === row.role_name);
-          const isFirst = index === 0;
-          const isLast = index === activeRoles.length - 1;
+          const pos = rolePositions[`${selectedDept}-${row.role_name}`];
+          const orderedActiveRoles = sortedAndFilteredRoles.filter(
+            (role) => role.active && rolePositions[`${selectedDept}-${role.role_name}`] != null
+          );
+          const orderedIndex = orderedActiveRoles.findIndex(
+            (role) => role.role_name === row.role_name
+          );
+          const isFirst = orderedIndex === 0;
+          const isHidden = orderedIndex === -1;
           const isFiltered = search.trim() !== "";
 
           return (
-            <div className={styles.orderControls} onClick={(e) => e.stopPropagation()}>
-              <span className={styles.rankBadge}>#{pos}</span>
+            <div className={styles.orderControls} onClick={(event) => event.stopPropagation()}>
+              <span className={styles.rankBadge}>{pos != null ? `#${pos}` : "—"}</span>
               {canManageRoles && (
                 <>
                   <Button
@@ -216,7 +235,7 @@ export default function RolesTab({
                   <Button
                     variant="ghost"
                     size="sm"
-                    disabled={isLast || isFiltered}
+                    disabled={isHidden || isFiltered}
                     onClick={(event) => {
                       event.stopPropagation();
                       moveHierarchy(row.role_name, "down");
