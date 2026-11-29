@@ -2641,6 +2641,15 @@
       "button": "Go to Advent of Code",
       "opens_new_tab": "(opens in a new tab)",
       "close": "Close"
-    }
+    },
+    "error": {
+      "config": "The leaderboard is not set up. Check AOC_SESSION and AOC_LEADERBOARD_ID.",
+      "network": "Could not reach adventofcode.com. Try again in a few minutes.",
+      "http": "Advent of Code rejected the request. The session cookie may have expired or the leaderboard id may be wrong.",
+      "parse": "Advent of Code returned data we could not read.",
+      "cache": "The leaderboard cache (Redis) is not available.",
+      "unknown": "Could not load the leaderboard."
+    },
+    "loading": "Loading the leaderboard…"
   }
 }

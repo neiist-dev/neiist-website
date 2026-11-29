@@ -2636,6 +2636,15 @@
       "button": "Ir para o Advent of Code",
       "opens_new_tab": "(abre num novo separador)",
       "close": "Fechar"
-    }
+    },
+    "error": {
+      "config": "A leaderboard não está configurada. Verifica AOC_SESSION e AOC_LEADERBOARD_ID.",
+      "network": "Não foi possível contactar o adventofcode.com. Tenta novamente dentro de alguns minutos.",
+      "http": "O Advent of Code recusou o pedido. O cookie de sessão pode ter expirado ou o id da leaderboard pode estar errado.",
+      "parse": "O Advent of Code devolveu dados que não conseguimos ler.",
+      "cache": "A cache da leaderboard (Redis) não está disponível.",
+      "unknown": "Não foi possível carregar a leaderboard."
+    },
+    "loading": "A carregar a leaderboard…"
   }
 }

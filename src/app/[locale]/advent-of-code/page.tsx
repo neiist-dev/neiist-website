@@ -1,29 +1,49 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import Hero from "@/components/advent-of-code/Hero";
 import JoinModal from "@/components/advent-of-code/JoinModal";
 import ScoreBoard from "@/components/advent-of-code/ScoreBoard";
-import { YEAR } from "@/lib/aoc";
+import { AocError, getLeaderboard, YEAR, type AocErrorKind } from "@/lib/aoc";
 import { requireUser } from "@/lib/auth";
 import { getDictionary, type Dictionary } from "@/i18n/dictionaries";
 import { defaultLocale, isValidLocale, LocaleParams } from "@/i18n/i18n-config";
 
-// The page reads params and searchParams at the top level, so it can't be an instant navigation.
-// TODO(confirm): revisit when the leaderboard streams in (Part 5).
+// The page reads params at the top level, so it can't be an instant navigation.
+// The leaderboard itself streams in through <Suspense> (see <Leaderboard>).
 export const instant = false;
 
-const mockLeaderboard = [
-  { rank: 1, name: "MiguelR", stars: 11, points: 1920 },
-  { rank: 2, name: "ÍrisE", stars: 6, points: 1750 },
-  { rank: 3, name: "Random 1", stars: 6, points: 1600 },
-  { rank: 4, name: "Random 2", stars: 5, points: 1410 },
-  { rank: 5, name: "Random 3", stars: 4, points: 1400 },
-  { rank: 6, name: "Random 4", stars: 4, points: 1400 },
-  { rank: 7, name: "Random 5", stars: 4, points: 1400 },
-  { rank: 8, name: "Random 6", stars: 4, points: 1400 },
-  { rank: 9, name: "Random 7", stars: 4, points: 1400 },
-];
-
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
+
+// Fetch/parse/cache failures become an error state instead of breaking the page.
+async function loadEntries(): Promise<{
+  entries: { rank: number; name: string; stars: number; points: number }[];
+  errorKind: AocErrorKind | "unknown" | null;
+}> {
+  // Opt out of prerendering: the data comes from Redis (15 min cache), not from the build
+  await connection();
+
+  try {
+    const members = await getLeaderboard();
+    const entries = members.map((member, index) => ({
+      rank: index + 1,
+      name: member.name,
+      stars: member.stars,
+      points: member.score,
+    }));
+    return { entries, errorKind: null };
+  } catch (error) {
+    console.error("[aoc]", error);
+    return { entries: [], errorKind: error instanceof AocError ? error.kind : "unknown" };
+  }
+}
+
+// Loads the leaderboard on the server; the page shell does not wait for it
+async function Leaderboard({ dict }: { dict: Dictionary["advent_of_code"] }) {
+  const { entries, errorKind } = await loadEntries();
+  const error = errorKind ? dict.error[errorKind] : null;
+
+  return <ScoreBoard entries={entries} error={error} />;
+}
 
 // Renders the sign-up modal only when the URL has ?join=1 and the user is logged in
 async function JoinGate({
@@ -68,7 +88,9 @@ export default async function AdventOfCodePage({
   return (
     <>
       <Hero dict={dict.advent_of_code} basePath={`/${locale}`} />
-      <ScoreBoard entries={mockLeaderboard} />
+      <Suspense fallback={<ScoreBoard entries={[]} loadingText={dict.advent_of_code.loading} />}>
+        <Leaderboard dict={dict.advent_of_code} />
+      </Suspense>
       <Suspense fallback={null}>
         <JoinGate locale={locale} dict={dict.advent_of_code.join} searchParams={searchParams} />
       </Suspense>
