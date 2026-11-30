@@ -6,5 +6,11 @@ export interface Member {
   name: string; // "anonymous #<id>" when the member has no name set on AoC
   score: number;
   stars: number;
-  days: DayProgress[]; // length = DAYS (see lib/aoc.ts); index 0 is day 1
+  days: DayProgress[]; // length = numDays from AoC response; index 0 is day 1
+}
+
+export interface LeaderboardData {
+  year: number;
+  numDays: number;
+  members: Member[];
 }

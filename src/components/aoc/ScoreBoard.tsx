@@ -2,18 +2,23 @@
 
 import { useState } from "react";
 import { FaStar } from "react-icons/fa";
-import { Badge, Heading, Table } from "@neiist/ui";
-import styles from "@/styles/components/advent-of-code/ScoreBoard.module.css";
+import { Badge, EmptyState, Heading, Table } from "@neiist/ui";
+import type { Dictionary } from "@/i18n/dictionaries";
+import styles from "@/styles/components/aoc/ScoreBoard.module.css";
 
-type Entry = { rank: number; name: string; stars: number; points: number };
+type Entry = { id: number; rank: number; name: string; stars: number; points: number };
 type SortKey = "stars" | "points";
 
 export default function ScoreBoard({
   entries,
+  dict,
+  emptyText,
   error,
   loadingText,
 }: {
   entries: Entry[];
+  dict: Dictionary["advent_of_code"]["scoreboard"];
+  emptyText: string;
   error?: string | null;
   loadingText?: string | null;
 }) {
@@ -28,9 +33,13 @@ export default function ScoreBoard({
     }
   }
 
-  const sorted = [...entries].sort((a, b) =>
-    desc ? b[sortKey] - a[sortKey] : a[sortKey] - b[sortKey]
-  );
+  const sorted = [...entries].sort((a, b) => {
+    const primary = sortKey === "points" ? b.points - a.points : b.stars - a.stars;
+    const secondary = sortKey === "points" ? b.stars - a.stars : b.points - a.points;
+    const order = primary || secondary;
+    if (order !== 0) return desc ? order : -order;
+    return a.id - b.id;
+  });
 
   const arrow = (key: SortKey) => (key === sortKey ? (desc ? "↓" : "↑") : "↕");
   const ariaSort = (key: SortKey) =>
@@ -38,22 +47,24 @@ export default function ScoreBoard({
 
   return (
     <section id="scoreboard" className={styles.section}>
-      <Heading level={2} color="var(--scoreboard-accent)">
-        Leader Board
+      <Heading level={2} color="var(--aoc-accent)">
+        {dict.title}
       </Heading>
       {error ? (
         <p role="alert">{error}</p>
       ) : loadingText ? (
         <p role="status">{loadingText}</p>
+      ) : sorted.length === 0 ? (
+        <EmptyState title={emptyText} />
       ) : (
         <Table responsive="scroll">
           <Table.Head>
             <Table.Row>
               <Table.HeaderCell data-align="center" className={styles.headerCell}>
-                Rank
+                {dict.rank}
               </Table.HeaderCell>
               <Table.HeaderCell data-align="center" className={styles.headerCell}>
-                Name
+                {dict.name}
               </Table.HeaderCell>
               <Table.HeaderCell
                 data-align="center"
@@ -63,7 +74,7 @@ export default function ScoreBoard({
                   type="button"
                   onClick={() => toggleSort("stars")}
                   className={styles.sortBtn}>
-                  Stars <span aria-hidden="true">{arrow("stars")}</span>
+                  {dict.stars} <span aria-hidden="true">{arrow("stars")}</span>
                 </button>
               </Table.HeaderCell>
               <Table.HeaderCell
@@ -74,14 +85,14 @@ export default function ScoreBoard({
                   type="button"
                   onClick={() => toggleSort("points")}
                   className={styles.sortBtn}>
-                  Points <span aria-hidden="true">{arrow("points")}</span>
+                  {dict.points} <span aria-hidden="true">{arrow("points")}</span>
                 </button>
               </Table.HeaderCell>
             </Table.Row>
           </Table.Head>
           <Table.Body>
             {sorted.map((e) => (
-              <Table.Row key={`${e.rank}-${e.name}`}>
+              <Table.Row key={e.id}>
                 <Table.Cell data-align="center" className={styles.rank}>
                   {e.rank}
                 </Table.Cell>

@@ -319,7 +319,7 @@
     "title_suffix": " do Instituto Superior Técnico",
     "campus_alt": "Campus do IST",
     "student_alt": "Estudante",
-    "teaser_title": "Fica atento às próximas novidades!"
+    "teaser_title": "Advent of Code 2026"
   },
   "game": {
     "play": "Jogar",
@@ -678,9 +678,20 @@
       "view_activities": "Ver Atividades",
       "view_in_shop": "Ver na Loja",
       "go_to_shop": "Ir para a Loja",
+      "go_to_aoc": "Ver Classificação",
       "about_neiist": "Conhecer o NEIIST"
     },
     "featured": {
+      "advent_of_code": {
+        "badge": "Desafio",
+        "subtitle": "1 – 12 de Dezembro",
+        "title": "NEIIST Advent of Code 2026",
+        "lead": "Resolve desafios diários de programação de 1 a 12 de dezembro, ganha estrelas e sobe na classificação privada do NEIIST.",
+        "format_label": "Formato:",
+        "format_value": "2 partes por dia, em qualquer linguagem de programação",
+        "signup_label": "Como participar:",
+        "signup_value": "Entra com a tua conta na página do Advent of Code para obteres o código da leaderboard"
+      },
       "sweats_preorder": {
         "badge": "Pré-venda",
         "subtitle": "Edição 2026/2027",
@@ -2614,35 +2625,63 @@
   },
   "advent_of_code": {
     "title": "Advent of Code",
-    "about_title": "O que é o Advent of Code?",
-    "about_text": "O Advent of Code é um evento de programação com um desafio novo por dia, de 1 a 12 de dezembro. Cada dia tem duas partes: resolver a primeira dá uma estrela e a segunda, que só abre depois da primeira, dá outra. Os desafios podem ser resolvidos na linguagem de programação que preferires. Os pontos dependem da rapidez com que resolves e ganha quem tiver mais no final do evento. Faz já sign up e entra na leaderboard do NEIIST!",
+    "about_paragraphs": [
+      "O Advent of Code é um evento de programação com um desafio novo por dia, de 1 a 12 de dezembro.",
+      "Cada dia tem duas partes: resolver a primeira dá uma estrela e a segunda, que só abre depois da primeira, dá outra. Os desafios podem ser resolvidos na linguagem de programação que preferires.",
+      "Os pontos dependem da rapidez com que resolves e ganha quem tiver mais no final do evento.",
+      "Faz já sign up e entra na leaderboard do NEIIST!"
+    ],
     "prizes_title": "Prémios",
-    "prizes": ["1.º GTA e PS5", "2.º Muitas sweats!!", "3.º Desconto na compra de uma sweat"],
-    "greeting_alt": "Feliz Natal",
+    "prizes": [
+      { "rank": "1.º Lugar", "title": "GTA VI", "detail": "Qualquer formato" },
+      { "rank": "2.º Lugar", "title": "Cartão Presente Fnac", "detail": "30€" },
+      { "rank": "3.º Lugar", "title": "Sweat NEIIST", "detail": "À escolha" }
+    ],
     "sign_up": "Sign Up",
+    "signed_up": "Inscrito",
+    "coming_soon": "Em Breve",
+    "signups_closed": "Inscrições Encerradas",
     "scoreboard_label": "Ver classificação",
+    "scoreboard": {
+      "title": "Classificação",
+      "rank": "Posição",
+      "name": "Nome",
+      "stars": "Estrelas",
+      "points": "Pontos"
+    },
+    "empty": "Ainda não existem participantes na leaderboard.",
     "join": {
       "title": "Inscrição no Advent of Code",
-      "intro": "Para participares na classificação do NEIIST, precisas de uma conta no site oficial do Advent of Code e da chave da nossa leaderboard.",
-      "name_notice": "Recomendamos que uses o teu primeiro e último nome, para podermos identificar os vencedores. O nome que definires é mostrado publicamente na classificação desta página.",
-      "steps": [
-        "Cria uma conta ou entra no site oficial do Advent of Code.",
-        "Define o teu nome (primeiro e último) no teu perfil.",
-        "No Advent of Code, abre “Leaderboards”.",
-        "Cola a chave abaixo no campo para entrar numa leaderboard privada."
-      ],
-      "code_label": "Chave da leaderboard:",
-      "code_missing": "A chave da leaderboard ainda não está disponível. Volta a tentar mais tarde ou contacta neiist@tecnico.ulisboa.pt.",
-      "button": "Ir para o Advent of Code",
-      "opens_new_tab": "(abre num novo separador)",
+      "login_required": "Entra primeiro com a tua conta no NEIIST para te inscreveres na leaderboard.",
+      "step1_intro": "Passo 1: Entra no site oficial do Advent of Code e junta-te à nossa leaderboard privada com o código abaixo.",
+      "code_label": "Código da leaderboard:",
+      "loading_code": "A carregar código...",
+      "copy_code": "Copiar código",
+      "code_copied": "Código copiado!",
+      "copy_error": "Não foi possível copiar o código.",
+      "code_missing": "O código da leaderboard ainda não está disponível. Volta a tentar mais tarde ou contacta neiist@tecnico.ulisboa.pt.",
+      "step1_link": "Abrir Leaderboards Privadas do Advent of Code",
+      "step2_intro": "Passo 2: Abre a página de Settings do Advent of Code e copia o teu ID numérico indicado em “(anonymous user #1234567)”.",
+      "step2_link": "Abrir Settings do Advent of Code",
+      "step3_intro": "Passo 3: Introduz abaixo o teu AoC ID numérico para associarmos a tua conta do NEIIST à leaderboard e registarmos a tua inscrição.",
+      "aoc_id_label": "Advent of Code ID",
+      "aoc_id_placeholder": "ex. 4286974",
+      "aoc_id_invalid": "Introduz um AoC ID numérico válido.",
+      "load_error": "Não foi possível carregar os dados de inscrição.",
+      "submit_error": "Não foi possível guardar a tua inscrição no Advent of Code.",
+      "submit_success": "Inscrição no Advent of Code guardada!",
+      "back": "Voltar",
+      "next": "Seguinte",
+      "submit": "Concluir Inscrição",
+      "submitting": "A guardar...",
       "close": "Fechar"
     },
     "error": {
-      "config": "A leaderboard não está configurada. Verifica AOC_SESSION e AOC_LEADERBOARD_ID.",
+      "config": "A leaderboard não está disponível de momento. Tenta novamente mais tarde.",
       "network": "Não foi possível contactar o adventofcode.com. Tenta novamente dentro de alguns minutos.",
-      "http": "O Advent of Code recusou o pedido. O cookie de sessão pode ter expirado ou o id da leaderboard pode estar errado.",
+      "http": "Não foi possível obter a leaderboard do Advent of Code neste momento.",
       "parse": "O Advent of Code devolveu dados que não conseguimos ler.",
-      "cache": "A cache da leaderboard (Redis) não está disponível.",
+      "cache": "Não foi possível carregar a leaderboard neste momento.",
       "unknown": "Não foi possível carregar a leaderboard."
     },
     "loading": "A carregar a leaderboard…",

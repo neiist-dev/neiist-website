@@ -6,16 +6,15 @@
   margin: 0;
   padding: 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-  font-size: clamp(0.4rem, 2.8vw, 0.9rem);
-  line-height: 1.1;
+  font-size: clamp(0.75rem, 2.15vh, 1.35rem);
+  line-height: 1.05;
   text-align: center;
   white-space: pre;
 }
 
-/* Desktop: the largest size that fits the free space of the hero */
-@media (min-width: 801px) {
+@media (max-width: 1024px) {
   .tree {
-    font-size: min(2.95cqh, 3.2cqw);
+    font-size: clamp(0.52rem, 2.95vw, 1.15rem);
   }
 }
 

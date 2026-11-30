@@ -1,9 +1,9 @@
 import type { Dictionary } from "@/i18n/dictionaries";
-import { getTreeLayout, type TreeCell, type TreeRow } from "@/lib/treeLayout";
-import styles from "@/styles/components/advent-of-code/Tree.module.css";
+import { getTreeLayout, type TreeCell, type TreeRow } from "@/lib/aoc/treeLayout";
+import styles from "@/styles/components/aoc/Tree.module.css";
 
 interface TreeProps {
-  lit: boolean[]; // lit[k] is row k, top to bottom (see lib/aggregate.ts)
+  lit: boolean[]; // lit[c] is challenge c, bottom to top (c = 0 is day 1 part 1)
   dict: Dictionary["advent_of_code"]["tree"];
 }
 
@@ -72,7 +72,7 @@ export default function Tree({ lit, dict }: TreeProps) {
   // Screen row k (top to bottom) shows challenge c: the bottom row is day 1 part 1
   const challengeOf = (k: number) => lit.length - 1 - k;
   const titleOf = (c: number) =>
-    fill(lit[c] === true ? dict.row_done : dict.row_pending, Math.floor(c / 2) + 1, (c % 2) + 1);
+    fill(lit[c] ? dict.row_done : dict.row_pending, Math.floor(c / 2) + 1, (c % 2) + 1);
 
   return (
     <div className={styles.wrapper}>
@@ -91,7 +91,7 @@ export default function Tree({ lit, dict }: TreeProps) {
               key={row.id}
               row={row}
               title={titleOf(c)}
-              classOf={(cell) => foliageClass(cell, lit[c] === true, (c % 2) + 1)}
+              classOf={(cell) => foliageClass(cell, lit[c], (c % 2) + 1)}
             />
           );
         })}

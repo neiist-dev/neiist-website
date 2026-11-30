@@ -1,0 +1,101 @@
+.actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.arrowDown {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  padding: 0.35rem;
+  cursor: pointer;
+  font-size: 1.35rem;
+  color: var(--ui-fg);
+  opacity: 0.85;
+  animation: arrowFloat 2.2s ease-in-out infinite;
+  transition:
+    opacity 0.2s ease,
+    color 0.2s ease;
+}
+
+.arrowDown:hover {
+  opacity: 1;
+  color: var(--aoc-accent);
+}
+
+@media (min-width: 1025px) {
+  .arrowDown {
+    display: inline-flex;
+  }
+}
+
+@keyframes arrowFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arrowDown {
+    animation: none;
+  }
+}
+
+.codeRow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.code {
+  flex: 1;
+  display: block;
+  padding-block: 0.75rem;
+  padding-inline: 1rem;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-surface);
+  color: var(--ui-fg);
+  font-family: monospace;
+  font-size: 1.1rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.externalLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: fit-content;
+  color: var(--ui-primary);
+}
+
+.externalLink:hover {
+  text-decoration: underline;
+}
+
+.modalText {
+  margin: 0;
+}
+
+.modalFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+}
+
+.modalFooterActions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}

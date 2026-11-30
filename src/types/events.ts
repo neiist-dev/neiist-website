@@ -1,6 +1,6 @@
 import type { StaticImageData } from "next/image";
 
-export const EVENT_TYPES = ["Meeting", "Event"] as const;
+export const EVENT_TYPES = ["Meeting", "Event", "Advent of Code"] as const;
 
 export interface Event {
   id: string;

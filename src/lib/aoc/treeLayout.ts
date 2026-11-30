@@ -15,7 +15,7 @@ export interface TreeRow {
 
 export interface TreeLayout {
   topper: TreeRow[]; // 3 rows
-  foliage: TreeRow[]; // days * 2 rows: row k is day floor(k / 2) + 1, part k % 2 + 1
+  foliage: TreeRow[]; // days * 2 rows, top to bottom (mapped bottom-to-top to challenges in Tree.tsx)
   base: TreeRow[]; // 2 trunk rows + 1 ground row
 }
 

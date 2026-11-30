@@ -14,6 +14,7 @@ import {
 import NewsCard, { type NewsCardProps } from "@/components/news/NewsCard";
 import { getDictionary } from "@/i18n/dictionaries";
 import { defaultLocale, isValidLocale, locales, type LocaleParams } from "@/i18n/i18n-config";
+import aoc from "@/assets/news/aoc.webp";
 import sweats from "@/assets/news/all_sweats.png";
 import colorsFound from "@/assets/news/colours_found.png";
 import designFound from "@/assets/news/design_found.png";
@@ -35,6 +36,37 @@ async function NewsPageContent({ params }: { params: LocaleParams }) {
   const { actions, featured, older } = dict.news;
 
   const featuredItems: (FeatureCardProps & { id: string })[] = [
+    {
+      id: "advent_of_code",
+      badge: <Badge variant="primary">{featured.advent_of_code.badge}</Badge>,
+      subtitle: featured.advent_of_code.subtitle,
+      title: featured.advent_of_code.title,
+      description: (
+        <>
+          <Text variant="muted">{featured.advent_of_code.lead}</Text>
+          <ul>
+            <li>
+              <strong>{featured.advent_of_code.format_label}</strong>{" "}
+              {featured.advent_of_code.format_value}
+            </li>
+            <li>
+              <strong>{featured.advent_of_code.signup_label}</strong>{" "}
+              {featured.advent_of_code.signup_value}
+            </li>
+          </ul>
+        </>
+      ),
+      image: (
+        <Image src={aoc} alt={featured.advent_of_code.title} fill sizes={FEATURE_IMAGE_SIZES} />
+      ),
+      actions: (
+        <Link href={`/${locale}/aoc`} className={styles.actionLink}>
+          <Button size="sm" variant="solid">
+            {actions.go_to_aoc} <FiArrowRight />
+          </Button>
+        </Link>
+      ),
+    },
     {
       id: "sweats_preorder",
       badge: <Badge variant="primary">{featured.sweats_preorder.badge}</Badge>,
