@@ -14,7 +14,7 @@
   padding: 0.35rem;
   cursor: pointer;
   font-size: 1.35rem;
-  color: var(--ui-fg);
+  color: var(--foreground-colour);
   opacity: 0.85;
   animation: arrowFloat 2.2s ease-in-out infinite;
   transition:
@@ -60,10 +60,10 @@
   display: block;
   padding-block: 0.75rem;
   padding-inline: 1rem;
-  border: 1px solid var(--ui-border);
-  border-radius: var(--ui-radius-md);
-  background: var(--ui-surface);
-  color: var(--ui-fg);
+  border: 1px solid var(--border-colour);
+  border-radius: 8px;
+  background: var(--surface-colour);
+  color: var(--foreground-colour);
   font-family: monospace;
   font-size: 1.1rem;
   overflow-wrap: anywhere;
@@ -75,7 +75,7 @@
   align-items: center;
   gap: 0.4rem;
   width: fit-content;
-  color: var(--ui-primary);
+  color: var(--primary-colour);
 }
 
 .externalLink:hover {

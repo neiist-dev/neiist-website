@@ -1,4 +1,5 @@
 import { createDedicatedRedisClient, getRedisClient } from "@/lib/redis/client";
+import { runBackgroundTask } from "@/lib/backgroundTask";
 import { RELEASE_LOCK_LUA } from "@/lib/redis/scripts";
 import {
   pumpDueJobs,
@@ -18,10 +19,11 @@ import {
   EventReminderJob,
   CalendarSyncJob,
   OutlookSyncJob,
+  AocSyncJob,
 } from "@/types/redis";
 
 declare global {
-  var __neiistShopWorkerRunning: boolean | undefined;
+  var __neiistRedisWorkerRunning: boolean | undefined;
 }
 
 const BACKOFF_MS = [10000, 30000, 60000];
@@ -30,7 +32,7 @@ const CALENDAR_LOCK_TTL_SECONDS = 300;
 export async function initConsumerGroup(): Promise<void> {
   const redis = getRedisClient();
   try {
-    await redis.xgroup("CREATE", STREAM_KEY, STREAM_GROUP, "0", "MKSTREAM");
+    await redis.xgroup("CREATE", STREAM_KEY, STREAM_GROUP, "$", "MKSTREAM");
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);
     if (!msg.includes("BUSYGROUP"))
@@ -38,7 +40,7 @@ export async function initConsumerGroup(): Promise<void> {
   }
 }
 
-type JobHandler<J extends JobPayload = JobPayload> = (_job: J) => Promise<void>;
+type JobHandler<J extends JobPayload = JobPayload> = (_job: J) => Promise<string | void>;
 
 const jobHandlers: { [K in JobType]: JobHandler<Extract<JobPayload, { type: K }>> } = {
   async expire(job: ExpireJob) {
@@ -227,7 +229,6 @@ const jobHandlers: { [K in JobType]: JobHandler<Extract<JobPayload, { type: K }>
           )
         );
       }
-      console.warn("[redis-worker] Calendar sync successfully completed");
     } catch (syncError) {
       console.error("[redis-worker] Calendar sync failed:", syncError);
     } finally {
@@ -267,10 +268,25 @@ const jobHandlers: { [K in JobType]: JobHandler<Extract<JobPayload, { type: K }>
       await deleteOutlookSyncedEvents(user.neiistEmail);
     }
   },
+  async aoc_sync(job: AocSyncJob) {
+    const { CACHE_TTL_SECONDS, syncAocLeaderboard } = await import("@/lib/aoc/leaderboard");
+    let nextDelayMs: number | null = CACHE_TTL_SECONDS * 1000;
+    try {
+      nextDelayMs = await syncAocLeaderboard(job.year);
+    } catch (error) {
+      console.error("[redis-worker] AoC leaderboard sync failed:", error);
+    } finally {
+      if (nextDelayMs !== null) {
+        await scheduleDelayedJob({ type: "aoc_sync" }, Date.now() + nextDelayMs).catch((err) =>
+          console.error("[redis-worker] failed to reschedule AoC sync:", err)
+        );
+      }
+    }
+  },
 };
 
-export async function processJob(job: JobPayload): Promise<void> {
-  await (jobHandlers[job.type] as JobHandler)(job);
+export async function processJob(job: JobPayload): Promise<string | void> {
+  return (jobHandlers[job.type] as JobHandler)(job);
 }
 
 function getDeadLetterKey(job: JobPayload, streamId: string): string {
@@ -289,10 +305,10 @@ function getDeadLetterKey(job: JobPayload, streamId: string): string {
 /**
  * Starts the Redis Stream worker consumer loop and delayed job pump.
  */
-export function startShopWorker(): void {
+export function startRedisWorker(): void {
   if (process.env.NEXT_PHASE === "phase-production-build") return;
-  if (globalThis.__neiistShopWorkerRunning) return;
-  globalThis.__neiistShopWorkerRunning = true;
+  if (globalThis.__neiistRedisWorkerRunning) return;
+  globalThis.__neiistRedisWorkerRunning = true;
 
   const consumerId = `worker-${process.pid}-${Math.random().toString(36).substring(2, 7)}`;
   const dedicatedClient = createDedicatedRedisClient();
@@ -310,7 +326,7 @@ export function startShopWorker(): void {
   pumpTimer.unref();
 
   const stop = () => {
-    globalThis.__neiistShopWorkerRunning = false;
+    globalThis.__neiistRedisWorkerRunning = false;
     clearInterval(pumpTimer);
   };
 
@@ -343,20 +359,19 @@ export function startShopWorker(): void {
         continue;
       }
 
+      const jobKey = getDeadLetterKey(job, id);
       try {
-        await processJob(job);
+        await runBackgroundTask("redis-worker", jobKey, () => processJob(job));
         await dedicatedClient.xack(STREAM_KEY, STREAM_GROUP, id);
       } catch (error: unknown) {
         const errorMsg = error instanceof Error ? error.message : String(error);
-        const dlqKey = getDeadLetterKey(job, id);
-        console.error(`[redis-worker] error processing job ${dlqKey}:`, error);
 
         const currentAttempt = job.attempt || 1;
         if (currentAttempt <= BACKOFF_MS.length) {
           const backoff = BACKOFF_MS[currentAttempt - 1];
           await scheduleDelayedJob({ ...job, attempt: currentAttempt + 1 }, Date.now() + backoff);
         } else {
-          await moveToDeadLetter(dlqKey, job, errorMsg);
+          await moveToDeadLetter(jobKey, job, errorMsg);
         }
 
         await dedicatedClient.xack(STREAM_KEY, STREAM_GROUP, id);
@@ -366,12 +381,22 @@ export function startShopWorker(): void {
 
   void (async () => {
     await initConsumerGroup();
+    try {
+      const { getAocSyncScheduleDelayMs } = await import("@/lib/aoc/leaderboard");
+      const delayMs = await getAocSyncScheduleDelayMs();
+      if (delayMs !== null) {
+        await scheduleDelayedJob({ type: "aoc_sync" }, Date.now() + delayMs);
+        console.warn(`[redis-worker] scheduled AoC sync in ${Math.round(delayMs / 1000)}s`);
+      }
+    } catch (err) {
+      console.error("[redis-worker] failed to schedule initial AoC sync:", err);
+    }
     await pumpDueJobs().catch(() => {});
     console.warn(`[redis-worker] started consumer ${consumerId} on group ${STREAM_GROUP}`);
 
     let lastClaim = 0;
 
-    while (globalThis.__neiistShopWorkerRunning) {
+    while (globalThis.__neiistRedisWorkerRunning) {
       try {
         const now = Date.now();
         if (now - lastClaim > 30000) {
@@ -411,7 +436,7 @@ export function startShopWorker(): void {
           for (const [, messages] of response) await handleEntries(messages);
         }
       } catch (loopErr) {
-        if (!globalThis.__neiistShopWorkerRunning) break;
+        if (!globalThis.__neiistRedisWorkerRunning) break;
         console.error("[redis-worker] loop error:", loopErr);
         await new Promise((res) => setTimeout(res, 2000));
       }

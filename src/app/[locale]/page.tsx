@@ -38,7 +38,12 @@ async function HomePageContent({ params }: { params: LocaleParams }) {
   const dict = getDictionary(locale);
 
   const announcement = (
-    <CloudAnnouncement title={dict.hero.teaser_title} href={`/${locale}/aoc`} pulse={true} />
+    <CloudAnnouncement
+      title={dict.hero.teaser_title}
+      actionText={dict.hero.teaser_action}
+      href={`/${locale}/aoc`}
+      pulse={true}
+    />
   );
 
   return (

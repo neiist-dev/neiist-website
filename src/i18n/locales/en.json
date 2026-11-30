@@ -319,7 +319,8 @@
     "title_suffix": " at Instituto Superior Técnico",
     "campus_alt": "IST Campus",
     "student_alt": "Student",
-    "teaser_title": "Advent of Code 2026"
+    "teaser_title": "Advent of Code 2026",
+    "teaser_action": "Join now"
   },
   "game": {
     "play": "Play",
@@ -2680,15 +2681,6 @@
       "submitting": "Saving...",
       "close": "Close"
     },
-    "error": {
-      "config": "The leaderboard is not available right now. Please try again later.",
-      "network": "Could not reach adventofcode.com. Try again in a few minutes.",
-      "http": "Could not fetch the leaderboard from Advent of Code right now.",
-      "parse": "Advent of Code returned data we could not read.",
-      "cache": "Could not load the leaderboard right now.",
-      "unknown": "Could not load the leaderboard."
-    },
-    "loading": "Loading the leaderboard…",
     "tree": {
       "label": "Advent of Code progress tree",
       "row_done": "Day {day}, part {part}: done by someone",

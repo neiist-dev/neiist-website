@@ -3,7 +3,7 @@ export async function register() {
   const isServerRunning = process.env.NEXT_RUNTIME === "nodejs" && !isBuildPhase;
   if (isServerRunning) {
     await import("@/lib/dataRetentionScheduler");
-    const { startShopWorker } = await import("@/lib/redis/worker");
-    startShopWorker();
+    const { startRedisWorker } = await import("@/lib/redis/worker");
+    startRedisWorker();
   }
 }

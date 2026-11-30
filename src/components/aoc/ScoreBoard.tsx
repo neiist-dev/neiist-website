@@ -13,14 +13,10 @@ export default function ScoreBoard({
   entries,
   dict,
   emptyText,
-  error,
-  loadingText,
 }: {
   entries: Entry[];
   dict: Dictionary["advent_of_code"]["scoreboard"];
   emptyText: string;
-  error?: string | null;
-  loadingText?: string | null;
 }) {
   const [sortKey, setSortKey] = useState<SortKey>("points");
   const [desc, setDesc] = useState(true);
@@ -50,11 +46,7 @@ export default function ScoreBoard({
       <Heading level={2} color="var(--aoc-accent)">
         {dict.title}
       </Heading>
-      {error ? (
-        <p role="alert">{error}</p>
-      ) : loadingText ? (
-        <p role="status">{loadingText}</p>
-      ) : sorted.length === 0 ? (
+      {sorted.length === 0 ? (
         <EmptyState title={emptyText} />
       ) : (
         <Table responsive="scroll">

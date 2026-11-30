@@ -5,10 +5,10 @@ import { getUserAocAccount } from "@/lib/db/repositories/aoc.repository";
 import { handleApiError } from "@/utils/apiErrorUtils";
 
 export async function GET() {
-  try {
-    const auth = await getAuthenticatedUser();
-    if (!auth) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+  const auth = await getAuthenticatedUser();
+  if (!auth) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
 
+  try {
     const year = getCurrentAocYear();
     const [account, activity] = await Promise.all([
       getUserAocAccount(auth.user.istid),

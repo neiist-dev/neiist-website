@@ -1,4 +1,4 @@
-import { cacheTag, revalidateTag } from "next/cache";
+import { cacheLife, cacheTag, revalidateTag } from "next/cache";
 import { db_query } from "@/lib/db/connection";
 import type { DayProgress, Member } from "@/types/adventOfCode";
 import { DatabaseError } from "@/types/errors";
@@ -18,13 +18,11 @@ export const syncLeaderboardToDb = async (year: number, members: Member[]): Prom
     year,
     JSON.stringify(entries),
   ]);
-
-  revalidateTag("aoc", "max");
-  revalidateTag(`aoc-${year}`, "max");
 };
 
 export const getLeaderboardFromDb = async (year: number): Promise<Member[]> => {
   "use cache";
+  cacheLife("minutes");
   cacheTag("aoc", `aoc-${year}`);
 
   const { rows } = await db_query<{
@@ -97,6 +95,7 @@ export interface SignedUpAocUser {
 
 export const getSignedUpAocUsers = async (year: number): Promise<SignedUpAocUser[]> => {
   "use cache";
+  cacheLife("minutes");
   cacheTag("aoc", `aoc-${year}`, "activities");
 
   const { rows } = await db_query<{

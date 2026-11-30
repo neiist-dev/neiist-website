@@ -319,7 +319,8 @@
     "title_suffix": " do Instituto Superior Técnico",
     "campus_alt": "Campus do IST",
     "student_alt": "Estudante",
-    "teaser_title": "Advent of Code 2026"
+    "teaser_title": "Advent of Code 2026",
+    "teaser_action": "Participa já"
   },
   "game": {
     "play": "Jogar",
@@ -2676,15 +2677,6 @@
       "submitting": "A guardar...",
       "close": "Fechar"
     },
-    "error": {
-      "config": "A leaderboard não está disponível de momento. Tenta novamente mais tarde.",
-      "network": "Não foi possível contactar o adventofcode.com. Tenta novamente dentro de alguns minutos.",
-      "http": "Não foi possível obter a leaderboard do Advent of Code neste momento.",
-      "parse": "O Advent of Code devolveu dados que não conseguimos ler.",
-      "cache": "Não foi possível carregar a leaderboard neste momento.",
-      "unknown": "Não foi possível carregar a leaderboard."
-    },
-    "loading": "A carregar a leaderboard…",
     "tree": {
       "label": "Árvore de progresso do Advent of Code",
       "row_done": "Dia {day}, parte {part}: concluída por alguém",

@@ -58,6 +58,7 @@ export default function EventDetails({
   const ticketProductId = act.ticketProductId;
   const ticketPrice = act.ticketPrice;
   const isPaidTicket = Boolean(ticketProductId);
+  const isAdventOfCode = act.type === "Advent of Code";
   const parsedSignupFields = act.signupFields ?? [];
 
   const maxAttendeesNum = maxAttendees ? Number(maxAttendees) : Infinity;
@@ -161,6 +162,12 @@ export default function EventDetails({
   };
 
   const handleSignUpClick = () => {
+    if (isAdventOfCode) {
+      handleClose();
+      router.push(`/${locale}/aoc`);
+      return;
+    }
+
     if (!currentIstid) {
       Alert.warning(dict.please_login);
       return;
@@ -179,6 +186,7 @@ export default function EventDetails({
       Alert.warning(dict.labels.contact_coordinators_for_refund);
       return;
     }
+    if (isAdventOfCode) return;
 
     setIsProcessing(true);
     const alertId = Alert.loading(dict.cancelling_signup);
@@ -364,7 +372,7 @@ export default function EventDetails({
                 }}>
                 {dict.buttons.view_ticket}
               </Button>
-              {!isPaidTicket && !isEventEnded && (
+              {!isPaidTicket && !isAdventOfCode && !isEventEnded && (
                 <Button
                   variant="outline"
                   color="danger"
@@ -396,10 +404,10 @@ export default function EventDetails({
               size="lg"
               onClick={handleSignUpClick}
               loading={isProcessing}
-              disabled={isProcessing || !currentIstid}>
+              disabled={isProcessing || (!isAdventOfCode && !currentIstid)}>
               {isProcessing
                 ? dict.processing
-                : !currentIstid
+                : !isAdventOfCode && !currentIstid
                   ? dict.please_login
                   : dict.buttons.sign_up}
             </Button>

@@ -8,9 +8,3 @@ export interface Member {
   stars: number;
   days: DayProgress[]; // length = numDays from AoC response; index 0 is day 1
 }
-
-export interface LeaderboardData {
-  year: number;
-  numDays: number;
-  members: Member[];
-}

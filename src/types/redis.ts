@@ -20,7 +20,8 @@ export interface StockRequestItem {
   quantity?: number;
 }
 
-export type JobType = "expire" | "event_hook" | "calendar_sync" | "outlook_sync" | "event_reminder";
+export type JobType =
+  "expire" | "event_hook" | "calendar_sync" | "outlook_sync" | "event_reminder" | "aoc_sync";
 
 export interface ExpireJob {
   type: "expire";
@@ -55,15 +56,22 @@ export interface EventReminderJob {
   attempt?: number;
 }
 
+export interface AocSyncJob {
+  type: "aoc_sync";
+  year?: number;
+  attempt?: number;
+}
+
 export type JobPayload =
-  ExpireJob | EventHookJob | CalendarSyncJob | OutlookSyncJob | EventReminderJob;
+  ExpireJob | EventHookJob | CalendarSyncJob | OutlookSyncJob | EventReminderJob | AocSyncJob;
 
 export const DELAYED_JOBS_KEY = "jobs:delayed";
 export const STREAM_KEY = "jobs:stream";
-export const STREAM_GROUP = "shop_workers";
+export const STREAM_GROUP = "job_workers";
 export const DEAD_LETTER_KEY = "orders:hooks:dead_letter";
 export const CALENDAR_SYNC_PENDING_KEY = "events:sync:pending";
 export const CALENDAR_SYNC_LOCK_KEY = "events:sync:lock";
+export const AOC_SYNC_LOCK_KEY = "aoc:sync:lock";
 export const CHECKOUT_HOLD_TTL_SECONDS = 15 * 60;
 export const CHECKOUT_SESSION_PREFIX = "checkout:session:";
 export const CHECKOUT_CART_PREFIX = "checkout:cart:";

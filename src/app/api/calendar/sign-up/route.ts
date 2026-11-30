@@ -52,6 +52,12 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      if (activity.type === "Advent of Code")
+        return NextResponse.json(
+          { error: "A inscrição no Advent of Code deve ser feita na página do Advent of Code." },
+          { status: 400 }
+        );
+
       const ticket = await signUpToEvent(eventId, user.istid, undefined, formResponses);
 
       // Send (Ticket pass confirmation)
@@ -87,6 +93,18 @@ export async function POST(req: NextRequest) {
       });
     } else {
       // Cancellation
+      if (activity.ticketProductId)
+        return NextResponse.json(
+          { error: "Não é possível cancelar a inscrição de um evento pago." },
+          { status: 403 }
+        );
+
+      if (activity.type === "Advent of Code")
+        return NextResponse.json(
+          { error: "Não é possível cancelar a inscrição do Advent of Code." },
+          { status: 403 }
+        );
+
       await removeSignUpFromEvent(eventId, user.istid);
 
       // Send Email (Cancellation confirmation)

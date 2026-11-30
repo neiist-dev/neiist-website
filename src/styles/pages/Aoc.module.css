@@ -1,16 +1,14 @@
 :global(html[data-aoc-theme="true"]) {
   --background-colour: #0f0f23;
-  --foreground-colour: #cccccc;
+  --background-colour-hover: #191938;
+  --surface-colour: #13132b;
+  --foreground-colour: #f3f4f6;
   --foreground-colour-rgb: 204, 204, 204;
+  --light-foreground-colour: #9ca3af;
+  --border-colour: #262646;
+  --hover: rgba(255, 255, 255, 0.08);
   --aoc-accent: #00cc00;
   --aoc-accent-solid: #009900;
-  --ui-bg: #0f0f23;
-  --ui-bg-hover: #191938;
-  --ui-surface: #13132b;
-  --ui-fg: #f3f4f6;
-  --ui-fg-light: #9ca3af;
-  --ui-border: #262646;
-  --ui-hover: rgba(255, 255, 255, 0.08);
 }
 
 .page {
@@ -25,35 +23,41 @@
 
 .hero {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
   grid-template-areas:
-    "title"
-    "tree"
-    "about"
-    "prizes";
-  gap: 1.5rem;
+    "title tree prizes"
+    "about tree prizes";
+  column-gap: clamp(1.5rem, 3vw, 3rem);
+  row-gap: 1rem;
+  min-height: calc(100dvh - 6rem);
 }
 
 .title {
   grid-area: title;
+  align-self: start;
   margin: 0;
   font-size: clamp(2.25rem, 3.8vw, 3.25rem);
 }
 
 .about {
   grid-area: about;
+  align-self: start;
+  margin-block-start: clamp(1.5rem, 4vh, 3rem);
   min-inline-size: 0;
 }
 
 .lead {
   margin: 0;
-  font-size: 0.95rem;
-  line-height: 1.55;
+  font-size: 1.25rem;
+  line-height: 1.7;
+  max-width: 48ch;
   color: #d1d5db;
 }
 
 .treeCol {
   grid-area: tree;
+  align-self: center;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -63,6 +67,7 @@
 
 .prizesCol {
   grid-area: prizes;
+  align-self: center;
   display: flex;
   flex-direction: column;
   gap: 1rem;
@@ -85,11 +90,13 @@
 
 .prizeCard {
   padding: 1.15rem;
+  min-inline-size: 0;
+  overflow-wrap: break-word;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  background: var(--ui-surface);
-  border: 1px solid var(--ui-border);
+  background: var(--surface-colour);
+  border: 1px solid var(--border-colour);
 }
 
 .prizeFeatured {
@@ -131,40 +138,29 @@
   margin: 0;
 }
 
-@media (min-width: 1025px) {
+@media (max-width: 1024px) {
   .hero {
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    grid-template-rows: auto 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
     grid-template-areas:
-      "title tree prizes"
-      "about tree prizes";
-    column-gap: clamp(1.5rem, 3vw, 3rem);
-    row-gap: 1rem;
-    min-height: calc(100dvh - 6rem);
-  }
-
-  .title,
-  .about {
-    align-self: start;
+      "title"
+      "tree"
+      "about"
+      "prizes";
+    gap: 1.5rem;
+    min-height: auto;
   }
 
   .about {
-    margin-block-start: clamp(1.5rem, 4vh, 3rem);
-  }
-
-  .treeCol,
-  .prizesCol {
-    align-self: center;
+    margin-block-start: 0;
   }
 
   .lead {
-    font-size: 1.25rem;
-    line-height: 1.7;
-    max-width: 48ch;
+    font-size: 0.95rem;
+    line-height: 1.55;
+    max-width: none;
   }
-}
 
-@media (max-width: 1024px) {
   .treeCol {
     min-height: calc(100dvh - 11rem);
     justify-content: center;
@@ -175,7 +171,5 @@
 @media (max-width: 560px) {
   .prizeCard {
     padding: 0.85rem;
-    min-inline-size: 0;
-    overflow-wrap: break-word;
   }
 }

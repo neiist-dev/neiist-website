@@ -269,6 +269,11 @@ export default async function Image({ params }: { params: LocaleParams }) {
               />
             </div>
             <span style={{ position: "relative" }}>{dict.hero.teaser_title}</span>
+            {dict.hero.teaser_action && (
+              <span style={{ position: "relative", color: "#2863fd", fontSize: "17px" }}>
+                {dict.hero.teaser_action} →
+              </span>
+            )}
           </div>
         )}
       </div>

@@ -8,19 +8,19 @@ import Tree from "@/components/aoc/Tree";
 import AocJoinOverlay from "@/components/aoc/AocJoinOverlay";
 import { rowStates } from "@/lib/aoc/aggregate";
 import {
-  AocError,
   DEFAULT_DAYS,
   getActiveAocActivity,
   getAocSignupState,
   getCurrentAocYear,
-  getLeaderboard,
-  type AocErrorKind,
 } from "@/lib/aoc/leaderboard";
-import { getSignedUpAocUsers } from "@/lib/db/repositories/aoc.repository";
+import { getLeaderboardFromDb, getSignedUpAocUsers } from "@/lib/db/repositories/aoc.repository";
 import { getDictionary } from "@/i18n/dictionaries";
-import { defaultLocale, isValidLocale, type LocaleParams } from "@/i18n/i18n-config";
-import type { LeaderboardData } from "@/types/adventOfCode";
+import { defaultLocale, isValidLocale, locales, type LocaleParams } from "@/i18n/i18n-config";
 import styles from "@/styles/pages/Aoc.module.css";
+
+export function generateStaticParams() {
+  return locales.map((locale) => ({ locale }));
+}
 
 const PRIZE_STYLES = [
   {
@@ -33,20 +33,33 @@ const PRIZE_STYLES = [
   { icon: FaTshirt, iconClass: styles.prizeIconBronze, badgeVariant: "secondary" as const },
 ];
 
-async function getCachedAocContext() {
+async function getCachedAocData() {
   "use cache";
   cacheLife("minutes");
   cacheTag("aoc", "activities");
 
   const year = getCurrentAocYear();
-  const activity = await getActiveAocActivity(year).catch((err) => {
-    console.error("[aoc] Failed to load active AoC activity:", err);
-    return null;
-  });
+  const [activity, members, signedUpUsers] = await Promise.all([
+    getActiveAocActivity(year).catch((err) => {
+      console.error("[aoc] Failed to load active AoC activity:", err);
+      return null;
+    }),
+    getLeaderboardFromDb(year).catch((err) => {
+      console.error("[aoc] Failed to load AoC leaderboard from DB:", err);
+      return [];
+    }),
+    getSignedUpAocUsers(year).catch((err) => {
+      console.error("[aoc] Failed to load signed-up AoC users:", err);
+      return [];
+    }),
+  ]);
 
   return {
     year,
     signupState: getAocSignupState(activity),
+    members,
+    numDays: members[0]?.days.length || DEFAULT_DAYS,
+    signedUpUsers,
   };
 }
 
@@ -55,26 +68,9 @@ async function AocContent({ params }: { params: LocaleParams }) {
   const locale = isValidLocale(rawLocale) ? rawLocale : defaultLocale;
   const dict = getDictionary(locale).advent_of_code;
 
-  const { year, signupState } = await getCachedAocContext();
+  const { year, signupState, members, numDays, signedUpUsers } = await getCachedAocData();
 
-  let data: LeaderboardData = { year, numDays: DEFAULT_DAYS, members: [] };
-  let errorKind: AocErrorKind | "unknown" | null = null;
-
-  const [leaderboardResult, signedUpUsers] = await Promise.all([
-    getLeaderboard(year).catch((error: unknown) => {
-      console.error("[aoc]", error);
-      errorKind = error instanceof AocError ? error.kind : "unknown";
-      return null;
-    }),
-    getSignedUpAocUsers(year).catch((err) => {
-      console.error("[aoc] Failed to load signed-up AoC users:", err);
-      return [];
-    }),
-  ]);
-
-  if (leaderboardResult) data = leaderboardResult;
-
-  const memberById = new Map(data.members.map((member) => [member.id, member]));
+  const memberById = new Map(members.map((member) => [member.id, member]));
   const entries = signedUpUsers
     .map((user) => {
       const live = memberById.get(user.aocId);
@@ -87,8 +83,6 @@ async function AocContent({ params }: { params: LocaleParams }) {
     })
     .sort((a, b) => b.points - a.points || b.stars - a.stars || a.id - b.id)
     .map((entry, index) => ({ ...entry, rank: index + 1 }));
-
-  const error = errorKind ? dict.error[errorKind] : null;
 
   return (
     <div className={styles.page}>
@@ -103,7 +97,7 @@ async function AocContent({ params }: { params: LocaleParams }) {
         </Stack>
 
         <div className={styles.treeCol}>
-          <Tree lit={rowStates(data.members, data.numDays)} dict={dict.tree} />
+          <Tree lit={rowStates(members, numDays)} dict={dict.tree} />
           <AocJoinOverlay
             dict={dict.join}
             signUpLabel={dict.sign_up}
@@ -150,7 +144,7 @@ async function AocContent({ params }: { params: LocaleParams }) {
         </div>
       </section>
 
-      <ScoreBoard entries={entries} dict={dict.scoreboard} emptyText={dict.empty} error={error} />
+      <ScoreBoard entries={entries} dict={dict.scoreboard} emptyText={dict.empty} />
     </div>
   );
 }
