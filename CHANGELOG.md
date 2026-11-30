@@ -1,5 +1,18 @@
 # neiist
 
+## [4.15.0](https://github.com/neiist-dev/neiist-website/compare/v4.14.0...v4.15.0) (2026-11-30)
+
+
+### Features
+
+* **advent-of-code:** new aoc page with leaderboard and signup ([#771](https://github.com/neiist-dev/neiist-website/issues/771)) ([d2871be](https://github.com/neiist-dev/neiist-website/commit/d2871be612aa9e012e881f2bd603e1627a67cd24))
+* **aoc:** job comsumer for aoc sync on redis ttl ([7f6344b](https://github.com/neiist-dev/neiist-website/commit/7f6344b29ec07c9d6abcaf2852966de8692325c5))
+
+
+### Bug Fixes
+
+* **shop:** increase online payment validation, order cancelation and ([39d0c0b](https://github.com/neiist-dev/neiist-website/commit/39d0c0b4d70dea7c47c773504cb8b0e9d17cab0e))
+
 ## [4.14.0](https://github.com/neiist-dev/neiist-website/compare/v4.13.1...v4.14.0) (2026-11-29)
 
 
