@@ -696,6 +696,27 @@ CREATE TABLE neiist.order_payments (
 
 CREATE INDEX idx_order_payments_order ON neiist.order_payments(order_number);
 
+-- ADVENT OF CODE
+CREATE TABLE IF NOT EXISTS neiist.aoc_accounts (
+  aoc_id INTEGER PRIMARY KEY,
+  aoc_name TEXT,
+  user_istid VARCHAR(10) UNIQUE REFERENCES neiist.users(istid) ON DELETE SET NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS neiist.aoc_leaderboard_entries (
+  year SMALLINT NOT NULL,
+  aoc_id INTEGER NOT NULL REFERENCES neiist.aoc_accounts(aoc_id) ON DELETE CASCADE,
+  local_score INTEGER NOT NULL DEFAULT 0,
+  stars SMALLINT NOT NULL DEFAULT 0,
+  days SMALLINT[] NOT NULL DEFAULT '{}',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (year, aoc_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_aoc_leaderboard_entries_year_score
+  ON neiist.aoc_leaderboard_entries (year, local_score DESC, stars DESC);
+
 --Triggers
 
 -- Trigger to touch updated_at on session when a vote is cast and notify listeners
@@ -4432,6 +4453,142 @@ BEGIN
 
   RETURN neiist.get_game_best_score(p_user_istid);
 END;
+$$;
+
+-- Sync Advent of Code Leaderboard
+CREATE OR REPLACE FUNCTION neiist.sync_aoc_leaderboard(
+  p_year SMALLINT,
+  p_entries JSONB
+) RETURNS VOID LANGUAGE plpgsql SECURITY DEFINER AS $$
+BEGIN
+  IF p_entries IS NULL OR jsonb_array_length(p_entries) = 0 THEN
+    RETURN;
+  END IF;
+
+  INSERT INTO neiist.aoc_accounts (aoc_id, aoc_name, updated_at)
+  SELECT
+    (elem->>'id')::INTEGER,
+    NULLIF(BTRIM(elem->>'name'), ''),
+    NOW()
+  FROM jsonb_array_elements(p_entries) AS elem
+  ON CONFLICT (aoc_id) DO UPDATE
+    SET aoc_name = EXCLUDED.aoc_name,
+        updated_at = NOW();
+
+  INSERT INTO neiist.aoc_leaderboard_entries (year, aoc_id, local_score, stars, days, updated_at)
+  SELECT
+    p_year,
+    (elem->>'id')::INTEGER,
+    (elem->>'score')::INTEGER,
+    (elem->>'stars')::SMALLINT,
+    ARRAY(SELECT jsonb_array_elements_text(elem->'days')::SMALLINT),
+    NOW()
+  FROM jsonb_array_elements(p_entries) AS elem
+  ON CONFLICT (year, aoc_id) DO UPDATE
+    SET local_score = EXCLUDED.local_score,
+        stars = EXCLUDED.stars,
+        days = EXCLUDED.days,
+        updated_at = NOW();
+END;
+$$;
+
+-- Get Advent of Code Leaderboard
+CREATE OR REPLACE FUNCTION neiist.get_aoc_leaderboard(
+  p_year SMALLINT
+) RETURNS TABLE (
+  aoc_id INTEGER,
+  aoc_name TEXT,
+  local_score INTEGER,
+  stars SMALLINT,
+  days SMALLINT[]
+) LANGUAGE sql STABLE SECURITY DEFINER AS $$
+  SELECT e.aoc_id, a.aoc_name, e.local_score, e.stars, e.days
+  FROM neiist.aoc_leaderboard_entries e
+  JOIN neiist.aoc_accounts a ON a.aoc_id = e.aoc_id
+  WHERE e.year = p_year
+  ORDER BY e.local_score DESC, e.stars DESC, e.aoc_id;
+$$;
+
+-- Link User to Advent of Code Account
+CREATE OR REPLACE FUNCTION neiist.link_aoc_account(
+  p_user_istid VARCHAR(10),
+  p_aoc_id INTEGER,
+  p_year SMALLINT
+) RETURNS VOID LANGUAGE plpgsql SECURITY DEFINER AS $$
+DECLARE
+  v_existing_istid VARCHAR(10);
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM neiist.activities_sign_up s
+    JOIN neiist.activities act ON act.id = s.event_id
+    WHERE s.user_istid = p_user_istid
+      AND act.type = 'Advent of Code'
+      AND EXTRACT(YEAR FROM act.start) = p_year
+  ) THEN
+    RAISE EXCEPTION 'AOC_USER_ALREADY_LINKED' USING ERRCODE = '23505';
+  END IF;
+
+  SELECT user_istid INTO v_existing_istid
+  FROM neiist.aoc_accounts
+  WHERE aoc_id = p_aoc_id;
+
+  IF v_existing_istid IS NOT NULL AND v_existing_istid <> p_user_istid THEN
+    RAISE EXCEPTION 'AOC_ACCOUNT_CONFLICT' USING ERRCODE = '23505';
+  END IF;
+
+  UPDATE neiist.aoc_accounts
+  SET user_istid = NULL,
+      updated_at = NOW()
+  WHERE user_istid = p_user_istid
+    AND aoc_id <> p_aoc_id;
+
+  INSERT INTO neiist.aoc_accounts (aoc_id, user_istid, updated_at)
+  VALUES (p_aoc_id, p_user_istid, NOW())
+  ON CONFLICT (aoc_id) DO UPDATE
+    SET user_istid = EXCLUDED.user_istid,
+        updated_at = NOW();
+END;
+$$;
+
+-- Get User Linked Advent of Code Account
+CREATE OR REPLACE FUNCTION neiist.get_user_aoc_account(
+  p_user_istid VARCHAR(10)
+) RETURNS TABLE (
+  aoc_id INTEGER,
+  aoc_name TEXT
+) LANGUAGE sql STABLE SECURITY DEFINER AS $$
+  SELECT aoc_id, aoc_name
+  FROM neiist.aoc_accounts
+  WHERE user_istid = p_user_istid;
+$$;
+
+-- Get Signed Up Advent of Code Users with Display Names for Active Event
+CREATE OR REPLACE FUNCTION neiist.get_signed_up_aoc_users(
+  p_year SMALLINT
+) RETURNS TABLE (
+  aoc_id INTEGER,
+  aoc_name TEXT,
+  user_name TEXT
+) LANGUAGE sql STABLE SECURITY DEFINER AS $$
+  WITH active_aoc AS (
+    SELECT id
+    FROM neiist.activities
+    WHERE type = 'Advent of Code'
+      AND EXTRACT(YEAR FROM start) = p_year
+    ORDER BY start DESC NULLS LAST, created_at DESC
+    LIMIT 1
+  )
+  SELECT a.aoc_id, a.aoc_name, u.name AS user_name
+  FROM neiist.aoc_accounts a
+  JOIN neiist.users u ON u.istid = a.user_istid
+  WHERE a.user_istid IS NOT NULL
+    AND EXISTS (
+      SELECT 1
+      FROM neiist.activities_sign_up s
+      JOIN active_aoc ao ON ao.id = s.event_id
+      WHERE s.user_istid = a.user_istid
+    );
 $$;
 
 -- Only necessary permissions to specific read only user

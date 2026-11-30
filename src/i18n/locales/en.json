@@ -319,7 +319,7 @@
     "title_suffix": " at Instituto Superior Técnico",
     "campus_alt": "IST Campus",
     "student_alt": "Student",
-    "teaser_title": "See here our latest news!"
+    "teaser_title": "Advent of Code 2026"
   },
   "game": {
     "play": "Play",
@@ -678,9 +678,20 @@
       "view_activities": "View Activities",
       "view_in_shop": "View in Shop",
       "go_to_shop": "Go to Shop",
+      "go_to_aoc": "View Leaderboard",
       "about_neiist": "About NEIIST"
     },
     "featured": {
+      "advent_of_code": {
+        "badge": "Challenge",
+        "subtitle": "December 1 – 12",
+        "title": "NEIIST Advent of Code 2026",
+        "lead": "Solve daily programming puzzles from December 1st to 12th, earn stars, and climb the NEIIST private leaderboard.",
+        "format_label": "Format:",
+        "format_value": "2 parts per day, any programming language",
+        "signup_label": "How to join:",
+        "signup_value": "Sign in to your NEIIST account on the Advent of Code page to get our leaderboard code"
+      },
       "sweats_preorder": {
         "badge": "Pre-order",
         "subtitle": "2026/2027 Edition",
@@ -2616,5 +2627,72 @@
     "error_create": "Failed to pre-register user.",
     "created_success": "IST user pre-registered successfully.",
     "already_exists": "User already exists and has been selected."
+  },
+  "advent_of_code": {
+    "title": "Advent of Code",
+    "about_paragraphs": [
+      "Advent of Code is a programming event with a new puzzle every day, from December 1st to 12th.",
+      "Each day has two parts: solving the first earns a star, and the second, which only unlocks after the first, earns another. Puzzles can be solved in any language you prefer.",
+      "Points depend on how fast you solve them, and whoever has the most at the end of the event wins. Sign up now and join the NEIIST leaderboard!"
+    ],
+    "prizes_title": "Prizes",
+    "prizes": [
+      { "rank": "1st Place", "title": "GTA VI", "detail": "Any format" },
+      { "rank": "2nd Place", "title": "Fnac Gift Card", "detail": "30€" },
+      { "rank": "3rd Place", "title": "NEIIST Sweatshirt", "detail": "Your choice" }
+    ],
+    "sign_up": "Sign Up",
+    "signed_up": "Signed Up",
+    "coming_soon": "Coming Soon",
+    "signups_closed": "Sign-ups Closed",
+    "scoreboard_label": "View leaderboard",
+    "scoreboard": {
+      "title": "Leaderboard",
+      "rank": "Rank",
+      "name": "Name",
+      "stars": "Stars",
+      "points": "Points"
+    },
+    "empty": "No participants on the leaderboard yet.",
+    "join": {
+      "title": "Advent of Code sign-up",
+      "login_required": "Please sign in into your account in order to join the leaderboard.",
+      "step1_intro": "Step 1: Log in on adventofcode.com and join our private leaderboard using the code below.",
+      "code_label": "Leaderboard join code:",
+      "loading_code": "Loading join code...",
+      "copy_code": "Copy join code",
+      "code_copied": "Join code copied!",
+      "copy_error": "Could not copy join code.",
+      "code_missing": "The leaderboard join code is not available yet. Please try again later or contact neiist@tecnico.ulisboa.pt.",
+      "step1_link": "Open Advent of Code Private Leaderboards",
+      "step2_intro": "Step 2: Open your Advent of Code Settings page and copy your numeric ID shown next to “(anonymous user #1234567)”.",
+      "step2_link": "Open Advent of Code Settings",
+      "step3_intro": "Step 3: Enter your numeric AoC user ID below so we can link your account to the leaderboard and register your sign-up.",
+      "aoc_id_label": "Advent of Code ID",
+      "aoc_id_placeholder": "e.g. 4286974",
+      "aoc_id_invalid": "Please enter a valid numeric Advent of Code ID.",
+      "load_error": "Could not load sign-up details.",
+      "submit_error": "Could not save your Advent of Code sign-up.",
+      "submit_success": "Advent of Code sign-up saved!",
+      "back": "Back",
+      "next": "Next",
+      "submit": "Complete Sign Up",
+      "submitting": "Saving...",
+      "close": "Close"
+    },
+    "error": {
+      "config": "The leaderboard is not available right now. Please try again later.",
+      "network": "Could not reach adventofcode.com. Try again in a few minutes.",
+      "http": "Could not fetch the leaderboard from Advent of Code right now.",
+      "parse": "Advent of Code returned data we could not read.",
+      "cache": "Could not load the leaderboard right now.",
+      "unknown": "Could not load the leaderboard."
+    },
+    "loading": "Loading the leaderboard…",
+    "tree": {
+      "label": "Advent of Code progress tree",
+      "row_done": "Day {day}, part {part}: done by someone",
+      "row_pending": "Day {day}, part {part}: not done"
+    }
   }
 }
