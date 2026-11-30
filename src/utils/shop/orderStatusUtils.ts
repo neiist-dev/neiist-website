@@ -79,3 +79,9 @@ export function getLocalizedOrderStatusLabel(order: Order, dict: OrderStatusDict
 
   return dict.status[order.status];
 }
+
+export function getOrderEmailKind(order: Pick<Order, "status" | "updated_by">) {
+  if (order.status === "delivered") return "paid";
+  if (order.status === "cancelled" && order.updated_by === "system-expiry") return "auto_cancelled";
+  return order.status;
+}

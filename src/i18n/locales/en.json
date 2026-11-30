@@ -1301,7 +1301,13 @@
     "confirm": "Confirm",
     "back": "Back",
     "pay_in_pos": "Charge at Banca",
-    "resend_email": "Resend Confirmation Email",
+    "resend_email": {
+      "pending": "Resend Pending Order Email",
+      "paid": "Resend Confirmation Email",
+      "ready": "Resend Ready for Pickup Email",
+      "auto_cancelled": "Resend Automatic Cancellation Email",
+      "cancelled": "Resend Cancellation Email"
+    },
     "col_status": "Status",
     "col_actions": "Actions",
     "deliver": "Deliver",
@@ -1322,7 +1328,13 @@
     "confirm_pay_in_pos": "Do you want to open order {number} at the POS Desk to register the payment and associate it with your active shift?",
     "retry_registration": "Reprocess Registration",
     "confirm_item_status": "Are you sure you want to mark {product} as {status}?",
-    "confirm_resend_email": "Are you sure you want to resend the confirmation email?",
+    "confirm_resend_email": {
+      "pending": "Are you sure you want to resend the pending order email?",
+      "paid": "Are you sure you want to resend the payment confirmation email?",
+      "ready": "Are you sure you want to resend the ready-for-pickup email?",
+      "auto_cancelled": "Are you sure you want to resend the automatic cancellation email?",
+      "cancelled": "Are you sure you want to resend the cancellation email?"
+    },
     "confirm_retry_registration": "Are you sure you want to reprocess the event registration?",
     "error_update_status": "Error updating status.",
     "error_cancel": "Error cancelling order.",

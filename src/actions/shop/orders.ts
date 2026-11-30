@@ -30,6 +30,7 @@ import {
 import { interpolateEmailVariables, renderEmailMarkdownToHtml } from "@/lib/email/baseEmail";
 import {
   canTransitionOrderStatus,
+  getOrderEmailKind,
   getStatusLabel,
   isTicketOrder,
 } from "@/utils/shop/orderStatusUtils";
@@ -286,7 +287,9 @@ export async function resendOrderEmailAction(orderNumber: string): Promise<{ suc
   let subject = `${orderPrefix} ${order.order_number} - ${statusLabel}`;
   let html: string;
 
-  if (order.status === "paid" || order.status === "delivered") {
+  const emailKind = getOrderEmailKind(order);
+
+  if (emailKind === "paid") {
     subject =
       orderLocale === "en"
         ? `Order ${order.order_number} - Payment Confirmed`
@@ -303,7 +306,7 @@ export async function resendOrderEmailAction(orderNumber: string): Promise<{ suc
       order.pickup_deadline ?? undefined,
       orderLocale
     );
-  } else if (order.status === "pending") {
+  } else if (emailKind === "pending") {
     const { customDeadlineIso } = await computeReservationExpiryMs(order);
     subject =
       orderLocale === "en"
@@ -321,7 +324,7 @@ export async function resendOrderEmailAction(orderNumber: string): Promise<{ suc
       isTicketOrder(order),
       orderLocale
     );
-  } else if (order.status === "cancelled" && order.updated_by === "system-expiry") {
+  } else if (emailKind === "auto_cancelled") {
     subject =
       orderLocale === "en"
         ? `Order ${order.order_number} - Cancelled due to expiration`

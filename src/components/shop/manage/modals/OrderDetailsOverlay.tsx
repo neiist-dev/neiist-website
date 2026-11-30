@@ -16,6 +16,7 @@ import { Order } from "@/types/shop/order";
 import { OrderStatus } from "@/types/shop/orderStatus";
 import {
   getLocalizedOrderStatusLabel,
+  getOrderEmailKind,
   getOrderProgressSteps,
   getStatusLabel,
   canTransitionOrderStatus,
@@ -231,6 +232,7 @@ export default function OrderDetailOverlay({
 
   if (!order) return null;
 
+  const emailKind = getOrderEmailKind(order);
   const isTicket = isTicketOrder(order);
   const isCancelled = order.status === "cancelled";
   const isPaidOrBeyond = ["paid", "ready", "delivered"].includes(order.status);
@@ -614,14 +616,14 @@ export default function OrderDetailOverlay({
                   variant="outline"
                   onClick={() =>
                     setPendingConfirm({
-                      title: dict.resend_email,
-                      message: dict.confirm_resend_email,
+                      title: dict.resend_email[emailKind],
+                      message: dict.confirm_resend_email[emailKind],
                       onConfirm: handleResendEmail,
                     })
                   }
                   disabled={emailSending}>
                   <FiMail className={styles.btnIcon} />
-                  {emailSending ? dict.saving : dict.resend_email}
+                  {emailSending ? dict.saving : dict.resend_email[emailKind]}
                 </Button>
               )}
 

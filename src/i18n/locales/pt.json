@@ -1296,7 +1296,13 @@
     "confirm": "Confirmar",
     "back": "Voltar",
     "pay_in_pos": "Cobrar na Banca",
-    "resend_email": "Reenviar Email de Confirmação",
+    "resend_email": {
+      "pending": "Reenviar Email de Encomenda Pendente",
+      "paid": "Reenviar Email de Confirmação",
+      "ready": "Reenviar Email de Levantamento",
+      "auto_cancelled": "Reenviar Email de Cancelamento Automático",
+      "cancelled": "Reenviar Email de Cancelamento"
+    },
     "col_status": "Estado",
     "col_actions": "Ações",
     "deliver": "Entregar",
@@ -1317,7 +1323,13 @@
     "confirm_pay_in_pos": "Desejas abrir a encomenda {number} no Balcão POS para registar o pagamento e associar ao teu turno ativo?",
     "retry_registration": "Reprocessar Inscrição",
     "confirm_item_status": "Tem a certeza que quer marcar {product} como {status}?",
-    "confirm_resend_email": "Tem a certeza que quer reenviar o email de confirmação?",
+    "confirm_resend_email": {
+      "pending": "Tem a certeza que quer reenviar o email de encomenda pendente?",
+      "paid": "Tem a certeza que quer reenviar o email de confirmação de pagamento?",
+      "ready": "Tem a certeza que quer reenviar o email de encomenda pronta para levantamento?",
+      "auto_cancelled": "Tem a certeza que quer reenviar o email de cancelamento automático?",
+      "cancelled": "Tem a certeza que quer reenviar o email de cancelamento?"
+    },
     "confirm_retry_registration": "Tem a certeza que quer reprocessar a inscrição do evento?",
     "error_update_status": "Erro ao atualizar estado.",
     "error_cancel": "Erro ao cancelar encomenda.",
