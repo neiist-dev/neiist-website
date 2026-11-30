@@ -1,5 +1,19 @@
 # neiist
 
+## [4.16.0](https://github.com/neiist-dev/neiist-website/compare/v4.15.0...v4.16.0) (2026-11-30)
+
+
+### Features
+
+* **aoc:** add scoreboard year selector (for admin or when event is not ongoing) ([fbf66ed](https://github.com/neiist-dev/neiist-website/commit/fbf66ed38a5cac09fff581105991eb2294eb6288))
+
+
+### Bug Fixes
+
+* **navbar:** follow css vars ([8da55dd](https://github.com/neiist-dev/neiist-website/commit/8da55ddb276962ed1a2e3bae05ef5e44c76196a8))
+* **shop:** labels on oders email resend button ([43157bc](https://github.com/neiist-dev/neiist-website/commit/43157bcfbdb18cde9fc47236e128c0c9c5c43715))
+* **shop:** save user phone from mbway payment as user phone on ([7128933](https://github.com/neiist-dev/neiist-website/commit/7128933cfc78b68cbd688716e8ea0725b7f2eb51))
+
 ## [4.15.0](https://github.com/neiist-dev/neiist-website/compare/v4.14.0...v4.15.0) (2026-11-30)
 
 
