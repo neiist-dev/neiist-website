@@ -4,6 +4,7 @@ import { db_query } from "@/lib/db/connection";
 import { cacheTag, revalidateTag } from "next/cache";
 import { getUserMemberships, getAllDepartmentRoles } from "./team.repository";
 import { compareMandatePower } from "@/utils/membershipSortUtils";
+import { isValidPhone } from "@/utils/apiValidationUtils";
 
 export const createUser = async (user: Partial<User>): Promise<User | null> => {
   if (!user.istid || !user.name || !user.email) return null;
@@ -29,6 +30,9 @@ export const updateUser = async (istid: string, updates: Partial<User>): Promise
   if (!updatedUser) return null;
   const result = mapdbUserToUser(updatedUser);
   revalidateTag("users", "max");
+  if (updates.name !== undefined || updates.email !== undefined || updates.phone !== undefined)
+    revalidateTag("orders", "max");
+
   return result;
 };
 
@@ -38,6 +42,20 @@ export const getUserNoCache = async (istid: string): Promise<User | null> => {
   } = await db_query<dbUser>("SELECT * FROM neiist.get_user($1::VARCHAR(10))", [istid]);
   if (!user) return null;
   return mapdbUserToUser(user);
+};
+
+export const syncUserPhone = async (
+  userIstid: string | null | undefined,
+  rawPhone: string | null | undefined
+): Promise<void> => {
+  const phone = rawPhone?.trim();
+  if (!userIstid || !phone || !isValidPhone(phone)) return;
+  try {
+    const targetUser = await getUserNoCache(userIstid);
+    if (targetUser && targetUser.phone !== phone) await updateUser(userIstid, { phone });
+  } catch (err) {
+    console.warn("[syncUserPhone] Failed to sync user phone:", err);
+  }
 };
 
 export const getUser = async (istid: string): Promise<User | null> => {

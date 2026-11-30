@@ -173,7 +173,7 @@ export default function AocJoinOverlay({
     <>
       <div className={styles.actions}>
         {isSignedUp ? (
-          <Button variant="solid" color="success" disabled>
+          <Button variant="solid" color="primary" disabled>
             <FiCheck aria-hidden="true" /> {signedUpLabel}
           </Button>
         ) : effectiveState === "coming_soon" ? (

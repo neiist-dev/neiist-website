@@ -33,8 +33,8 @@ export function generateStaticParams() {
 
 const PRIZE_STYLES = [
   { icon: FaTrophy, iconClass: styles.prizeIconGold, badgeVariant: "primary" as const },
-  { icon: FaGift, iconClass: styles.prizeIconSilver, badgeVariant: "primary" as const },
-  { icon: FaTshirt, iconClass: styles.prizeIconBronze, badgeVariant: "secondary" as const },
+  { icon: FaGift, iconClass: styles.prizeIconSilver, badgeVariant: "tertiary" as const },
+  { icon: FaTshirt, iconClass: styles.prizeIconBronze, badgeVariant: "quaternary" as const },
 ];
 
 function buildScoreboardEntries(
@@ -126,7 +126,7 @@ async function AocContent({ params }: { params: LocaleParams }) {
   const locale = isValidLocale(rawLocale) ? rawLocale : defaultLocale;
   const dict = getDictionary(locale).advent_of_code;
 
-  const [{ year, years, isEventOngoing, signupState, members, numDays, entriesByYear }, session] =
+  const [{ year, isEventOngoing, signupState, members, numDays, entriesByYear }, session] =
     await Promise.all([getCachedAocData(), getAuthenticatedUser()]);
 
   const canManageEvents = Boolean(
@@ -136,7 +136,6 @@ async function AocContent({ params }: { params: LocaleParams }) {
     })
   );
   const canViewHistory = canManageEvents || !isEventOngoing;
-  const visibleYears = canViewHistory ? years : [year];
   const visibleEntriesByYear = canViewHistory
     ? entriesByYear
     : { [year]: entriesByYear[year] ?? [] };
@@ -203,7 +202,6 @@ async function AocContent({ params }: { params: LocaleParams }) {
 
       <ScoreBoard
         entriesByYear={visibleEntriesByYear}
-        years={visibleYears}
         currentYear={year}
         dict={dict.scoreboard}
         emptyText={dict.empty}

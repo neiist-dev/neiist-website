@@ -20,6 +20,7 @@ import {
 } from "@/types/shop/order";
 import { OrderStatus } from "@/types/shop/orderStatus";
 import { PaymentMethod, toDbPaymentMethod } from "@/types/shop/payment";
+import { syncUserPhone } from "./user.repository";
 import {
   CreateProductInput,
   dbProduct,
@@ -214,6 +215,7 @@ export const generateOrderNumber = async (): Promise<string> => {
 };
 
 export const createOrder = async (order: CreateOrderInput): Promise<Order | null> => {
+  await syncUserPhone(order.user_istid, order.customer_phone);
   const payload = {
     ...order,
     payment: order.payment

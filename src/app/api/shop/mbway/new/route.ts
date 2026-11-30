@@ -2,11 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { hasAcceptedWebTerms, resolvePaymentTarget } from "@/lib/shop/checkout";
 import { getRemainingSessionSeconds, saveCheckoutSession } from "@/lib/redis/sessions";
-import {
-  formatMbWayPhone,
-  requestMbWayPayment,
-  saveMbWayCachedRequest,
-} from "@/lib/payments/ifthenpay";
+import { requestMbWayPayment, saveMbWayCachedRequest } from "@/lib/payments/ifthenpay";
 import { handleApiError } from "@/utils/apiErrorUtils";
 import { MBWAY_STATUS } from "@/types/shop/ifthenpay";
 
@@ -76,6 +72,7 @@ export async function POST(req: NextRequest) {
       await saveCheckoutSession(
         {
           ...redisSession,
+          customer_phone: phone,
           payment_method: "mbway",
           reference: paymentRes.RequestId,
         },
@@ -91,7 +88,7 @@ export async function POST(req: NextRequest) {
       shiftId,
       operatorIstid: shiftId ? (user?.istid ?? null) : null,
       totalAmount,
-      phone: formatMbWayPhone(phone),
+      phone,
       status: "pending",
       createdAt: Date.now(),
     });

@@ -11,6 +11,7 @@ import { MBWAY_REQ_PREFIX, type MbWayCachedRequest } from "@/types/redis";
 import { getRedisClient } from "@/lib/redis/client";
 import { paymentBroadcaster } from "@/lib/payments/broadcaster";
 import { finalizePaidOrders } from "@/lib/shop/orders";
+import { syncUserPhone } from "@/lib/db/repositories/user.repository";
 
 const IFTHENPAY_API_BASE = "https://api.ifthenpay.com/spg/payment";
 
@@ -226,6 +227,8 @@ export async function handleMbWayStatusUpdate(
 
     if (!settleResult.success)
       return cacheAndBroadcast("failed", settleResult.error || "Falha ao confirmar a encomenda.");
+
+    await syncUserPhone(settleResult.orders[0]?.user_istid, existingCached.phone);
 
     return cacheAndBroadcast("paid", successMsg);
   }
