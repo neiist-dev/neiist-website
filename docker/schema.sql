@@ -4509,6 +4509,14 @@ CREATE OR REPLACE FUNCTION neiist.get_aoc_leaderboard(
   ORDER BY e.local_score DESC, e.stars DESC, e.aoc_id;
 $$;
 
+-- Get Available Advent of Code Leaderboard Years
+CREATE OR REPLACE FUNCTION neiist.get_aoc_years()
+RETURNS TABLE (year SMALLINT) LANGUAGE sql STABLE SECURITY DEFINER AS $$
+  SELECT DISTINCT e.year
+  FROM neiist.aoc_leaderboard_entries e
+  ORDER BY e.year DESC;
+$$;
+
 -- Link User to Advent of Code Account
 CREATE OR REPLACE FUNCTION neiist.link_aoc_account(
   p_user_istid VARCHAR(10),

@@ -2657,6 +2657,7 @@
     "scoreboard_label": "Ver classificação",
     "scoreboard": {
       "title": "Classificação",
+      "year_label": "Ano",
       "rank": "Posição",
       "name": "Nome",
       "stars": "Estrelas",

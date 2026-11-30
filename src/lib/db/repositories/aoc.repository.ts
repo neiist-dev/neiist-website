@@ -42,6 +42,15 @@ export const getLeaderboardFromDb = async (year: number): Promise<Member[]> => {
   }));
 };
 
+export const getAvailableAocYears = async (): Promise<number[]> => {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag("aoc");
+
+  const { rows } = await db_query<{ year: number }>(`SELECT year FROM neiist.get_aoc_years()`);
+  return rows.map((row) => Number(row.year));
+};
+
 export const linkAocAccount = async (
   userIstid: string,
   aocId: number,

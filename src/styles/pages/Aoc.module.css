@@ -7,8 +7,11 @@
   --light-foreground-colour: #9ca3af;
   --border-colour: #262646;
   --hover: rgba(255, 255, 255, 0.08);
+  --primary-colour: #009900;
+  --secondary-colour: #00cc00;
+  --tertiary-colour: #2863fd;
+  --quaternary-colour: #258be3;
   --aoc-accent: #00cc00;
-  --aoc-accent-solid: #009900;
 }
 
 .page {
@@ -38,6 +41,10 @@
   align-self: start;
   margin: 0;
   font-size: clamp(2.25rem, 3.8vw, 3.25rem);
+  color: var(--aoc-accent);
+  text-shadow:
+    0 0 2px var(--aoc-accent),
+    0 0 5px var(--aoc-accent);
 }
 
 .about {
@@ -108,11 +115,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-}
-
-.badgeFirst {
-  background: var(--aoc-accent-solid);
-  color: #ffffff;
 }
 
 .prizeIconGold {

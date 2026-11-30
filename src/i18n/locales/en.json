@@ -2661,6 +2661,7 @@
     "scoreboard_label": "View leaderboard",
     "scoreboard": {
       "title": "Leaderboard",
+      "year_label": "Year",
       "rank": "Rank",
       "name": "Name",
       "stars": "Stars",

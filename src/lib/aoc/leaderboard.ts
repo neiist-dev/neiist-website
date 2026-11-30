@@ -206,6 +206,12 @@ export async function getActiveAocActivity(year: number): Promise<Activity | nul
   return aocActivities[0] ?? null;
 }
 
+export function isAocEventOngoing(activity: Activity | null): boolean {
+  if (!activity) return false;
+  const now = new Date();
+  return now >= new Date(activity.start) && (!activity.end || now <= new Date(activity.end));
+}
+
 export function getAocSignupState(activity: Activity | null): AocSignupState {
   if (!activity) return "coming_soon";
   if (!activity.signupEnabled || Boolean(activity.ticketProductId)) return "closed";
