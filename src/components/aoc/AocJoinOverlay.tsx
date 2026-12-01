@@ -123,7 +123,8 @@ export default function AocJoinOverlay({
 
   const handleSubmit = async () => {
     const trimmed = aocIdInput.trim();
-    if (!/^\d+$/.test(trimmed) || Number(trimmed) <= 0) {
+    const aocId = Number(trimmed);
+    if (!/^\d+$/.test(trimmed) || aocId <= 0 || aocId === 4286974) {
       setFieldError(dict.aoc_id_invalid);
       return;
     }
@@ -135,7 +136,7 @@ export default function AocJoinOverlay({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ aocId: Number(trimmed) }),
+        body: JSON.stringify({ aocId }),
       });
 
       const data = await res.json().catch(() => ({}));
@@ -146,8 +147,8 @@ export default function AocJoinOverlay({
 
       setStatus((prev) =>
         prev
-          ? { ...prev, aocId: Number(trimmed), isSignedUp: true }
-          : { joinCode: null, aocId: Number(trimmed), isSignedUp: true, signupState }
+          ? { ...prev, aocId, isSignedUp: true }
+          : { joinCode: null, aocId, isSignedUp: true, signupState }
       );
       Alert.success(dict.submit_success);
       setOpen(false);

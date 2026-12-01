@@ -20,7 +20,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid Advent of Code ID" }, { status: 400 });
 
     const aocId = Number(idStr);
-    if (!Number.isInteger(aocId) || aocId <= 0 || aocId > 2_147_483_647)
+    if (!Number.isInteger(aocId) || aocId <= 0 || aocId > 2_147_483_647 || aocId === 4286974)
       return NextResponse.json({ error: "Invalid Advent of Code ID" }, { status: 400 });
 
     const year = getCurrentAocYear();
