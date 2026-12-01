@@ -1,5 +1,12 @@
 # neiist
 
+## [4.16.1](https://github.com/neiist-dev/neiist-website/compare/v4.16.0...v4.16.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **aoc:** block usage of neiist own code, placeholder ([015d062](https://github.com/neiist-dev/neiist-website/commit/015d062e281e37675b8af051f3b7639aeca6d11a))
+
 ## [4.16.0](https://github.com/neiist-dev/neiist-website/compare/v4.15.0...v4.16.0) (2026-11-30)
 
 
