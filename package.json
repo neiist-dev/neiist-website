@@ -18,6 +18,10 @@
     "type:check": "tsc --noEmit",
     "db:reset": "docker compose -f ./docker/docker-compose.yml down && docker volume rm neiist_db && docker compose -f ./docker/docker-compose.yml up -d && pnpm db:seed",
     "db:seed": "node scripts/seed-db.mts",
+    "test:db:up": "docker compose -p neiist-test -f docker/docker-compose.test.yml up -d --wait",
+    "test:db:down": "docker compose -p neiist-test -f docker/docker-compose.test.yml down -v",
+    "test:db:reset": "pnpm test:db:down && pnpm test:db:up && pnpm test:db:seed",
+    "test:db:seed": "node scripts/seed-test-db.mts",
     "manage-calendars": "node scripts/manage-calendars.mts",
     "clean": "rm -rf .next out dist build"
   },
