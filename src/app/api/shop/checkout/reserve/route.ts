@@ -1,10 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/auth";
+import { hasPermission } from "@/lib/security/permissions";
 import { isPaymentMethod, isPaymentMethodAllowedForChannel } from "@/types/shop/payment";
 import { generateOrderNumber } from "@/lib/db/repositories/shop.repository";
-import { CHECKOUT_HOLD_TTL_SECONDS, CheckoutSessionData, StockRequestItem } from "@/types/redis";
+import {
+  CHECKOUT_HOLD_TTL_SECONDS,
+  CheckoutSessionData,
+  POS_HOLD_TTL_SECONDS,
+  StockRequestItem,
+} from "@/types/redis";
 import { reserveStockHolds, toStockRequests } from "@/lib/redis/holds";
-import { buildCheckoutSession, CURRENT_TERMS_VERSION } from "@/lib/shop/checkout";
+import {
+  buildCheckoutSession,
+  canAccessCheckoutSession,
+  CURRENT_TERMS_VERSION,
+} from "@/lib/shop/checkout";
 import {
   discardCheckoutSession,
   getCheckoutSession,
@@ -31,20 +41,41 @@ export async function POST(req: NextRequest) {
     if (!Array.isArray(body.items) || body.items.length === 0)
       return NextResponse.json({ error: "O carrinho está vazio." }, { status: 400 });
 
+    const channel = body.order_source === "pos" ? "pos" : "web";
+    if (channel === "pos" && !hasPermission(user, "pos:access"))
+      return NextResponse.json(
+        { error: "Sem permissão de acesso ao terminal POS" },
+        { status: 403 }
+      );
+
+    const targetUserIstid =
+      typeof body.user_istid === "string" && body.user_istid.trim() ? body.user_istid.trim() : null;
+    if (channel === "pos" && !targetUserIstid && !hasPermission(user, "pos:guest_checkout"))
+      return NextResponse.json(
+        {
+          error:
+            "Apenas operadores com permissão pos:guest_checkout podem efetuar vendas a clientes externos",
+        },
+        { status: 403 }
+      );
+
     const itemsInput: StockRequestItem[] = body.items;
     const paymentMethod = body.payment_method ?? undefined;
     if (
       paymentMethod !== undefined &&
-      (!isPaymentMethod(paymentMethod) || !isPaymentMethodAllowedForChannel("web", paymentMethod))
+      (!isPaymentMethod(paymentMethod) || !isPaymentMethodAllowedForChannel(channel, paymentMethod))
     ) {
       return NextResponse.json({ error: "Método de pagamento inválido." }, { status: 400 });
     }
 
-    const sessionUserIstid = user.istid || null;
+    const sessionUserIstid = channel === "pos" ? targetUserIstid : user.istid || null;
+    const stockOverride =
+      channel === "pos" && hasPermission(user, "orders:override") && body.stock_override === true;
+    const defaultTtl = channel === "pos" ? POS_HOLD_TTL_SECONDS : CHECKOUT_HOLD_TTL_SECONDS;
     const discountCode = typeof body.discount_code === "string" ? body.discount_code.trim() : "";
 
     const pricing = await validateAndPriceCartItems(itemsInput, {
-      channel: "web",
+      channel,
       enforceChannel: true,
       enforceTicketRules: true,
       discountCode,
@@ -62,7 +93,7 @@ export async function POST(req: NextRequest) {
     if (requestedOrderNumber) {
       const found = await getCheckoutSession(requestedOrderNumber);
       if (found) {
-        if (found.user_istid && found.user_istid !== sessionUserIstid)
+        if (!canAccessCheckoutSession(found, user))
           return NextResponse.json(
             { error: "Sem permissão para esta encomenda." },
             { status: 403 }
@@ -70,7 +101,7 @@ export async function POST(req: NextRequest) {
 
         const left = getRemainingSessionSeconds(found);
         const sameItems = getItemsSignature(found.items) === getItemsSignature(itemsInput);
-        if (left > 0 && sameItems) {
+        if (found.order_source === channel && left > 0 && sameItems) {
           existing = found;
           remainingSeconds = left;
         } else {
@@ -90,12 +121,16 @@ export async function POST(req: NextRequest) {
     const orderNumber = existing ? existing.order_number : await generateOrderNumber();
     const expiresAt = existing
       ? existing.expires_at
-      : new Date(now + CHECKOUT_HOLD_TTL_SECONDS * 1000).toISOString();
-    const ttl = existing ? remainingSeconds : CHECKOUT_HOLD_TTL_SECONDS;
+      : new Date(now + defaultTtl * 1000).toISOString();
+    const ttl = existing ? remainingSeconds : defaultTtl;
 
     if (!existing) {
       const { reqs, pgStocks } = toStockRequests(itemsInput, pricing.productsMap);
-      if (reqs.length > 0 && !(await reserveStockHolds(orderNumber, reqs, pgStocks, ttl))) {
+      if (
+        reqs.length > 0 &&
+        !(await reserveStockHolds(orderNumber, reqs, pgStocks, ttl)) &&
+        !stockOverride
+      ) {
         return NextResponse.json(
           { error: "Stock insuficiente para um ou mais artigos selecionados." },
           { status: 409 }
@@ -120,19 +155,30 @@ export async function POST(req: NextRequest) {
 
     const sessionData = buildCheckoutSession({
       orderNumber,
-      channel: "web",
+      channel,
       totalAmount: finalTotal,
       items: existing?.items ?? itemsInput,
       paymentMethod: paymentMethod ?? existing?.payment_method ?? null,
       userIstid: sessionUserIstid,
-      customerName: body.customer_name || existing?.customer_name || user.name || null,
-      customerEmail: body.customer_email || existing?.customer_email || user.email || null,
+      customerName:
+        channel === "pos"
+          ? body.customer_name ||
+            existing?.customer_name ||
+            (sessionUserIstid ? null : "Cliente POS")
+          : body.customer_name || existing?.customer_name || user.name || null,
+      customerEmail:
+        channel === "pos"
+          ? pick("customer_email", existing?.customer_email)
+          : body.customer_email || existing?.customer_email || user.email || null,
       customerPhone: pick("customer_phone", existing?.customer_phone),
       customerNif: pick("customer_nif", existing?.customer_nif),
       campus: pick("campus", existing?.campus),
       notes: pick("notes", existing?.notes),
       discountCode:
         body.discount_code !== undefined ? discountCode || null : (existing?.discount_code ?? null),
+      shiftId: channel === "pos" ? pick("shift_id", existing?.shift_id) : undefined,
+      stockOverride,
+      createdBy: channel === "pos" ? user.istid : undefined,
       termsAcceptedAt,
       termsVersion,
       locale,

@@ -90,3 +90,17 @@
 .totalRow strong {
   font-size: 1.3rem;
 }
+
+.holdTimer {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.9rem;
+  color: var(--foreground-colour);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.holdTimerDanger {
+  color: #ef4444;
+}

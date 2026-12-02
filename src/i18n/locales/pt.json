@@ -1318,6 +1318,8 @@
     "step_ready": "Pronto",
     "step_delivered": "Entregue",
     "confirm_cancel": "Tem a certeza que quer cancelar esta encomenda?",
+    "cancel_refund_reminder": "Lembre-se de reembolsar o cliente pagamento via {methods}.",
+    "cancel_on_demand_ready_warning": "Atenção: esta encomenda inclui artigo(s) sob encomenda que já chegaram.",
     "confirm_status": "Tem a certeza que quer marcar como {status}?",
     "confirm_save_notes": "As notas foram alteradas. Deseja guardar as alterações?",
     "confirm_pay_in_pos": "Desejas abrir a encomenda {number} no Balcão POS para registar o pagamento e associar ao teu turno ativo?",
@@ -2498,6 +2500,7 @@
       "shift_required": "Não existe turno de caixa aberto."
     },
     "alerts": {
+      "hold_expired": "O tempo de reserva no balcão expirou.",
       "customer_required": "Seleciona um aluno ou cliente externo antes de cobrar.",
       "processing_pending": "A processar reserva pendente {number} no balcão.",
       "reservation_discarded": "Operação de reserva descartada. Balcão pronto para nova venda.",

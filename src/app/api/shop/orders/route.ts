@@ -9,6 +9,7 @@ import { Order, OrderSource, CreateOrderItemInput, CreateOrderInput } from "@/ty
 import { Product } from "@/types/shop/product";
 import { User } from "@/types/user";
 import { handleApiError } from "@/utils/apiErrorUtils";
+import { DatabaseError } from "@/types/errors";
 import {
   createOrder,
   getProduct,
@@ -16,11 +17,14 @@ import {
   generateOrderNumber,
 } from "@/lib/db/repositories/shop.repository";
 import { getShiftById, getActiveShiftForStation } from "@/lib/db/repositories/pos.repository";
-import { getCartIdOrderNumber } from "@/lib/redis/sessions";
+import { getCartIdOrderNumber, getCheckoutSession } from "@/lib/redis/sessions";
+import { canAccessCheckoutSession } from "@/lib/shop/checkout";
 import { validateProductRules } from "@/lib/shop/pricing";
 import { withStock } from "@/lib/redis/holds";
 import {
   buildOrderPaymentInput,
+  finalizePaidOrders,
+  promoteRedisCheckoutSessionToReservation,
   runPaidOrderSideEffects,
   runPendingOrderSideEffects,
 } from "@/lib/shop/orders";
@@ -219,7 +223,9 @@ async function resolveAndValidateProducts(
 
   const orderUserIstid = guestCheckout ? undefined : body.user_istid;
 
-  const ruleError = validateProductRules(products, items, orderSource, { orderUserIstid });
+  const ruleError = validateProductRules(products, items, orderSource, {
+    orderUserIstid,
+  });
   if (ruleError) return { error: NextResponse.json({ error: ruleError }, { status: 400 }) };
 
   return {
@@ -298,6 +304,30 @@ async function executeOrderCreation(params: {
   const customerEmail = typeof body.customer_email === "string" ? body.customer_email.trim() : "";
   const customerPhone = typeof body.customer_phone === "string" ? body.customer_phone.trim() : "";
   const stockOverride = canOverride && body.stock_override === true;
+
+  if (orderSource === "pos" && typeof body.order_number === "string" && body.order_number.trim()) {
+    const redisSession = await getCheckoutSession(body.order_number.trim());
+    if (redisSession?.order_source === "pos") {
+      if (!canAccessCheckoutSession(redisSession, user))
+        throw new DatabaseError("Sem permissão para esta encomenda.", 403);
+      if (!paymentMethod) return await promoteRedisCheckoutSessionToReservation(redisSession);
+      const settled = await finalizePaidOrders({
+        orderNumbers: [redisSession.order_number],
+        paymentReference: body.payment?.reference ?? body.payment_reference ?? null,
+        receivedBy: user.istid,
+        verifiedBy:
+          POS_PAYMENT_VERIFIED_BY[paymentMethod as keyof typeof POS_PAYMENT_VERIFIED_BY] ?? null,
+        paymentMethod,
+        shiftId: resolvedShiftId,
+      });
+      if (!settled.success)
+        throw new DatabaseError(
+          settled.error || "Failed to settle order",
+          settled.statusCode ?? 400
+        );
+      return settled.orders?.[0] ?? null;
+    }
+  }
 
   const orderItemsInput: CreateOrderItemInput[] = (body.items || []).map((it) => ({
     product_id: it.product_id,

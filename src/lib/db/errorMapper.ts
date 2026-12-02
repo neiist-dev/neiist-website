@@ -99,6 +99,9 @@ export function parseDatabaseError(error: unknown): DatabaseError {
   if (message.includes("and cannot be settled"))
     return new DatabaseError("A encomenda não pode ser liquidada no estado atual", 400);
 
+  if (message.includes("Cannot cancel a delivered order"))
+    return new DatabaseError("Não é possível cancelar uma encomenda já entregue", 400);
+
   // Discount errors
   if (message.includes("Discount code is required"))
     return new DatabaseError("Código de desconto obrigatório", 400);

@@ -2923,6 +2923,7 @@ BEGIN
           'product_id', oi.product_id,
           'product_name', oi.product_name,
           'product_type', p.product_type,
+          'stock_type', p.stock_type,
           'event_id', p.event_id,
           'event_hook', p.event_hook,
           'variant_id', oi.variant_id,
@@ -3068,16 +3069,14 @@ BEGIN
       ELSE NULLIF(v_pay->>'reference', '')
     END;
 
-    IF v_pay_method IN ('cash'::neiist.payment_method_enum, 'tpa'::neiist.payment_method_enum) AND v_pay_status = 'successful' THEN
-      IF v_pay_shift_id IS NULL THEN
-        RAISE EXCEPTION 'shift_id is required for POS payment method %', v_pay_method;
-      END IF;
-      PERFORM 1 FROM neiist.pos_shifts WHERE id = v_pay_shift_id AND status = 'open' FOR SHARE;
-      IF NOT FOUND THEN
-        RAISE EXCEPTION 'Active shift % not found or closed', v_pay_shift_id;
-      END IF;
-    ELSIF v_pay_shift_id IS NOT NULL THEN
-      PERFORM 1 FROM neiist.pos_shifts WHERE id = v_pay_shift_id AND status = 'open' FOR SHARE;
+    IF v_pay_method IN ('cash'::neiist.payment_method_enum, 'tpa'::neiist.payment_method_enum) AND v_pay_status = 'successful' AND v_pay_shift_id IS NULL THEN
+      RAISE EXCEPTION 'shift_id is required for POS payment method %', v_pay_method;
+    END IF;
+
+    IF v_pay_shift_id IS NOT NULL THEN
+      PERFORM 1 FROM neiist.pos_shifts
+      WHERE id = v_pay_shift_id AND (v_pay_method <> 'cash'::neiist.payment_method_enum OR status = 'open')
+      FOR SHARE;
       IF NOT FOUND THEN
         RAISE EXCEPTION 'Active shift % not found or closed', v_pay_shift_id;
       END IF;
@@ -3878,7 +3877,9 @@ BEGIN
   END IF;
 
   IF p_shift_id IS NOT NULL THEN
-    PERFORM 1 FROM neiist.pos_shifts WHERE id = p_shift_id AND status = 'open' FOR SHARE;
+    PERFORM 1 FROM neiist.pos_shifts
+    WHERE id = p_shift_id AND (p_method <> 'cash'::neiist.payment_method_enum OR status = 'open')
+    FOR SHARE;
     IF NOT FOUND THEN
       RAISE EXCEPTION 'Active shift % not found or closed', p_shift_id;
     END IF;
@@ -4243,6 +4244,9 @@ BEGIN
   SELECT neiist.compute_order_status(p_order_number) INTO v_current_status;
   IF v_current_status = 'cancelled' THEN
     RETURN FALSE;
+  END IF;
+  IF v_current_status = 'delivered' THEN
+    RAISE EXCEPTION 'Cannot cancel a delivered order';
   END IF;
   IF p_only_if_pending AND v_current_status <> 'pending' THEN
     RETURN FALSE;

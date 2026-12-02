@@ -20,7 +20,12 @@ import {
 import { TbFilter, TbTableExport } from "react-icons/tb";
 import { getCompactProductsSummary } from "@/utils/shop/shopUtils";
 import { getFirstAndLastName } from "@/utils/userUtils";
-import { getLocalizedOrderStatusLabel, isTicketOrder } from "@/utils/shop/orderStatusUtils";
+import {
+  canTransitionOrderStatus,
+  getCancelOrderNotice,
+  getLocalizedOrderStatusLabel,
+  isTicketOrder,
+} from "@/utils/shop/orderStatusUtils";
 import {
   buildCascadeFilterTree,
   matchesProductFilter,
@@ -87,6 +92,7 @@ interface OrdersTableProps {
   orders: Order[];
   products: Product[];
   dict: Dictionary["orders_table"];
+  orderDetailsDict: Dictionary["order_details"];
   basePath: string;
   isArchive?: boolean;
   canEdit?: boolean;
@@ -104,6 +110,7 @@ export default function OrdersTable({
   orders,
   products,
   dict,
+  orderDetailsDict,
   basePath,
   isArchive = false,
   canEdit = false,
@@ -343,7 +350,7 @@ export default function OrdersTable({
             {dict.mark_delivered}
           </DropdownMenu.Item>
         )}
-        {order.status !== "cancelled" &&
+        {canTransitionOrderStatus(order.status, "cancelled") &&
           (order.status === "pending" ? canEdit || canDelete : canDelete) && (
             <>
               <DropdownMenu.Divider />
@@ -366,6 +373,10 @@ export default function OrdersTable({
   );
 
   const hasCancelledSelected = selectedOrdersList.some((o) => o.status === "cancelled");
+  const bulkRefundReminder =
+    pendingBulkStatus === "cancelled"
+      ? getCancelOrderNotice(selectedOrdersList, orderDetailsDict)
+      : null;
 
   function handleSetPickupDeadline(): void {
     if (selectedOrders.size === 0 || hasCancelledSelected) return;
@@ -755,7 +766,9 @@ export default function OrdersTable({
                       onClick={() => handleBulkStatusChange("delivered")}>
                       {dict.mark_delivered}
                     </DropdownMenu.Item>
-                    {selectedOrdersList.some((o) => o.status !== "cancelled") &&
+                    {selectedOrdersList.every((order) =>
+                      canTransitionOrderStatus(order.status, "cancelled")
+                    ) &&
                       (canDelete ||
                         (canEdit && selectedOrdersList.every((o) => o.status === "pending"))) && (
                         <>
@@ -896,7 +909,7 @@ export default function OrdersTable({
       {pendingBulkStatus && (
         <ConfirmDialog
           open={!!pendingBulkStatus}
-          message={`${dict.bulk_confirm_1} ${selectedOrders.size} ${selectedOrders.size !== 1 ? dict.order_plural : dict.order_singular} ${dict.bulk_confirm_3} ${dict.status[pendingBulkStatus]}?`}
+          message={`${dict.bulk_confirm_1} ${selectedOrders.size} ${selectedOrders.size !== 1 ? dict.order_plural : dict.order_singular} ${dict.bulk_confirm_3} ${dict.status[pendingBulkStatus]}?${bulkRefundReminder ? ` ${bulkRefundReminder}` : ""}`}
           confirmLabel={dict.confirm}
           cancelLabel={dict.cancel}
           isDestructive={pendingBulkStatus === "cancelled"}

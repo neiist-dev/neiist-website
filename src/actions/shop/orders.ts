@@ -206,6 +206,7 @@ export async function cancelOrderAction(orderNumber: string): Promise<boolean> {
   if (!order) throw new Error("Order not found");
 
   if (order.status === "cancelled") throw new Error("Order is already cancelled");
+  if (order.status === "delivered") throw new Error("Cannot cancel a delivered order");
 
   const isOwner = order.user_istid === user.istid;
   if (order.status !== "pending") {

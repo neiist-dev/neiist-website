@@ -17,7 +17,7 @@ import {
 } from "@/types/shop/sumup";
 import { verifyPermission } from "@/lib/auth";
 import { resolvePaymentTarget } from "@/lib/shop/checkout";
-import { saveCheckoutSession } from "@/lib/redis/sessions";
+import { getRemainingSessionSeconds, saveCheckoutSession } from "@/lib/redis/sessions";
 
 const SUMUP_MERCHANT_CODE = process.env.SUMUP_MERCHANT_CODE;
 
@@ -111,8 +111,13 @@ export async function POST(
     }
   }
 
+  const callbackUrl = URL.parse(
+    "/api/shop/sumup/readers/callback",
+    process.env.NEXT_PUBLIC_BASE_URL
+  );
   const payload: SumUpReaderCheckoutPayload = {
     description,
+    return_url: callbackUrl?.protocol === "https:" ? callbackUrl.href : undefined,
     total_amount: {
       currency: "EUR",
       minor_unit: 2,
@@ -147,7 +152,7 @@ export async function POST(
   if (redisSession)
     await saveCheckoutSession(
       { ...redisSession, reference: clientTransactionId ?? undefined },
-      600
+      Math.max(1, getRemainingSessionSeconds(redisSession))
     );
 
   return NextResponse.json({

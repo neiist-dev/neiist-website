@@ -11,6 +11,7 @@ import { PosPaymentConfirmData } from "@/components/shop/pos/modals/PosPaymentMo
 import { CustomerProfile } from "@/components/shop/pos/PosCustomerSection";
 import { settlePosOrderAction, settlePosOrdersBatchAction } from "@/actions/shop/orders";
 import { getUserPendingOrdersAction } from "@/actions/shop/pos";
+import { POS_HOLD_TTL_SECONDS } from "@/types/redis";
 import { validateDiscount } from "@/utils/shop/discountUtils";
 import { subtractMoney } from "@/utils/shop/moneyUtils";
 import {
@@ -20,11 +21,27 @@ import {
 } from "@/utils/shop/posUtils";
 import {
   calculateCartSubtotal,
+  discardCheckoutHold,
   formatVariantSimple,
   getCartItemVariant,
   toCartOrderItems,
 } from "@/utils/shop/shopUtils";
 import type { Dictionary } from "@/i18n/dictionaries";
+
+interface PosHoldState {
+  orderNumber: string;
+  expiresAt: string;
+  cartSignature: string;
+}
+
+const getCartSignature = (items: CartItem[]) =>
+  items
+    .map((item) => `${item.product.id}:${item.variantId ?? 0}:${item.quantity}`)
+    .sort()
+    .join("|");
+
+const getSecondsLeft = (expiresAt: string) =>
+  Math.max(0, Math.ceil((Date.parse(expiresAt) - Date.now()) / 1000));
 
 interface UsePosCheckoutProps {
   products: Product[];
@@ -77,9 +94,63 @@ export function usePosCheckout({
   } | null>(null);
   const [isApplyingDiscount, setIsApplyingDiscount] = useState(false);
 
+  const resetCheckoutFields = useCallback(() => {
+    setPendingOrderNumber(null);
+    setLoadedPendingOrders([]);
+    setCart([]);
+    setCustomer(null);
+    setCustomerNif("");
+    setCustomerPhone("");
+    setOrderNotes("");
+    setAppliedDiscount(null);
+    setDiscountCodeInput("");
+    setPendingOverride(null);
+  }, []);
+
+  const [posHold, setPosHold] = useState<PosHoldState | null>(null);
+  const [holdRemainingSeconds, setHoldRemainingSeconds] = useState(POS_HOLD_TTL_SECONDS);
+  const [isAcquiringHold, setIsAcquiringHold] = useState(false);
+  const posHoldRef = useRef<PosHoldState | null>(null);
+  posHoldRef.current = posHold;
+  const isAcquiringHoldRef = useRef(false);
+
+  const cartSignature = useMemo(() => getCartSignature(cart), [cart]);
+  const activeHold = posHold?.cartSignature === cartSignature ? posHold : null;
+
+  const clearHold = useCallback((discard = false) => {
+    const activeOrderNumber = posHoldRef.current?.orderNumber;
+    posHoldRef.current = null;
+    if (discard && activeOrderNumber) void discardCheckoutHold(activeOrderNumber);
+    setPosHold(null);
+  }, []);
+
+  const expirePosHold = useCallback(() => {
+    clearHold(true);
+    setIsPaymentModalOpen(false);
+    resetCheckoutFields();
+    Alert.warning(dict.alerts.hold_expired);
+  }, [clearHold, resetCheckoutFields, dict.alerts.hold_expired]);
+
+  useEffect(() => {
+    if (posHold && posHold.cartSignature !== cartSignature) clearHold(true);
+  }, [posHold, cartSignature, clearHold]);
+
+  useEffect(() => {
+    if (!activeHold || pendingOrderNumber) return;
+    const tick = () => {
+      const left = getSecondsLeft(activeHold.expiresAt);
+      setHoldRemainingSeconds(left);
+      if (left <= 0 && !isPaymentModalOpen) expirePosHold();
+    };
+    tick();
+    const timerId = setInterval(tick, 1000);
+    return () => clearInterval(timerId);
+  }, [activeHold, pendingOrderNumber, isPaymentModalOpen, expirePosHold]);
+
   const loadPendingOrdersToCart = useCallback(
     (ordersToLoad: Order[], silentToast = false) => {
       if (ordersToLoad.length === 0) return;
+      clearHold(true);
 
       const loadedCart: CartItem[] = [];
       const orderNums: string[] = [];
@@ -142,7 +213,7 @@ export function usePosCheckout({
         );
       }
     },
-    [products, dict.alerts.reservation_loaded, dict.alerts.reservations_loaded]
+    [products, clearHold, dict.alerts.reservation_loaded, dict.alerts.reservations_loaded]
   );
 
   // Initialize cart and customer when initialPendingOrder is provided
@@ -158,26 +229,15 @@ export function usePosCheckout({
     }
   }, [initialPendingOrder, loadPendingOrdersToCart, dict.alerts.processing_pending]);
 
-  const resetCheckoutFields = useCallback(() => {
-    setPendingOrderNumber(null);
-    setLoadedPendingOrders([]);
-    setCart([]);
-    setCustomer(null);
-    setCustomerNif("");
-    setCustomerPhone("");
-    setOrderNotes("");
-    setAppliedDiscount(null);
-    setDiscountCodeInput("");
-    setPendingOverride(null);
-  }, []);
-
   const handleClearPendingOrder = () => {
+    clearHold(true);
     resetCheckoutFields();
     Alert.info(dict.alerts.reservation_discarded);
   };
 
   // Guest modal confirmation
   const handleConfirmGuest = (guest: { name: string; email: string; phone: string }) => {
+    clearHold(true);
     setCustomer({
       istid: null,
       name: guest.name,
@@ -343,7 +403,7 @@ export function usePosCheckout({
   const handleConfirmOrderPayment = async (data: PosPaymentConfirmData) => {
     if (cart.length === 0) return;
 
-    const effectiveOrderNumber = data.orderNumber || pendingOrderNumber;
+    const effectiveOrderNumber = data.orderNumber || pendingOrderNumber || activeHold?.orderNumber;
     const isLoadedPending = loadedPendingOrders.length > 0 || Boolean(initialPendingOrder);
 
     if (isLoadedPending) {
@@ -450,12 +510,85 @@ export function usePosCheckout({
     };
   };
 
+  const handleOpenPaymentModal = useCallback(async () => {
+    if (loadedPendingOrders.length > 0 || Boolean(initialPendingOrder)) {
+      setIsPaymentModalOpen(true);
+      return;
+    }
+    if (!customer) {
+      Alert.error(dict.alerts.customer_required);
+      return;
+    }
+    if (isAcquiringHoldRef.current) return;
+    isAcquiringHoldRef.current = true;
+    setIsAcquiringHold(true);
+    try {
+      const res = await fetch("/api/shop/checkout/reserve", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: toCartOrderItems(cart),
+          order_source: "pos",
+          orderNumber: activeHold?.orderNumber,
+          user_istid: customer.isGuest ? null : customer.istid,
+          customer_name: customer.name,
+          customer_email: customer.email || null,
+          customer_phone: customerPhone || customer.phone || null,
+          customer_nif: customerNif || null,
+          campus: selectedCampus,
+          notes: orderNotes || null,
+          discount_code: appliedDiscount?.code || null,
+          shift_id: activeShift?.id || null,
+          stock_override: canOverride,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        orderNumber?: string;
+        expiresAt?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.orderNumber || !data.expiresAt)
+        throw new Error(data.error || dict.payment.sale_error);
+
+      setPosHold({
+        orderNumber: data.orderNumber,
+        expiresAt: data.expiresAt,
+        cartSignature,
+      });
+      setHoldRemainingSeconds(getSecondsLeft(data.expiresAt));
+      setIsPaymentModalOpen(true);
+    } catch (err: unknown) {
+      Alert.error(err instanceof Error ? err.message : dict.payment.sale_error);
+    } finally {
+      isAcquiringHoldRef.current = false;
+      setIsAcquiringHold(false);
+    }
+  }, [
+    loadedPendingOrders.length,
+    initialPendingOrder,
+    customer,
+    cart,
+    cartSignature,
+    activeHold?.orderNumber,
+    customerPhone,
+    customerNif,
+    selectedCampus,
+    orderNotes,
+    appliedDiscount?.code,
+    activeShift?.id,
+    canOverride,
+    dict.alerts.customer_required,
+    dict.payment.sale_error,
+  ]);
+
   const handleFinishSale = () => {
+    clearHold();
     resetCheckoutFields();
     setIsPaymentModalOpen(false);
   };
 
   const handleSelectUser = async (u: User | null) => {
+    clearHold(true);
     if (u) {
       setCustomer({
         istid: u.istid,
@@ -511,6 +644,11 @@ export function usePosCheckout({
     addToCart,
     updateQuantity,
     removeFromCart,
+    holdOrderNumber: activeHold?.orderNumber ?? null,
+    holdRemainingSeconds: activeHold && !pendingOrderNumber ? holdRemainingSeconds : null,
+    isAcquiringHold,
+    handleOpenPaymentModal,
+    expirePosHold,
     subtotalAmount,
     totalAmount,
     appliedDiscount,

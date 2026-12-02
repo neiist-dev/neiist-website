@@ -4,7 +4,7 @@ import { defaultLocale, isValidLocale } from "@/i18n/i18n-config";
 import { paymentBroadcaster } from "@/lib/payments/broadcaster";
 import { withSumUp } from "@/lib/payments/sumup";
 import { getRedisClient } from "@/lib/redis/client";
-import { saveCheckoutSession } from "@/lib/redis/sessions";
+import { getRemainingSessionSeconds, saveCheckoutSession } from "@/lib/redis/sessions";
 import { SUMUP_BRIDGE_REDEEMED_PREFIX } from "@/types/redis";
 import type { PaymentTarget } from "@/types/shop/payment";
 import {
@@ -190,7 +190,11 @@ export async function createBridgePaymentAttempt(params: {
   });
 
   if (target.redisSession) {
-    await saveCheckoutSession({ ...target.redisSession, reference: jobId }, 600);
+    const ttl = Math.max(
+      getRemainingSessionSeconds(target.redisSession),
+      BRIDGE_STATE_TTL_MS / 1000
+    );
+    await saveCheckoutSession({ ...target.redisSession, reference: jobId }, ttl);
   }
 
   if (mode === "relay" && sessionId) {

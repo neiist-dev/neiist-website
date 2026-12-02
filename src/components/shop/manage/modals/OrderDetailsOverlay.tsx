@@ -23,6 +23,7 @@ import {
   isCashPayment,
   isTicketOrder,
   isTicketOrderItem,
+  getCancelOrderNotice,
 } from "@/utils/shop/orderStatusUtils";
 import { FaCalendarAlt, FaCheck, FaExclamationTriangle } from "react-icons/fa";
 import { FiChevronDown, FiChevronUp, FiMail, FiRefreshCw } from "react-icons/fi";
@@ -270,9 +271,11 @@ export default function OrderDetailOverlay({
       ticketConfirmedLabel: dict.ticket_confirmed,
     });
     const statusPrompt = dict.confirm_status.replace("{status}", statusLabel);
+    const refundReminder = status === "cancelled" ? getCancelOrderNotice([order], dict) : null;
+    const baseMessage = status === "cancelled" ? dict.confirm_cancel : statusPrompt;
     setPendingConfirm({
       title: status === "cancelled" ? dict.cancel_order : statusPrompt,
-      message: status === "cancelled" ? dict.confirm_cancel : statusPrompt,
+      message: refundReminder ? `${baseMessage} ${refundReminder}` : baseMessage,
       isDestructive: status === "cancelled",
       onConfirm: () => handleStatusChange(status),
     });
@@ -287,7 +290,7 @@ export default function OrderDetailOverlay({
     undeliveredPhysicalItems.length > 1 &&
     canTransitionOrderStatus(order.status, "delivered", isTicket);
   const canCancel =
-    order.status !== "cancelled" &&
+    canTransitionOrderStatus(order.status, "cancelled", isTicket) &&
     (order.status === "pending" ? canManage || canDelete : canDelete);
   const userCanCancel = !canManage && !canDelete && order.status === "pending";
 

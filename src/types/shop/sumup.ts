@@ -50,6 +50,7 @@ export interface SumUpReaderCheckoutResponse {
 
 export interface SumUpReaderCheckoutPayload {
   description: string;
+  return_url?: string;
   total_amount: {
     currency: "EUR";
     minor_unit: number;

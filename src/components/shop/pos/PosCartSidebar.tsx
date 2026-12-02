@@ -3,10 +3,10 @@
 import React from "react";
 import Image from "next/image";
 import { Badge, Button, Input, Card, Stack, EmptyState, Text, Tooltip } from "@neiist/ui";
-import { FiTrash2, FiMinus, FiPlus } from "react-icons/fi";
+import { FiTrash2, FiMinus, FiPlus, FiClock } from "react-icons/fi";
 import { CartItem } from "@/types/shop/product";
 import VariantTags from "@/components/shop/VariantTags";
-import { getCartItemVariant, getItemImage } from "@/utils/shop/shopUtils";
+import { formatTimer, getCartItemVariant, getItemImage } from "@/utils/shop/shopUtils";
 import { formatMoney, lineTotalMoney } from "@/utils/shop/moneyUtils";
 import styles from "@/styles/components/shop/pos/PosCartSidebar.module.css";
 import type { Dictionary } from "@/i18n/dictionaries";
@@ -14,6 +14,7 @@ import type { Dictionary } from "@/i18n/dictionaries";
 interface PosCartSidebarProps {
   cart: CartItem[];
   pendingOrderNumber?: string | null;
+  holdRemainingSeconds?: number | null;
   totalAmount: number;
   subtotalAmount?: number;
   appliedDiscount?: {
@@ -35,12 +36,14 @@ interface PosCartSidebarProps {
   footerSlot?: React.ReactNode;
   dict: Dictionary["pos"]["cart"];
   isChargeDisabled?: boolean;
+  isCharging?: boolean;
   chargeDisabledReason?: string;
 }
 
 export default function PosCartSidebar({
   cart,
   pendingOrderNumber = null,
+  holdRemainingSeconds = null,
   totalAmount,
   subtotalAmount,
   appliedDiscount,
@@ -57,6 +60,7 @@ export default function PosCartSidebar({
   footerSlot,
   dict,
   isChargeDisabled = false,
+  isCharging = false,
   chargeDisabledReason,
 }: PosCartSidebarProps) {
   return (
@@ -65,15 +69,26 @@ export default function PosCartSidebar({
         title={dict.title}
         action={
           cart.length > 0 ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              color="neutral"
-              onClick={
-                pendingOrderNumber && onClearPendingOrder ? onClearPendingOrder : onClearCart
-              }>
-              {dict.clear}
-            </Button>
+            <Stack direction="row" align="center" gap="sm">
+              {holdRemainingSeconds != null && (
+                <span
+                  className={`${styles.holdTimer} ${holdRemainingSeconds <= 60 ? styles.holdTimerDanger : ""}`}
+                  role="status"
+                  aria-live="off">
+                  <FiClock aria-hidden="true" />
+                  {formatTimer(holdRemainingSeconds)}
+                </span>
+              )}
+              <Button
+                size="sm"
+                variant="ghost"
+                color="neutral"
+                onClick={
+                  pendingOrderNumber && onClearPendingOrder ? onClearPendingOrder : onClearCart
+                }>
+                {dict.clear}
+              </Button>
+            </Stack>
           ) : undefined
         }
       />
@@ -254,7 +269,7 @@ export default function PosCartSidebar({
             </Stack>
           </Stack>
 
-          {cart.length > 0 && isChargeDisabled && chargeDisabledReason ? (
+          {cart.length > 0 && isChargeDisabled && !isCharging && chargeDisabledReason ? (
             <Tooltip content={chargeDisabledReason} position="top">
               <div style={{ width: "100%" }}>
                 <Button variant="primary" size="lg" fullWidth disabled>
@@ -267,7 +282,8 @@ export default function PosCartSidebar({
               variant="primary"
               size="lg"
               fullWidth
-              disabled={cart.length === 0}
+              loading={isCharging}
+              disabled={cart.length === 0 || isChargeDisabled || isCharging}
               onClick={onOpenPaymentModal}>
               {dict.charge.replace("{amount}", formatMoney(totalAmount))}
             </Button>

@@ -4,6 +4,8 @@ import {
   type OrderStatusDict,
 } from "@/types/shop/orderStatus";
 import type { Order } from "@/types/shop/order";
+import type { PaymentMethod } from "@/types/shop/payment";
+import { getPaymentLabel } from "@/utils/shop/shopUtils";
 
 export function getStatusLabel(
   status: OrderStatus,
@@ -84,4 +86,39 @@ export function getOrderEmailKind(order: Pick<Order, "status" | "updated_by">) {
   if (order.status === "delivered") return "paid";
   if (order.status === "cancelled" && order.updated_by === "system-expiry") return "auto_cancelled";
   return order.status;
+}
+
+export interface CancelOrderNoticeDict {
+  payment_methods: Record<PaymentMethod, string>;
+  cancel_refund_reminder: string;
+  cancel_on_demand_ready_warning: string;
+}
+
+export function getCancelOrderNotice(
+  orders: ReadonlyArray<Pick<Order, "status" | "total_amount" | "payment_method" | "items">>,
+  dict: CancelOrderNoticeDict
+): string | null {
+  const settled = orders.filter((order) => order.status === "paid" || order.status === "ready");
+  if (settled.length === 0) return null;
+
+  const refundable = settled.filter((order) => Number(order.total_amount) > 0);
+  const notices: string[] = [];
+
+  if (refundable.length > 0) {
+    const methods = [
+      ...new Set(
+        refundable.map((order) =>
+          getPaymentLabel(order.payment_method ?? "other", dict.payment_methods)
+        )
+      ),
+    ];
+    notices.push(dict.cancel_refund_reminder.replace("{methods}", methods.join(", ")));
+  }
+
+  const hasReadyOnDemand = settled.some((order) =>
+    order.items.some((item) => item.status === "ready" && item.stock_type === "on_demand")
+  );
+  if (hasReadyOnDemand) notices.push(dict.cancel_on_demand_ready_warning);
+
+  return notices.length > 0 ? notices.join(" ") : null;
 }

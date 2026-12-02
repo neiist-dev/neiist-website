@@ -65,6 +65,8 @@ export interface PosPaymentModalProps {
   ordersBasePath?: string;
   canOverride?: boolean;
   initialSuccessOrderNumber?: string | null;
+  holdRemainingSeconds?: number | null;
+  onHoldExpired?: () => void;
   onConfirm: (_data: PosPaymentConfirmData) => Promise<PosPaymentResult | void>;
   onFinish?: () => void;
   dict: Dictionary["pos"]["payment"];
@@ -94,6 +96,8 @@ export default function PosPaymentModal({
   ordersBasePath,
   canOverride = false,
   initialSuccessOrderNumber,
+  holdRemainingSeconds = null,
+  onHoldExpired,
   onConfirm,
   onFinish,
   dict,
@@ -524,6 +528,12 @@ export default function PosPaymentModal({
     }
   };
 
+  const handleDismissModal = () => {
+    closeSumUpSse();
+    closeMbWaySse();
+    onClose();
+  };
+
   const handleFinishModal = () => {
     closeSumUpSse();
     closeMbWaySse();
@@ -532,12 +542,34 @@ export default function PosPaymentModal({
   };
 
   const handleModalClose = () => {
-    if (tpaState === "waiting" || mbwayState === "waiting") {
+    if (tpaState === "waiting" || mbwayState === "waiting" || Boolean(tpaSettlement)) {
       setStep("confirm_exit");
       return;
     }
-    handleFinishModal();
+    handleDismissModal();
   };
+
+  useEffect(() => {
+    if (!open || holdRemainingSeconds === null || holdRemainingSeconds > 0) return;
+    if (step === "processing" || step === "success" || Boolean(tpaSettlement)) return;
+    if (tpaState === "waiting") cancelTpaCheckout();
+    else closeSumUpSse();
+    if (mbwayState === "waiting") cancelMbWayPayment();
+    else closeMbWaySse();
+    onHoldExpired?.();
+  }, [
+    open,
+    holdRemainingSeconds,
+    step,
+    tpaSettlement,
+    tpaState,
+    mbwayState,
+    cancelTpaCheckout,
+    closeSumUpSse,
+    cancelMbWayPayment,
+    closeMbWaySse,
+    onHoldExpired,
+  ]);
 
   const receivedNum = Number(cashReceived.replace(",", ".")) || 0;
   const changeNum = Math.max(0, receivedNum - totalAmount);
@@ -583,12 +615,11 @@ export default function PosPaymentModal({
         size="md"
         closeOnBackdropClick={false}
         draggable={false}>
-        <Modal.Header onClose={handleModalClose}>
-          <Stack direction="row" justify="between" align="center" style={{ width: "100%" }}>
-            <span>{dict.title}</span>
-            <span className={styles.headerTotalValue}>{formatMoney(totalAmount)}</span>
-          </Stack>
-        </Modal.Header>
+        <Modal.Header
+          title={dict.title}
+          actions={<strong className={styles.headerTotalValue}>{formatMoney(totalAmount)}</strong>}
+          onClose={handleModalClose}
+        />
 
         <Modal.Body>
           <Stack gap="lg">
@@ -749,7 +780,7 @@ export default function PosPaymentModal({
                     title={mbwayStatusText || paymentsDict.mbway.title}
                     subtitle={dict.mbway_sent_to.replace("{phone}", mbWayPhone)}
                     badge={
-                      <Badge variant="primary" size="md" className={styles.timerBadge}>
+                      <Badge variant="primary" size="md">
                         <FiClock /> {formatTimer(mbwayTimeLeft)}
                       </Badge>
                     }
@@ -929,7 +960,7 @@ export default function PosPaymentModal({
           setTpaState("idle");
           setMbwayState("idle");
           setStep("payment");
-          handleFinishModal();
+          handleDismissModal();
         }}
       />
     </>

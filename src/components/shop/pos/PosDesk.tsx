@@ -100,6 +100,11 @@ export default function PosDesk({
     addToCart,
     updateQuantity,
     removeFromCart,
+    holdOrderNumber,
+    holdRemainingSeconds,
+    isAcquiringHold,
+    handleOpenPaymentModal,
+    expirePosHold,
     subtotalAmount,
     totalAmount,
     appliedDiscount,
@@ -221,6 +226,7 @@ export default function PosDesk({
         <PosCartSidebar
           cart={cart}
           pendingOrderNumber={pendingOrderNumber}
+          holdRemainingSeconds={holdRemainingSeconds}
           totalAmount={totalAmount}
           subtotalAmount={subtotalAmount}
           appliedDiscount={appliedDiscount}
@@ -233,8 +239,9 @@ export default function PosDesk({
           onRemoveFromCart={removeFromCart}
           onClearCart={() => setCart([])}
           onClearPendingOrder={handleClearPendingOrder}
-          onOpenPaymentModal={() => setIsPaymentModalOpen(true)}
+          onOpenPaymentModal={handleOpenPaymentModal}
           isChargeDisabled={!customer && !pendingOrderNumber}
+          isCharging={isAcquiringHold}
           chargeDisabledReason={dict.alerts.customer_required}
           dict={dict.cart}
         />
@@ -297,8 +304,10 @@ export default function PosDesk({
           }}
           mode="identified"
           totalAmount={totalAmount}
-          orderNumber={pendingOrderNumber || undefined}
+          orderNumber={pendingOrderNumber || holdOrderNumber || undefined}
           orderNumbers={pendingOrderNumbers.length > 0 ? pendingOrderNumbers : undefined}
+          holdRemainingSeconds={holdRemainingSeconds}
+          onHoldExpired={expirePosHold}
           discountCode={appliedDiscount?.code}
           userIstid={!customer?.isGuest ? customer?.istid || undefined : undefined}
           stationName={session.selectedStation?.name}

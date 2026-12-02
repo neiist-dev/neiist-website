@@ -6,6 +6,7 @@ import {
   type BuildCheckoutSessionOptions,
   CHECKOUT_HOLD_TTL_SECONDS,
   type CheckoutSessionData,
+  POS_HOLD_TTL_SECONDS,
 } from "@/types/redis";
 import type { Order } from "@/types/shop/order";
 import type { PaymentMethod, ResolvePaymentTargetResult } from "@/types/shop/payment";
@@ -19,6 +20,20 @@ export function hasAcceptedWebTerms(session: CheckoutSessionData): boolean {
   return (
     session.order_source !== "web" || Boolean(session.terms_accepted_at && session.terms_version)
   );
+}
+
+export function canAccessCheckoutSession(
+  session: CheckoutSessionData,
+  user?: User | null
+): boolean {
+  if (!user) return false;
+  if (session.order_source === "pos" || session.order_source === "fast-pos")
+    return (
+      hasPermission(user, "pos:access") &&
+      (!session.created_by || session.created_by === user.istid)
+    );
+
+  return !session.user_istid || session.user_istid === user.istid;
 }
 
 /**
@@ -71,10 +86,11 @@ export async function createPosCheckoutSessionFromCart(params: {
   channel: ProductChannel;
   paymentMethod: PaymentMethod;
   createdBy: string;
+  canOverride: boolean;
   body: Record<string, unknown>;
   ttlSeconds?: number;
 }): Promise<{ session: CheckoutSessionData } | { error: string }> {
-  const { items, channel, paymentMethod, createdBy, body } = params;
+  const { items, channel, paymentMethod, createdBy, canOverride, body } = params;
   const isFastPos = channel === "fast-pos";
   const str = (key: string) =>
     typeof body[key] === "string" && (body[key] as string).trim()
@@ -107,11 +123,11 @@ export async function createPosCheckoutSessionFromCart(params: {
       campus: str("campus"),
       notes: str("notes"),
       discountCode: !isFastPos ? (str("discount_code") ?? undefined) : undefined,
-      stockOverride: body.stock_override === true,
+      stockOverride: canOverride && body.stock_override === true,
       createdBy,
       shiftId: str("shiftId") || str("shift_id"),
       cartId: str("cart_id") ?? undefined,
-      ttlSeconds: params.ttlSeconds ?? 600,
+      ttlSeconds: params.ttlSeconds ?? POS_HOLD_TTL_SECONDS,
     }),
   };
 }
@@ -147,9 +163,8 @@ export async function resolvePaymentTarget(
   if (orderNumbers.length === 1) {
     const session = await getCheckoutSession(orderNumbers[0]);
     if (session) {
-      const canAccess =
-        !session.user_istid || (Boolean(user) && (user!.istid === session.user_istid || isPosUser));
-      if (!canAccess) return { error: "Sem permissão para esta encomenda.", statusCode: 403 };
+      if (!canAccessCheckoutSession(session, user))
+        return { error: "Sem permissão para esta encomenda.", statusCode: 403 };
 
       return {
         orderNumber: session.order_number,
@@ -170,7 +185,10 @@ export async function resolvePaymentTarget(
     const orders = fetched as Order[];
     for (const ord of orders) {
       if (ord.status !== "pending")
-        return { error: "Apenas encomendas pendentes podem ser pagas.", statusCode: 400 };
+        return {
+          error: "Apenas encomendas pendentes podem ser pagas.",
+          statusCode: 400,
+        };
       if (!isPosUser && (!user || !ord.user_istid || ord.user_istid !== user.istid))
         return { error: "Sem permissão para esta encomenda.", statusCode: 403 };
     }
@@ -189,11 +207,20 @@ export async function resolvePaymentTarget(
     if (!isPosUser) return { error: "Insufficient permissions", statusCode: 403 };
 
     const channel: ProductChannel = body.order_source === "fast-pos" ? "fast-pos" : "pos";
+    const hasTargetUser = typeof body.user_istid === "string" && body.user_istid.trim().length > 0;
+    if (channel === "pos" && !hasTargetUser && !hasPermission(user, "pos:guest_checkout"))
+      return {
+        error:
+          "Apenas operadores com permissão pos:guest_checkout podem efetuar vendas a clientes externos",
+        statusCode: 403,
+      };
+
     const result = await createPosCheckoutSessionFromCart({
       items: body.items as Parameters<typeof createPosCheckoutSessionFromCart>[0]["items"],
       channel,
       paymentMethod,
       createdBy: user.istid,
+      canOverride: hasPermission(user, "orders:override"),
       body,
     });
     if ("error" in result) return { error: result.error, statusCode: 400 };

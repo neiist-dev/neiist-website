@@ -17,7 +17,7 @@ import {
   saveCheckoutSession,
 } from "@/lib/redis/sessions";
 import { getAuthenticatedUser } from "@/lib/auth";
-import { hasAcceptedWebTerms } from "@/lib/shop/checkout";
+import { canAccessCheckoutSession, hasAcceptedWebTerms } from "@/lib/shop/checkout";
 import { handleApiError } from "@/utils/apiErrorUtils";
 
 const SUMUP_MERCHANT_CODE = process.env.SUMUP_MERCHANT_CODE;
@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
     if (!session)
       return sumupErrorResponse("A sessão de checkout expirou. Volta ao carrinho.", 410);
 
-    if (session.user_istid && auth.user && session.user_istid !== auth.user.istid)
+    if (session.order_source !== "web" || !canAccessCheckoutSession(session, auth.user))
       return sumupErrorResponse("Not order owner", 403);
 
     if (!hasAcceptedWebTerms(session))

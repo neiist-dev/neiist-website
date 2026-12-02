@@ -1323,6 +1323,8 @@
     "step_ready": "Ready",
     "step_delivered": "Delivered",
     "confirm_cancel": "Are you sure you want to cancel this order?",
+    "cancel_refund_reminder": "Remember to refund the customer payment via {methods}.",
+    "cancel_on_demand_ready_warning": "Note: this order includes on demand item(s) that have already arrived.",
     "confirm_status": "Are you sure you want to mark as {status}?",
     "confirm_save_notes": "Notes have changed. Do you want to save the changes?",
     "confirm_pay_in_pos": "Do you want to open order {number} at the POS Desk to register the payment and associate it with your active shift?",
@@ -2503,6 +2505,7 @@
       "shift_required": "No cash shift is open."
     },
     "alerts": {
+      "hold_expired": "POS Terminal checkout hold expired.",
       "customer_required": "Please select a student or external customer before checking out.",
       "processing_pending": "Processing pending reservation {number} at the desk.",
       "reservation_discarded": "Reservation operation discarded. Desk ready for a new sale.",

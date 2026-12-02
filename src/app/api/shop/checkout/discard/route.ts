@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/auth";
-import { hasPermission } from "@/lib/security/permissions";
+import { canAccessCheckoutSession } from "@/lib/shop/checkout";
 import { getCheckoutSession, discardCheckoutSession } from "@/lib/redis/sessions";
 import { handleApiError } from "@/utils/apiErrorUtils";
 
@@ -20,9 +20,7 @@ export async function POST(req: NextRequest) {
 
     const session = await getCheckoutSession(orderNumber);
     if (session) {
-      const isOwner = session.user_istid === user.istid;
-      const isStaff = hasPermission(user, "pos:access") || hasPermission(user, "orders:write");
-      if (!isOwner && !isStaff)
+      if (!canAccessCheckoutSession(session, user))
         return NextResponse.json({ error: "Permissões insuficientes." }, { status: 403 });
       await discardCheckoutSession(orderNumber);
     }

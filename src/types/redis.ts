@@ -73,6 +73,7 @@ export const CALENDAR_SYNC_PENDING_KEY = "events:sync:pending";
 export const CALENDAR_SYNC_LOCK_KEY = "events:sync:lock";
 export const AOC_SYNC_LOCK_KEY = "aoc:sync:lock";
 export const CHECKOUT_HOLD_TTL_SECONDS = 15 * 60;
+export const POS_HOLD_TTL_SECONDS = 10 * 60;
 export const CHECKOUT_SESSION_PREFIX = "checkout:session:";
 export const CHECKOUT_CART_PREFIX = "checkout:cart:";
 export const MBWAY_REQ_PREFIX = "mbway:req:";

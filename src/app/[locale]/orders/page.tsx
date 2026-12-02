@@ -54,6 +54,7 @@ async function OrdersManagementContent({ params, searchParams }: PageProps) {
         orders={orders}
         products={products}
         dict={dict.orders_table}
+        orderDetailsDict={dict.order_details}
         basePath={`/${locale}`}
         isArchive={isArchive}
         canEdit={canEditOrder}

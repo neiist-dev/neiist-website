@@ -7,6 +7,7 @@ import {
   PaymentRecord,
 } from "@/types/shop/payment";
 import { OrderStatus } from "@/types/shop/orderStatus";
+import type { StockType } from "@/types/shop/product";
 import { decodeVariantOptionsFromStorage } from "@/utils/shop/shopUtils";
 import { parseDbNumeric } from "@/utils/shop/moneyUtils";
 import { defaultLocale, isValidLocale, type Locale } from "@/i18n/i18n-config";
@@ -24,6 +25,7 @@ export interface OrderItem {
   product_id: number;
   product_name: string;
   product_type?: string;
+  stock_type?: StockType;
   event_id?: string;
   event_hook?: string;
   variant_id?: number | null;
@@ -81,6 +83,7 @@ export interface dbOrderItem {
   product_id: number | null;
   product_name: string;
   product_type?: string | null;
+  stock_type?: string | null;
   event_id?: string | null;
   event_hook?: string | null;
   variant_id: number | null;
@@ -203,6 +206,7 @@ export function mapdbOrderItemToOrderItem(
     product_id: item.product_id ?? 0,
     product_name: item.product_name,
     product_type: item.product_type ?? undefined,
+    stock_type: (item.stock_type as StockType) ?? undefined,
     event_id: item.event_id ?? undefined,
     event_hook: item.event_hook ?? undefined,
     variant_id: item.variant_id ?? undefined,
