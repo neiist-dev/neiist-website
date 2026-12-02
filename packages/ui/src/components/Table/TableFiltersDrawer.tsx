@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import { useState } from "react";
 import styles from "./TableFiltersDrawer.module.css";
 import { MdChevronLeft, MdChevronRight } from "react-icons/md";
 import { Drawer } from "../Drawer/Drawer";

@@ -1,4 +1,3 @@
-import React from "react";
 import { PageHeader } from "../components/PageHeader";
 import { DemoCard } from "../components/DemoCard";
 import { Badge, Stack } from "@neiist/ui";

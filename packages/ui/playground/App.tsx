@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Heading, Text, SearchInput, Drawer } from "@neiist/ui";
 import { COMPONENTS, CATEGORIES } from "./registry";
 import { FiMenu } from "react-icons/fi";

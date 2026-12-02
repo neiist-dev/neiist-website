@@ -1,4 +1,3 @@
-import React from "react";
 import { Stack } from "@neiist/ui";
 import { PageHeader } from "../components/PageHeader";
 import { DemoCard } from "../components/DemoCard";
