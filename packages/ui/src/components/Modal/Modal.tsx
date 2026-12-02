@@ -15,6 +15,7 @@ export interface ModalProps extends Omit<React.ComponentPropsWithRef<"dialog">, 
   title?: React.ReactNode;
   subtitle?: React.ReactNode;
   badge?: React.ReactNode;
+  actions?: React.ReactNode;
   size?: ModalSize;
   children: React.ReactNode;
   className?: string;
@@ -28,6 +29,7 @@ export interface ModalHeaderProps extends Omit<React.ComponentPropsWithRef<"head
   title?: React.ReactNode;
   subtitle?: React.ReactNode;
   badge?: React.ReactNode;
+  actions?: React.ReactNode;
   onClose?: () => void;
   showCloseButton?: boolean;
   closeLabel?: string;
@@ -38,6 +40,7 @@ export function ModalHeader({
   title,
   subtitle,
   badge,
+  actions,
   onClose,
   showCloseButton = true,
   className,
@@ -64,6 +67,8 @@ export function ModalHeader({
       ) : (
         <>{children}</>
       )}
+
+      {actions && <div className={styles.headerActions}>{actions}</div>}
 
       {showCloseButton && onClose && (
         <button className={styles.closeBtn} onClick={onClose} aria-label={closeLabel} type="button">
@@ -100,6 +105,7 @@ export function ModalRoot({
   title,
   subtitle,
   badge,
+  actions,
   size = "md",
   children,
   className,
@@ -285,12 +291,13 @@ export function ModalRoot({
             <div className={styles.dragHandlePill} />
           </div>
         )}
-        {title || subtitle || badge ? (
+        {title || subtitle || badge || actions ? (
           <>
             <ModalHeader
               title={title}
               subtitle={subtitle}
               badge={badge}
+              actions={actions}
               onClose={onClose}
               showCloseButton={showCloseButton}
               closeLabel={closeLabel}
