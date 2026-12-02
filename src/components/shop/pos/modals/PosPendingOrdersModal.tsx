@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { Modal, Button, Stack, Card, Checkbox, Text } from "@neiist/ui";
 import { Order } from "@/types/shop/order";
 import { formatMoney } from "@/utils/shop/moneyUtils";

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo } from "react";
+import { useMemo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Tabs, TabItem, ColorfulText } from "@neiist/ui";
 import { hasPermission } from "@/lib/security/permissions";

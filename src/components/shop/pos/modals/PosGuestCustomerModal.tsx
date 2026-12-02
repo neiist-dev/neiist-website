@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import { useState } from "react";
 import { Modal, Input, Button, Alert, Stack } from "@neiist/ui";
 import type { Dictionary } from "@/i18n/dictionaries";
 

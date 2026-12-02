@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useCallback } from "react";
+import { useState, useMemo, useCallback } from "react";
 import { Alert, Field, Input } from "@neiist/ui";
 import { CartItem, Product, ProductVariant } from "@/types/shop/product";
 import { PosStation } from "@/types/shop/pos";

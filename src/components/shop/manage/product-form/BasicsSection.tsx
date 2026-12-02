@@ -1,6 +1,3 @@
-"use client";
-
-import React from "react";
 import { Field, Input, Textarea, MultiSelect } from "@neiist/ui";
 import styles from "@/styles/components/shop/manage/ProductForm.module.css";
 import type { Dictionary } from "@/i18n/dictionaries";

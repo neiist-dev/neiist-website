@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { MultiSelect, DetailCard, Badge, Button, Field, Input, Select, Stack } from "@neiist/ui";
 import { FiUserPlus, FiX } from "react-icons/fi";
 import { User } from "@/types/user";

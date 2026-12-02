@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo } from "react";
+import { useMemo } from "react";
 import { Field, Heading, Input, Stack, Text, Textarea } from "@neiist/ui";
 import { FaEnvelope, FaEye } from "react-icons/fa";
 import { EmailVariableDefinition, renderEmailMarkdownToHtml } from "@/lib/email/baseEmail";

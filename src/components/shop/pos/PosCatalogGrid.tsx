@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo } from "react";
+import { useMemo } from "react";
 import { Tabs, EmptyState } from "@neiist/ui";
 import { Product } from "@/types/shop/product";
 import { Category } from "@/types/shop/category";

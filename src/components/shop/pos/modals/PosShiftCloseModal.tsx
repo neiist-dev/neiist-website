@@ -1,6 +1,3 @@
-"use client";
-
-import React from "react";
 import { Button, Card, Field, Input, Modal, Stack, Text } from "@neiist/ui";
 import type { PosShift } from "@/types/shop/pos";
 import { formatMoney } from "@/utils/shop/moneyUtils";

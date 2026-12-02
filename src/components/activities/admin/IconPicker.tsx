@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback } from "react";
+import { useCallback } from "react";
 import { FaQuestionCircle } from "react-icons/fa";
 import { Modal, SearchInput } from "@neiist/ui";
 import { useSearch } from "@/hooks/useSearch";

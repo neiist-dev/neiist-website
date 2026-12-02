@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Alert, Button } from "@neiist/ui";
 import { useSumUpBridgeReturn } from "@/hooks/shop/pos/useSumUpBridgeReturn";
 import type { Dictionary } from "@/i18n/dictionaries";

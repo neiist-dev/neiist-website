@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import { LuQrCode } from "react-icons/lu";
 import { Button, Modal, Select, Tooltip, ColorfulText, Stack, Text } from "@neiist/ui";

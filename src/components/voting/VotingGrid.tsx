@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import Image from "next/image";
 import { Modal, Button, Alert, SearchInput, SelectableCard, FloatingActionBar } from "@neiist/ui";
 import { FaCheck } from "react-icons/fa";

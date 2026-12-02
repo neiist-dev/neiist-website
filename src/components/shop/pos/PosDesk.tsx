@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { Alert, ConfirmDialog } from "@neiist/ui";
 import { Product, ProductVariant } from "@/types/shop/product";
 import { Category } from "@/types/shop/category";

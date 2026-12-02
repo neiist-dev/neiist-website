@@ -1,12 +1,9 @@
-"use client";
-
-import React from "react";
 import { Field, Select, Input, DateInput } from "@neiist/ui";
 import { FaBox } from "react-icons/fa";
 import { pt } from "date-fns/locale";
 import { StockType, ProductType, ProductChannel } from "@/types/shop/product";
-import styles from "@/styles/components/shop/manage/ProductForm.module.css";
 import type { Dictionary } from "@/i18n/dictionaries";
+import styles from "@/styles/components/shop/manage/ProductForm.module.css";
 
 interface StockSectionProps {
   stockType: StockType;

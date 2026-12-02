@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { Alert, Modal, Button, Table, Checkbox, DropdownMenu } from "@neiist/ui";
 import { FiSliders, FiUser, FiUsers, FiShield, FiCheckSquare, FiRotateCcw } from "react-icons/fi";
 import { PERMISSIONS, Permission } from "@/types/permissions";

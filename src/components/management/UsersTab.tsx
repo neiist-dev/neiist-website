@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { User } from "@/types/user";
 import { DetailCard, DropdownMenu, Button, ConfirmDialog, SearchInput } from "@neiist/ui";
 import { useServerSearch } from "@/hooks/useServerSearch";

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { VotingSession, VotingType, VotingStatus } from "@/types/voting";
 import { FiPlus } from "react-icons/fi";
 import { TbFilter } from "react-icons/tb";
