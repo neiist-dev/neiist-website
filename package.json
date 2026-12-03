@@ -24,6 +24,8 @@
     "test:db:reset": "pnpm test:db:down && pnpm test:db:up && pnpm test:db:seed",
     "test:db:seed": "node scripts/seed-test-db.mts",
     "test:unit": "vitest run tests/unit",
+    "test:integration": "pnpm test:db:reset && vitest run tests/integration",
+    "test": "pnpm test:db:reset && vitest run",
     "clean": "rm -rf .next out dist build"
   },
   "dependencies": {

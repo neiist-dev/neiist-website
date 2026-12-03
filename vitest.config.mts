@@ -49,6 +49,16 @@ export default defineConfig({
           setupFiles: ["tests/setup/sharedSetup.ts", "tests/setup/unitSetup.ts"],
         },
       },
+      {
+        extends: true,
+        test: {
+          name: "integration",
+          environment: "node",
+          include: ["tests/integration/**/*.test.ts"],
+          setupFiles: ["tests/setup/sharedSetup.ts", "tests/setup/integrationSetup.ts"],
+          fileParallelism: false,
+        },
+      },
     ],
   },
 });
