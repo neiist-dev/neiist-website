@@ -1,5 +1,6 @@
 -- SCHEMA
 CREATE SCHEMA IF NOT EXISTS neiist;
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 -- ROLES
 CREATE ROLE neiist_app_user WITH LOGIN PASSWORD 'CHANGE_ME_TO_A_SECURE_PASSWORD';
@@ -419,7 +420,8 @@ CREATE TABLE neiist.voting_sessions (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   show_results BOOLEAN NOT NULL DEFAULT false,
-  max_choices INTEGER NOT NULL DEFAULT 1 CHECK (max_choices BETWEEN 1 AND 5)
+  max_choices INTEGER NOT NULL DEFAULT 1 CHECK (max_choices BETWEEN 1 AND 5),
+  total_votes INTEGER DEFAULT NULL
 );
 
 -- VOTING NOMINEES
@@ -752,12 +754,12 @@ BEGIN
     'type', 'STATE_CHANGE',
     'updated_at', NOW()
   )::text);
-  RETURN NEW;
+  RETURN COALESCE(NEW, OLD);
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
 CREATE TRIGGER trg_notify_voting_session_change
-AFTER INSERT OR UPDATE OF status, start_at, end_at, name, description, show_results ON neiist.voting_sessions
+AFTER INSERT OR UPDATE OF status, start_at, end_at, name, description, show_results OR DELETE ON neiist.voting_sessions
 FOR EACH ROW
 EXECUTE FUNCTION neiist.notify_voting_session_change();
 
@@ -1915,7 +1917,10 @@ BEGIN
     start = CASE WHEN p_data ? 'start' THEN NULLIF(p_data->>'start', '')::TIMESTAMPTZ ELSE start END,
     "end" = CASE WHEN p_data ? 'end' THEN NULLIF(p_data->>'end', '')::TIMESTAMPTZ ELSE "end" END,
     all_day = CASE WHEN p_data ? 'all_day' THEN COALESCE((p_data->>'all_day')::BOOLEAN, FALSE) ELSE all_day END,
-    last_edited_time = CASE WHEN p_data ? 'last_edited_time' THEN NULLIF(p_data->>'last_edited_time', '')::TIMESTAMPTZ ELSE NOW() END,
+    last_edited_time = CASE
+      WHEN p_data ? 'last_edited_time' THEN NULLIF(p_data->>'last_edited_time', '')::TIMESTAMPTZ
+      WHEN activities.source_type = 'notion' THEN activities.last_edited_time
+      ELSE NOW() END,
     signup_enabled = CASE
       WHEN v_source = 'notion' THEN signup_enabled
       WHEN p_data ? 'signup_enabled' THEN COALESCE((p_data->>'signup_enabled')::BOOLEAN, FALSE)
@@ -2040,10 +2045,10 @@ BEGIN
   END IF;
 
   LOOP
-    v_ticket_code := UPPER(SUBSTRING(MD5(RANDOM()::TEXT || CLOCK_TIMESTAMP()::TEXT) FROM 1 FOR 6));
+    v_ticket_code := UPPER(ENCODE(gen_random_bytes(3), 'hex'));
     EXIT WHEN NOT EXISTS (SELECT 1 FROM neiist.activities_sign_up es WHERE es.ticket_code = v_ticket_code);
   END LOOP;
-  v_qr_signature := COALESCE(p_qr_signature, MD5(p_event_id || ':' || p_user_istid || ':' || v_ticket_code || ':' || CLOCK_TIMESTAMP()::TEXT));
+  v_qr_signature := p_qr_signature;
 
   INSERT INTO neiist.activities_sign_up (
     event_id, user_istid, order_number, ticket_code, qr_signature,
@@ -2061,7 +2066,7 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 CREATE OR REPLACE FUNCTION neiist.remove_sign_up_from_activity(
   p_event_id TEXT,
   p_user_istid VARCHAR(10)
-) RETURNS VOID AS $$
+) RETURNS BOOLEAN AS $$
 DECLARE
   v_order_number TEXT;
 BEGIN
@@ -2070,7 +2075,7 @@ BEGIN
   WHERE event_id = p_event_id AND user_istid = p_user_istid;
 
   IF NOT FOUND THEN
-    RETURN;
+    RETURN FALSE;
   END IF;
 
   IF v_order_number IS NOT NULL THEN
@@ -2079,6 +2084,8 @@ BEGIN
 
   DELETE FROM neiist.activities_sign_up
   WHERE event_id = p_event_id AND user_istid = p_user_istid;
+
+  RETURN FOUND;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
@@ -2087,7 +2094,9 @@ CREATE OR REPLACE FUNCTION neiist.check_in_activity(
   p_activity_id TEXT,
   p_tickets TEXT[],
   p_check_in BOOLEAN DEFAULT TRUE,
-  p_staff_istid VARCHAR(10) DEFAULT NULL
+  p_staff_istid VARCHAR(10) DEFAULT NULL,
+  p_allow_manual BOOLEAN DEFAULT FALSE,
+  p_checked_in_at TIMESTAMPTZ DEFAULT NULL
 ) RETURNS SETOF neiist.activity_checkin_result AS $$
 DECLARE
   v_ticket_input TEXT;
@@ -2117,7 +2126,10 @@ BEGIN
     FROM neiist.activities_sign_up es
     JOIN neiist.users u ON es.user_istid = u.istid
     WHERE es.event_id = p_activity_id
-      AND (LOWER(es.ticket_code) = LOWER(BTRIM(v_ticket_input)) OR LOWER(es.user_istid) = LOWER(BTRIM(v_ticket_input)));
+      AND (
+        LOWER(es.ticket_code) = LOWER(BTRIM(v_ticket_input))
+        OR (p_allow_manual AND LOWER(es.user_istid) = LOWER(BTRIM(v_ticket_input)))
+      );
 
     IF NOT FOUND THEN
       v_res.error := 'Ticket ' || v_ticket_input || ' not found for event ' || p_activity_id;
@@ -2142,9 +2154,9 @@ BEGIN
       END IF;
 
       UPDATE neiist.activities_sign_up asu
-      SET checked_in_at = NOW(),
+      SET checked_in_at = COALESCE(p_checked_in_at, NOW()),
           checked_in_by = p_staff_istid
-      WHERE asu.event_id = p_activity_id AND (asu.ticket_code = v_rec.ticket_code OR asu.user_istid = v_rec.user_istid)
+      WHERE asu.event_id = p_activity_id AND asu.user_istid = v_rec.user_istid
       RETURNING asu.checked_in_at, asu.checked_in_by INTO v_res.checked_in_at, v_res.checked_in_by;
 
       v_res.success := TRUE;
@@ -2155,7 +2167,7 @@ BEGIN
       UPDATE neiist.activities_sign_up asu
       SET checked_in_at = NULL,
           checked_in_by = NULL
-      WHERE asu.event_id = p_activity_id AND (asu.ticket_code = v_rec.ticket_code OR asu.user_istid = v_rec.user_istid);
+      WHERE asu.event_id = p_activity_id AND asu.user_istid = v_rec.user_istid;
 
       v_res.success := TRUE;
       v_res.checked_in_at := NULL;
@@ -2241,7 +2253,6 @@ BEGIN
   FROM neiist.activities_sign_up es
   JOIN neiist.users u ON es.user_istid = u.istid
   LEFT JOIN neiist.user_contacts uc ON u.istid = uc.user_istid AND uc.contact_type = 'alt_email' AND uc.is_preferred = TRUE
-  LEFT JOIN neiist.orders o ON es.order_number = o.order_number
   LEFT JOIN neiist.users staff ON es.checked_in_by = staff.istid
   WHERE es.event_id = p_activity_id
   ORDER BY es.checked_in_at DESC NULLS LAST, es.signed_up_at;
@@ -3303,7 +3314,10 @@ SELECT
   s.end_at,
   s.created_at,
   s.updated_at,
-  (SELECT COUNT(DISTINCT voter_istid) FROM neiist.votes WHERE session_id = s.id)::BIGINT AS total_votes,
+  CASE
+    WHEN s.status = 'finished' THEN COALESCE(s.total_votes, 0)::BIGINT
+    ELSE (SELECT COUNT(DISTINCT voter_istid) FROM neiist.votes WHERE session_id = s.id)::BIGINT
+  END AS total_votes,
   s.show_results,
   s.max_choices
 FROM neiist.voting_sessions s;
@@ -3432,7 +3446,7 @@ BEGIN
           elem->>'id',
           elem->>'name',
           elem->>'photo_path',
-          COALESCE(elem->>'description_photo_path', elem->>'photo_path'),
+          NULLIF(elem->>'description_photo_path', ''),
           elem->>'description'
         );
 
@@ -3481,7 +3495,7 @@ BEGIN
     vn.nominee_id as id,
     COALESCE(co.name, u.name, vn.nominee_id) as name,
     co.photo_path,
-    COALESCE(co.description_photo_path, co.photo_path) as description_photo_path,
+    co.description_photo_path,
     co.description
   FROM neiist.voting_nominees vn
   LEFT JOIN neiist.users u ON u.istid = vn.nominee_id
@@ -3493,10 +3507,26 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 -- START VOTING
 CREATE OR REPLACE FUNCTION neiist.start_voting(p_session_id INTEGER)
 RETURNS VOID AS $$
+DECLARE
+  v_status TEXT;
 BEGIN
+  SELECT status INTO v_status
+  FROM neiist.voting_sessions
+  WHERE id = p_session_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Voting session % not found', p_session_id;
+  END IF;
+
+  IF v_status <> 'idle' THEN
+    RAISE EXCEPTION 'Voting session % cannot be started from status %', p_session_id, v_status;
+  END IF;
+
   UPDATE neiist.voting_sessions
   SET status = 'voting',
-    start_at = COALESCE(start_at, NOW())
+    start_at = COALESCE(start_at, NOW()),
+    updated_at = NOW()
   WHERE id = p_session_id;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
@@ -3514,7 +3544,10 @@ DECLARE
   v_valid_count INTEGER;
   v_id TEXT;
 BEGIN
-  SELECT * INTO v_session FROM neiist.voting_sessions WHERE id = p_session_id;
+  SELECT * INTO v_session
+  FROM neiist.voting_sessions
+  WHERE id = p_session_id
+  FOR SHARE;
 
   IF NOT FOUND OR v_session.status <> 'voting' THEN
     RAISE EXCEPTION 'Voting is not active for this session';
@@ -3524,7 +3557,7 @@ BEGIN
     RAISE EXCEPTION 'A votação ainda não começou';
   END IF;
 
-  IF v_session.end_at IS NOT NULL AND NOW() > v_session.end_at THEN
+  IF v_session.end_at IS NOT NULL AND NOW() >= v_session.end_at THEN
     RAISE EXCEPTION 'A votação já terminou';
   END IF;
 
@@ -3549,6 +3582,9 @@ BEGIN
     RAISE EXCEPTION 'One or more selected nominees are invalid for this session';
   END IF;
 
+  -- Serialize concurrent vote submissions by the same voter for this session
+  PERFORM pg_advisory_xact_lock(hashtext('vote:' || p_session_id::TEXT || ':' || p_voter_istid));
+
   -- Atomically replace prior votes for this voter in this session
   DELETE FROM neiist.votes
   WHERE session_id = p_session_id AND voter_istid = p_voter_istid;
@@ -3565,10 +3601,32 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 -- FINISH VOTING
 CREATE OR REPLACE FUNCTION neiist.finish_voting(p_session_id INTEGER)
 RETURNS VOID AS $$
+DECLARE
+  v_status TEXT;
+  v_total_votes INTEGER;
 BEGIN
+  SELECT status INTO v_status
+  FROM neiist.voting_sessions
+  WHERE id = p_session_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Voting session % not found', p_session_id;
+  END IF;
+
+  IF v_status <> 'voting' THEN
+    RAISE EXCEPTION 'Voting session % cannot be finished from status %', p_session_id, v_status;
+  END IF;
+
+  SELECT COUNT(DISTINCT voter_istid)::INTEGER INTO v_total_votes
+  FROM neiist.votes
+  WHERE session_id = p_session_id;
+
   UPDATE neiist.voting_sessions
   SET status = 'finished',
-    end_at = COALESCE(end_at, NOW())
+    end_at = COALESCE(end_at, NOW()),
+    total_votes = v_total_votes,
+    updated_at = NOW()
   WHERE id = p_session_id;
 
   -- Clear any existing results for this session
@@ -3576,7 +3634,7 @@ BEGIN
 
   -- Frozen tally
   INSERT INTO neiist.voting_results (session_id, nominee_id, vote_count)
-  SELECT 
+  SELECT
     p_session_id,
     vn.nominee_id,
     COUNT(v.voter_istid)
@@ -3584,6 +3642,9 @@ BEGIN
   LEFT JOIN neiist.votes v ON v.session_id = vn.session_id AND v.nominee_id = vn.nominee_id
   WHERE vn.session_id = p_session_id
   GROUP BY vn.nominee_id;
+
+  -- Anonymize individual votes once session closes
+  DELETE FROM neiist.votes WHERE session_id = p_session_id;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
@@ -3600,7 +3661,7 @@ BEGIN
   -- If session is finished, return frozen tally
   IF EXISTS (SELECT 1 FROM neiist.voting_sessions WHERE neiist.voting_sessions.id = p_session_id AND status = 'finished') THEN
     RETURN QUERY
-    SELECT 
+    SELECT
       vr.nominee_id,
       COALESCE(co.name, u.name, vr.nominee_id) as nominee_name,
       co.photo_path as nominee_photo_path,
@@ -3610,11 +3671,11 @@ BEGIN
     LEFT JOIN neiist.voting_custom_options co ON co.session_id = vr.session_id AND co.id = vr.nominee_id
     LEFT JOIN neiist.users u ON u.istid = vr.nominee_id
     WHERE vr.session_id = p_session_id
-    ORDER BY vr.vote_count DESC;
+    ORDER BY vr.vote_count DESC, nominee_name, vr.nominee_id;
   ELSE
     -- Live tally
     RETURN QUERY
-    SELECT 
+    SELECT
       vn.nominee_id,
       COALESCE(co.name, u.name, vn.nominee_id) as nominee_name,
       co.photo_path as nominee_photo_path,
@@ -3626,7 +3687,7 @@ BEGIN
     LEFT JOIN neiist.votes v ON v.session_id = vn.session_id AND v.nominee_id = vn.nominee_id
     WHERE vn.session_id = p_session_id
     GROUP BY vn.nominee_id, co.name, co.photo_path, co.description, u.name
-    ORDER BY COUNT(v.voter_istid) DESC;
+    ORDER BY COUNT(v.voter_istid) DESC, nominee_name, vn.nominee_id;
   END IF;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
@@ -4367,21 +4428,6 @@ BEGIN
   RETURN QUERY SELECT * FROM neiist.get_orders(p_order_number, NULL, NULL);
 END;
 $$;
-
-CREATE OR REPLACE FUNCTION neiist.get_user_ordered_products_in_category(
-  p_user_istid VARCHAR(10),
-  p_category_name TEXT
-) RETURNS TABLE(product_id INTEGER, total INTEGER) AS $$
-  SELECT oi.product_id, SUM(oi.quantity)::INT AS total
-  FROM neiist.order_items oi
-  JOIN neiist.orders o ON oi.order_number = o.order_number
-  JOIN neiist.products p ON oi.product_id = p.id
-  JOIN neiist.categories c ON p.category_id = c.id
-  WHERE o.user_istid = p_user_istid
-    AND oi.status <> 'cancelled'
-    AND lower(c.name) = lower(p_category_name)
-  GROUP BY oi.product_id;
-$$ LANGUAGE sql SECURITY DEFINER;
 
 -- Get Campus Schedule Slots
 CREATE OR REPLACE FUNCTION neiist.get_campus_schedule_slots(
