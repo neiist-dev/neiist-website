@@ -25,6 +25,7 @@
     "test:db:seed": "node scripts/seed-test-db.mts",
     "test:unit": "vitest run tests/unit",
     "test:integration": "pnpm test:db:reset && vitest run tests/integration",
+    "test:e2e": "pnpm test:db:reset && playwright test",
     "test": "pnpm test:db:reset && vitest run",
     "clean": "rm -rf .next out dist build"
   },
