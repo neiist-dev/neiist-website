@@ -13,6 +13,9 @@
 /out/
 **/build/
 **/dist/
+/coverage/
+/playwright-report/
+/test-results/
 
 # Log Files
 npm-debug.log*
