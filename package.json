@@ -23,6 +23,7 @@
     "test:db:down": "docker compose -f docker/docker-compose.test.yml down -v",
     "test:db:reset": "pnpm test:db:down && pnpm test:db:up && pnpm test:db:seed",
     "test:db:seed": "node scripts/seed-test-db.mts",
+    "test:unit": "vitest run tests/unit",
     "clean": "rm -rf .next out dist build"
   },
   "dependencies": {
