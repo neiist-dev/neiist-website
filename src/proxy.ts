@@ -29,8 +29,8 @@ Associação de estudantes de Informática do Instituto Superior Técnico, Lisbo
 - [Início](https://neiist.tecnico.ulisboa.pt/)
 - [Sobre Nós](https://neiist.tecnico.ulisboa.pt/about-us)
 - [Atividades](https://neiist.tecnico.ulisboa.pt/activities)
+- [Notícias](https://neiist.tecnico.ulisboa.pt/news)
 - [Loja](https://neiist.tecnico.ulisboa.pt/shop)
-- [Jantar](https://neiist.tecnico.ulisboa.pt/dinner)
 - [Política de Privacidade](https://neiist.tecnico.ulisboa.pt/privacy)
 - [Termos e Condições](https://neiist.tecnico.ulisboa.pt/terms)
 `;

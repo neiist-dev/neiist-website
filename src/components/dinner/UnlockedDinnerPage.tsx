@@ -15,12 +15,12 @@ import {
   FaMicrophone,
   FaMusic,
   FaTag,
+  FaTimes,
   FaTrophy,
   FaTshirt,
   FaVoteYea,
 } from "react-icons/fa";
 import { useEffect, useRef, useState, useMemo, type TouchEvent } from "react";
-import { Squash } from "hamburger-react";
 import type { Dictionary } from "@/i18n/dictionaries";
 
 const handelsonTwo = localFont({
@@ -203,8 +203,12 @@ export default function UnlockedDinnerPage({ dict, basePath }: UnlockedDinnerPag
                 onTouchStart={handleTouchStart}
                 onTouchMove={handleTouchMove}
                 onTouchEnd={handleTouchEnd}>
-                <button className={styles.close} onClick={closeCard} aria-label={dict.close_label}>
-                  <Squash toggled={true} toggle={closeCard} size={20} color="currentColor" />
+                <button
+                  type="button"
+                  className={styles.close}
+                  onClick={closeCard}
+                  aria-label={dict.close_label}>
+                  <FaTimes size={20} aria-hidden="true" />
                 </button>
 
                 <div className={styles.modalHandle} />
@@ -240,7 +244,7 @@ export default function UnlockedDinnerPage({ dict, basePath }: UnlockedDinnerPag
                 {selectedCard === "votacoes" && (
                   <div className={styles.votingButtonWrapper}>
                     <Link
-                      href={`${basePath}/dinner/vote`}
+                      href={`${basePath}/voting`}
                       className={`${styles.votingButton} ${handelsonTwo.className}`}>
                       {dict.voting_button}
                     </Link>

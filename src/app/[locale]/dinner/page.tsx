@@ -17,10 +17,8 @@ import InfoListItem from "@/components/dinner/InfoListItem";
 import UnlockedDinnerPage from "@/components/dinner/UnlockedDinnerPage";
 import penguinImg from "@/assets/events/DinnerPenguin.png";
 import styles from "@/styles/pages/DinnerPage.module.css";
-import {
-  getAllProducts,
-  getUserOrderedProductsInCategory,
-} from "@/lib/db/repositories/shop.repository";
+import { getAllProducts } from "@/lib/db/repositories/shop.repository";
+import { getActivitiesEvents, getUserEventTicket } from "@/lib/db/repositories/event.repository";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { checkRoles, UserRole } from "@/types/roles";
 import { getDictionary, Dictionary } from "@/i18n/dictionaries";
@@ -98,36 +96,51 @@ async function DinnerContent({ params }: { params: LocaleParams }) {
   const session = await getAuthenticatedUser();
   if (!checkRoles(session?.user, [UserRole._ADMIN])) redirect(`/${locale}/unauthorized`);
 
-  const products = await getAllProducts(true);
-  const unlockDate = new Date("2026-05-21T20:00:00+01:00");
   const now = new Date();
-  const isUnlocked = now >= unlockDate;
+  const currentYear = now.getFullYear();
+  const [activities, products] = await Promise.all([
+    getActivitiesEvents(true),
+    getAllProducts("web"),
+  ]);
 
-  const dinnerProduct = Array.from(products.values()).find(
-    (product) =>
-      product.product_type === "event_ticket" || product.name.toLowerCase().includes("jantar")
-  );
+  const dinnerCandidates = activities
+    .filter(
+      (activity) =>
+        /jantar de curso/i.test(activity.title) &&
+        activity.start &&
+        new Date(activity.start).getFullYear() === currentYear
+    )
+    .sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime());
 
-  if (!dinnerProduct)
+  const dinnerActivity =
+    dinnerCandidates.find((activity) => new Date(activity.end ?? activity.start) >= now) ??
+    dinnerCandidates[dinnerCandidates.length - 1];
+
+  if (!dinnerActivity) {
     return (
       <div className={styles.container}>
         <p>{dict.not_found}</p>
       </div>
     );
-  const isSaleOpen = !dinnerProduct.order_deadline || new Date(dinnerProduct.order_deadline) > now;
-
-  const hasDinnerOrder = session?.user
-    ? Object.values(
-        await getUserOrderedProductsInCategory(
-          session.user.istid,
-          dinnerProduct.category ?? "jantar de curso"
-        )
-      ).some((q) => q > 0)
-    : false;
-
-  if (hasDinnerOrder && isUnlocked) {
-    return <UnlockedDinnerPage dict={dict.surprises} basePath={`/${locale}`} />;
   }
+
+  const unlockDate = new Date(dinnerActivity.start);
+  const isUnlocked = now >= unlockDate;
+
+  const dinnerProduct = Array.from(products.values()).find(
+    (product) => product.event_id === dinnerActivity.id
+  );
+  const isSaleOpen = Boolean(
+    dinnerProduct && (!dinnerProduct.order_deadline || new Date(dinnerProduct.order_deadline) > now)
+  );
+
+  const userTicket = session?.user
+    ? await getUserEventTicket(dinnerActivity.id, session.user.istid)
+    : null;
+  const hasDinnerOrder = Boolean(userTicket);
+
+  if (hasDinnerOrder && isUnlocked)
+    return <UnlockedDinnerPage dict={dict.surprises} basePath={`/${locale}`} />;
 
   const showCountdown = hasDinnerOrder;
   const showBuyButton = !hasDinnerOrder && isSaleOpen;
@@ -159,11 +172,15 @@ async function DinnerContent({ params }: { params: LocaleParams }) {
                 <span className={styles.highlight}>{dict.unlock_highlight}</span>
               </p>
 
-              <Countdown />
+              <Countdown
+                targetIso={unlockDate.toISOString()}
+                serverNowIso={now.toISOString()}
+                labels={dict.countdown_labels}
+              />
             </div>
           )}
 
-          {showBuyButton && (
+          {showBuyButton && dinnerProduct && (
             <Link
               href={`/${locale}/shop/${dinnerProduct.id}`}
               className={`${styles.button} ${handelsonTwo.className}`}>
