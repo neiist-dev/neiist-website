@@ -22,6 +22,8 @@ export interface CommandPaletteProps<T> {
   onSelect: (_item: T) => void;
   placeholder?: string;
   emptyMessage?: string;
+  label?: string;
+  closeLabel?: string;
 }
 
 export default function CommandPalette<T>({
@@ -33,12 +35,14 @@ export default function CommandPalette<T>({
   getItemValue,
   renderItem,
   onSelect,
-  placeholder = "Pesquisar...",
-  emptyMessage = "Nenhum resultado encontrado.",
+  placeholder = "Search...",
+  emptyMessage = "No results found.",
+  label = "Quick search",
+  closeLabel = "Close",
 }: CommandPaletteProps<T>) {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "k" && (e.metaKey || e.ctrlKey)) {
+      if (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
         onOpenChange(!open);
       }
@@ -56,7 +60,7 @@ export default function CommandPalette<T>({
       onClick={(e) => {
         if (e.target === e.currentTarget) onOpenChange(false);
       }}>
-      <Command className={styles.commandRoot} label="Pesquisa Global">
+      <Command className={styles.commandRoot} label={label}>
         <div className={styles.inputWrap}>
           <MdSearch size="1.25rem" className={styles.searchIcon} />
           <Command.Input className={styles.commandInput} placeholder={placeholder} autoFocus />
@@ -64,7 +68,7 @@ export default function CommandPalette<T>({
             type="button"
             className={styles.closeButton}
             onClick={() => onOpenChange(false)}
-            aria-label="Fechar">
+            aria-label={closeLabel}>
             <MdClose size="1.125rem" />
           </button>
         </div>

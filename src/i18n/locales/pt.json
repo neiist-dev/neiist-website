@@ -33,6 +33,12 @@
     "time_value": "20h00 - 04h00",
     "location_value": "MADSpot",
     "location_url": "https://www.instagram.com/mad_spot_fa/",
+    "countdown_labels": {
+      "days": "dias",
+      "hours": "horas",
+      "minutes": "minutos",
+      "seconds": "segundos"
+    },
     "teasers": {
       "challenges_title": "Desafios",
       "challenges_text": "No início do jantar, desafios vão estar disponíveis no nosso website. Cumpre o desafio, mostra ao staff e ganha uma senha extra!",
@@ -338,7 +344,7 @@
     "secret_mode": "Código secreto desbloqueado: sem obstáculos"
   },
   "terminal": {
-    "welcome": "Bem-vindo ao terminal do NEIIST! \nO Núcleo Estudantil de Informática do IST apoia os estudantes de LEIC e MEIC.\n\nComandos úteis:\n  ls         - listar ficheiros e pastas\n  cd <dir>   - entrar numa pasta (ex: cd sobre, cd campi)\n  cat <file> - ler um ficheiro (ex: cat missao.txt)\n  clear      - limpar o ecrã\n  help       - ajuda do sistema\n\nExplora as pastas para conheceres as atividades, salas e cursos do NEIIST!",
+    "welcome": "Bem-vindo ao terminal do NEIIST! \nO Núcleo Estudantil de Informática do IST apoia os estudantes de LEIC e MEIC.\n\nComandos úteis:\n  ls         - listar ficheiros e pastas\n  cd <dir>   - entrar numa pasta (ex: cd sobre, cd campi)\n  cat <file> - ler um ficheiro (ex: cat sobre/missao.txt)\n  clear      - limpar o ecrã\n  help       - ajuda do sistema\n\nExplora as pastas para conheceres as atividades, salas e cursos do NEIIST!",
     "fs": {
       "about": "sobre",
       "mission": "missao.txt",
@@ -348,7 +354,6 @@
       "campuses": "campi",
       "courses": "cursos",
       "activities": "atividades",
-      "dinner": "jantar_curso.txt",
       "calendar": "calendario.txt",
       "shop": "loja",
       "catalog": "catalogo.txt",
@@ -421,7 +426,6 @@
           "content": "Semanas Temáticas & Palestras\nPalestras com empresas e semanas dedicadas a temas da área."
         }
       ],
-      "dinner_link": "Página do Jantar de Curso",
       "calendar_link": "Ver Calendário de Atividades"
     },
     "shop": {
@@ -437,6 +441,7 @@
       "linkedin": "LinkedIn: NEIIST (https://www.linkedin.com/company/neiist/)"
     },
     "game_description": "Jogar o minijogo Campus Runner",
+    "starting_game": "A iniciar o Campus Runner...",
     "neofetch": {
       "labels": {
         "org": "Organização",
@@ -1478,7 +1483,10 @@
       "finish_action": "Fechar votação",
       "delete_action": "Eliminar",
       "confirm_start": "Tem a certeza que quer abrir esta votação?",
+      "confirm_start_early": "Esta votação está agendada para abrir em {date}. Se abrir agora, começará imediatamente.",
+      "confirm_start_after_end": "A data de fim agendada ({date}) já passou.",
       "confirm_finish": "Tem a certeza que quer fechar esta votação?",
+      "confirm_finish_early": "Esta votação está agendada para fechar em {date}. Se fechar agora, terminará imediatamente.",
       "confirm_delete": "Tem a certeza que deseja eliminar esta sessão? Esta ação é irreversível.",
       "confirm_yes": "Sim",
       "confirm_cancel": "Cancelar",
@@ -1495,16 +1503,12 @@
       "publish_success": "Resultados publicados com sucesso.",
       "hide_success": "Resultados ocultados com sucesso.",
       "toggle_publish_error": "Erro ao alterar visibilidade dos resultados.",
-      "max_choices": "Escolhas por votante",
-      "distinct_voters": "Votantes distintos",
-      "total_choices_cast": "Total de escolhas registadas",
       "total_options": "Total de opções",
       "view_full_details": "Ver mais detalhes",
       "export_excel": "Exportar para Excel",
       "rank": "Posição",
       "option_name": "Opção / Candidato",
       "percentage": "Percentagem",
-      "average_choices": "Média de escolhas por votante",
       "summary_metrics": "Métricas Gerais",
       "results_table": "Resultados Detalhados",
       "back_to_manage": "Voltar à gestão"

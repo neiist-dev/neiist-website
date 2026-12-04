@@ -47,11 +47,11 @@ export default function HeroTerminal({ locale, dict, onStartGame }: HeroTerminal
         description: dict.game_description,
         run: () => {
           onStartGame?.();
-          return "Starting Campus Runner...";
+          return dict.starting_game;
         },
       },
     }),
-    [dict.game_description, onStartGame]
+    [dict.game_description, dict.starting_game, onStartGame]
   );
 
   return (

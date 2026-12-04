@@ -33,6 +33,12 @@
     "time_value": "8:00 PM - 4:00 AM",
     "location_value": "MADSpot",
     "location_url": "https://www.instagram.com/mad_spot_fa/",
+    "countdown_labels": {
+      "days": "days",
+      "hours": "hours",
+      "minutes": "minutes",
+      "seconds": "seconds"
+    },
     "teasers": {
       "challenges_title": "Challenges",
       "challenges_text": "At the start of the dinner, challenges will be available on our website. Complete the challenge, show the staff, and earn an extra drink token!",
@@ -338,7 +344,7 @@
     "secret_mode": "Cheat code unlocked: no obstacles"
   },
   "terminal": {
-    "welcome": "Welcome to the NEIIST terminal! \nSupporting Computer Science students at Instituto Superior Técnico.\n\nUseful commands:\n  ls         - list files and folders\n  cd <dir>   - enter a directory (e.g. cd about, cd campuses)\n  cat <file> - read a file (e.g. cat mission.txt)\n  clear      - clear the screen\n  help       - system help\n\nExplore directories to learn about NEIIST activities, rooms, and courses!",
+    "welcome": "Welcome to the NEIIST terminal! \nSupporting Computer Science students at Instituto Superior Técnico.\n\nUseful commands:\n  ls         - list files and folders\n  cd <dir>   - enter a directory (e.g. cd about, cd campuses)\n  cat <file> - read a file (e.g. cat about/mission.txt)\n  clear      - clear the screen\n  help       - system help\n\nExplore directories to learn about NEIIST activities, rooms, and courses!",
     "fs": {
       "about": "about",
       "mission": "mission.txt",
@@ -348,7 +354,6 @@
       "campuses": "campuses",
       "courses": "courses",
       "activities": "activities",
-      "dinner": "course_dinner.txt",
       "calendar": "calendar.txt",
       "shop": "shop",
       "catalog": "catalog.txt",
@@ -421,7 +426,6 @@
           "content": "Thematic Weeks & Talks\nCompany talks and weeks dedicated to topics in the field."
         }
       ],
-      "dinner_link": "Course Dinner Page",
       "calendar_link": "View Activities Calendar"
     },
     "shop": {
@@ -437,6 +441,7 @@
       "linkedin": "LinkedIn: NEIIST (https://www.linkedin.com/company/neiist/)"
     },
     "game_description": "Play the Campus Runner mini-game",
+    "starting_game": "Starting Campus Runner...",
     "neofetch": {
       "labels": {
         "org": "Organization",
@@ -708,8 +713,6 @@
         "instagram_link": "official Instagram"
       },
       "colors_found": {
-        "badge": "Poll",
-        "subtitle": "October 28",
         "title": "Colors Found: Winning Sweatshirt Colours",
         "lead": "Thank you to everyone who voted on this edition's colours! The podium is locked in and pre-orders are about to open.",
         "first_label": "1st place:",
@@ -729,10 +732,7 @@
         "winner_label": "Winner:",
         "winner_value": "Matilde Santos",
         "design_label": "Design:",
-        "design_value": "«It's Not a Bug, It's a Feature» (blue and brown)",
-        "availability_label": "Available:",
-        "availability_prefix": "2026/2027 special collection in",
-        "shop_link": "NEIIST's shop"
+        "design_value": "«It's Not a Bug, It's a Feature» (blue and brown)"
       },
       "google_deepmind": {
         "badge": "Talk",
@@ -1483,7 +1483,10 @@
       "finish_action": "Close voting",
       "delete_action": "Delete",
       "confirm_start": "Are you sure you want to open this voting session?",
+      "confirm_start_early": "This session is scheduled to open at {date}. Opening it now will start voting immediately.",
+      "confirm_start_after_end": "The scheduled end time ({date}) has already passed.",
       "confirm_finish": "Are you sure you want to close this voting session?",
+      "confirm_finish_early": "This session is scheduled to close at {date}. Closing it now will end voting immediately.",
       "confirm_delete": "Are you sure you want to delete this session? This action is irreversible.",
       "confirm_yes": "Yes",
       "confirm_cancel": "Cancel",
@@ -1500,16 +1503,12 @@
       "publish_success": "Results published successfully.",
       "hide_success": "Results hidden successfully.",
       "toggle_publish_error": "Failed to toggle results visibility.",
-      "max_choices": "Choices per voter",
-      "distinct_voters": "Distinct voters",
-      "total_choices_cast": "Total choices cast",
       "total_options": "Total options",
       "view_full_details": "View more details",
       "export_excel": "Export to Excel",
       "rank": "Rank",
       "option_name": "Option / Nominee",
       "percentage": "Percentage",
-      "average_choices": "Average choices per voter",
       "summary_metrics": "Summary Metrics",
       "results_table": "Detailed Results",
       "back_to_manage": "Back to management"
