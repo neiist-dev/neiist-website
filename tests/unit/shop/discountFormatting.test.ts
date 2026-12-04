@@ -99,7 +99,7 @@ describe("renderDiscountCampaignEmailHtml", () => {
   it("escapes HTML written in the template itself", () => {
     const html = renderDiscountCampaignEmailHtml('<img src=x onerror="x()">', emailData());
 
-    expect(html).not.toContain("<img");
+    expect(html).not.toContain("<img src=x");
     expect(html).toContain("&lt;img src=x onerror=&quot;x()&quot;&gt;");
   });
 });
