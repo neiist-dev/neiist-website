@@ -20,6 +20,7 @@ import {
   CalendarSyncJob,
   OutlookSyncJob,
   AocSyncJob,
+  VotingBoundaryJob,
 } from "@/types/redis";
 
 declare global {
@@ -321,6 +322,18 @@ const jobHandlers: {
           console.error("[redis-worker] failed to reschedule AoC sync:", err)
         );
       }
+    }
+  },
+  async voting_boundary(job: VotingBoundaryJob) {
+    const { getVotingSessionById, startVoting, finishVoting } =
+      await import("@/lib/db/repositories/voting.repository");
+    const session = await getVotingSessionById(job.session_id);
+    if (!session) return;
+
+    if (job.boundary === "start" && session.status === "idle") {
+      await startVoting(job.session_id);
+    } else if (job.boundary === "end" && session.status === "voting") {
+      await finishVoting(job.session_id);
     }
   },
 };

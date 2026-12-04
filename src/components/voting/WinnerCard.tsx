@@ -11,9 +11,9 @@ interface WinnerCardProps {
 }
 
 export default function WinnerCard({ results, sessionType, dict }: WinnerCardProps) {
-  const topResults = results.slice(0, 3);
+  const nonZeroResults = results.filter((r) => r.voteCount > 0);
 
-  if (!topResults.length || topResults[0].voteCount === 0) {
+  if (nonZeroResults.length === 0) {
     return (
       <div className={styles.emptyState}>
         <p>{dict.no_votes_cast}</p>
@@ -21,46 +21,43 @@ export default function WinnerCard({ results, sessionType, dict }: WinnerCardPro
     );
   }
 
-  const isUserType = isUserVotingType(sessionType);
   let currentRank = 1;
   let lastVoteCount = -1;
+  const rankedResults: Array<{ result: SessionResult; rank: number }> = [];
+  for (let i = 0; i < nonZeroResults.length; i++) {
+    const result = nonZeroResults[i];
+    if (result.voteCount !== lastVoteCount) currentRank = i + 1;
+    lastVoteCount = result.voteCount;
+    if (currentRank > 3) break;
+    rankedResults.push({ result, rank: currentRank });
+  }
+
+  const rankCounts = new Map<number, number>();
+  for (const item of rankedResults) {
+    rankCounts.set(item.rank, (rankCounts.get(item.rank) ?? 0) + 1);
+  }
+  const hasTopTie = Array.from(rankCounts.values()).some((count) => count > 1);
+  const isUserType = isUserVotingType(sessionType);
 
   return (
-    <div className={styles.resultsGrid}>
-      {topResults.map((result, index) => {
-        if (result.voteCount !== lastVoteCount) currentRank = index + 1;
-
-        lastVoteCount = result.voteCount;
-
+    <div className={`${styles.resultsGrid} ${!hasTopTie ? styles.podiumOrder : ""}`}>
+      {rankedResults.map(({ result, rank }) => {
         const displayName = isUserType
           ? getFirstAndLastName(result.nomineeName)
           : result.nomineeName;
-        const hasPhoto = Boolean(result.nomineePhotoPath);
-        const isTextOnly = !hasPhoto && !isUserType;
+        const photoSrc =
+          result.nomineePhotoPath || (isUserType ? `/api/user/photo/${result.nomineeId}` : null);
+        const isTextOnly = !photoSrc;
 
         return (
-          <div
-            key={result.nomineeId}
-            className={`${styles.card} ${styles[`rank${currentRank}`] || ""}`}>
+          <div key={result.nomineeId} className={`${styles.card} ${styles[`rank${rank}`] || ""}`}>
             <div className={styles.imageCard}>
               <div className={styles.rankBadge}>
-                {dict.rank_format.replace("{rank}", String(currentRank))}
+                {dict.rank_format.replace("{rank}", String(rank))}
               </div>
 
-              {hasPhoto ? (
-                <Image
-                  src={result.nomineePhotoPath!}
-                  alt={result.nomineeName}
-                  fill
-                  className={styles.image}
-                />
-              ) : isUserType ? (
-                <Image
-                  src="/default_user.png"
-                  alt={result.nomineeName}
-                  fill
-                  className={styles.image}
-                />
+              {photoSrc ? (
+                <Image src={photoSrc} alt={result.nomineeName} fill className={styles.image} />
               ) : (
                 <div className={styles.textFront}>
                   <span className={styles.textFrontTitle}>{displayName}</span>

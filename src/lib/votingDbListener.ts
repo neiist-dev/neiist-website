@@ -23,6 +23,8 @@ class DatabaseBroadcaster extends EventEmitter {
 
     const client = new Client({
       connectionString: this.connectionString,
+      keepAlive: true,
+      connectionTimeoutMillis: 10000,
     });
 
     // Attach error listener before connecting so socket errors never become uncaught exceptions
@@ -116,4 +118,6 @@ export const votingDbListener = globalForBroadcaster.votingDbListener ?? new Dat
 if (!globalForBroadcaster.votingDbListener)
   globalForBroadcaster.votingDbListener = votingDbListener;
 
-void votingDbListener.connect();
+if (process.env.NEXT_PHASE !== "phase-production-build") {
+  void votingDbListener.connect();
+}

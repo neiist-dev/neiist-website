@@ -1,3 +1,5 @@
+import type { Dictionary } from "@/i18n/dictionaries";
+
 export const VOTING_STATUS = {
   IDLE: "idle",
   VOTING: "voting",
@@ -84,7 +86,7 @@ export function mapCustomOptionToDb(input: CustomOptionInput): DbCustomOption {
     id: input.id ?? "",
     name: input.name,
     photo_path: mainPhoto,
-    description_photo_path: input.descriptionPhotoPath ?? mainPhoto,
+    description_photo_path: input.descriptionPhotoPath ?? null,
     description: input.description ?? null,
   };
 }
@@ -128,7 +130,7 @@ export function mapDbVotingNominee(row: DbVotingNominee): VotingNominee {
     id: row.id,
     name: row.name,
     photoPath: row.photo_path,
-    descriptionPhotoPath: row.description_photo_path ?? row.photo_path ?? null,
+    descriptionPhotoPath: row.description_photo_path ?? null,
     description: row.description,
   };
 }
@@ -201,3 +203,23 @@ export type VotingSyncPayload =
       state: GlobalVotingState;
     }
   | { type: typeof VOTING_SYNC_EVENT_TYPES.VOTE_PING; updatedAt: string };
+
+export function getVotingActionConfirmMessage(
+  action: "start" | "finish" | "delete",
+  session: Pick<VotingSession, "startAt" | "endAt">,
+  dict: Dictionary["voting_management"]["details"],
+  locale = "pt"
+): string {
+  const base = dict[`confirm_${action}`];
+  const fmt = (d: Date | string) => new Date(d).toLocaleString(locale === "en" ? "en-GB" : "pt-PT");
+  const now = Date.now();
+
+  if (action === "start" && session.startAt && new Date(session.startAt).getTime() > now)
+    return `${base}\n\n${dict.confirm_start_early.replace("{date}", fmt(session.startAt))}`;
+  if (action === "start" && session.endAt && new Date(session.endAt).getTime() <= now)
+    return `${base}\n\n${dict.confirm_start_after_end.replace("{date}", fmt(session.endAt))}`;
+  if (action === "finish" && session.endAt && new Date(session.endAt).getTime() > now)
+    return `${base}\n\n${dict.confirm_finish_early.replace("{date}", fmt(session.endAt))}`;
+
+  return base;
+}

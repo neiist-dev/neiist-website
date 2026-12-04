@@ -3521,7 +3521,7 @@ BEGIN
 
   UPDATE neiist.voting_sessions
   SET status = 'voting',
-    start_at = COALESCE(start_at, NOW()),
+    start_at = LEAST(COALESCE(start_at, NOW()), NOW()),
     updated_at = NOW()
   WHERE id = p_session_id;
 END;
@@ -3620,7 +3620,7 @@ BEGIN
 
   UPDATE neiist.voting_sessions
   SET status = 'finished',
-    end_at = COALESCE(end_at, NOW()),
+    end_at = LEAST(COALESCE(end_at, NOW()), NOW()),
     total_votes = v_total_votes,
     updated_at = NOW()
   WHERE id = p_session_id;

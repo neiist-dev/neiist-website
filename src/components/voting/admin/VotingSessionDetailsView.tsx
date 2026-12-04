@@ -9,6 +9,7 @@ import {
   VotingNominee,
   VOTING_STATUS,
   formatVotingDateRange,
+  getVotingActionConfirmMessage,
   isUserVotingType,
 } from "@/types/voting";
 import {
@@ -31,6 +32,7 @@ import {
   togglePublishResultsAction,
 } from "@/actions/admin/voting";
 import type { Dictionary } from "@/i18n/dictionaries";
+import { useUser } from "@/context/UserContext";
 import styles from "@/styles/components/voting/admin/VotingSessionDetailsView.module.css";
 
 interface VotingSessionDetailsViewProps {
@@ -48,6 +50,8 @@ export default function VotingSessionDetailsView({
   dict,
   locale = "pt",
 }: VotingSessionDetailsViewProps) {
+  const { hasPermission } = useUser();
+  const canWrite = hasPermission("voting:write");
   const router = useRouter();
   const [pendingAction, setPendingAction] = useState<"start" | "finish" | null>(null);
   const [selectedNominee, setSelectedNominee] = useState<VotingNominee | null>(null);
@@ -97,7 +101,12 @@ export default function VotingSessionDetailsView({
         voteCount: res ? res.voteCount : 0,
       };
     });
-    return list.sort((a, b) => b.voteCount - a.voteCount);
+    return list.sort(
+      (a, b) =>
+        b.voteCount - a.voteCount ||
+        a.nomineeName.localeCompare(b.nomineeName) ||
+        a.nomineeId.localeCompare(b.nomineeId)
+    );
   }, [results, nominees]);
 
   const columns = useMemo<ColumnDef<SessionResult>[]>(
@@ -241,7 +250,7 @@ export default function VotingSessionDetailsView({
             {dict.details.export_excel}
           </Button>
 
-          {session.status === VOTING_STATUS.IDLE && (
+          {canWrite && session.status === VOTING_STATUS.IDLE && (
             <Button
               type="button"
               variant="primary"
@@ -252,7 +261,7 @@ export default function VotingSessionDetailsView({
             </Button>
           )}
 
-          {session.status === VOTING_STATUS.VOTING && (
+          {canWrite && session.status === VOTING_STATUS.VOTING && (
             <Button
               type="button"
               variant="outline"
@@ -262,7 +271,7 @@ export default function VotingSessionDetailsView({
             </Button>
           )}
 
-          {session.status === VOTING_STATUS.FINISHED && (
+          {canWrite && session.status === VOTING_STATUS.FINISHED && (
             <Button type="button" variant="outline" size="sm" onClick={handleTogglePublish}>
               {session.showResults ? <FiEyeOff size={14} /> : <FiEye size={14} />}
               {session.showResults ? dict.details.hide_results : dict.details.publish_results}
@@ -359,7 +368,7 @@ export default function VotingSessionDetailsView({
         <ConfirmDialog
           open
           title={dict.details[`${pendingAction}_action`]}
-          message={dict.details[`confirm_${pendingAction}`]}
+          message={getVotingActionConfirmMessage(pendingAction, session, dict.details, locale)}
           confirmLabel={dict.details.confirm_yes}
           cancelLabel={dict.details.confirm_cancel}
           onConfirm={handleConfirmAction}

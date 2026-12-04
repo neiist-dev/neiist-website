@@ -17,6 +17,7 @@ import {
 import { pt, enGB } from "date-fns/locale";
 import VotingSessionsTable from "@/components/voting/admin/VotingSessionsTable";
 import { useSearch } from "@/hooks/useSearch";
+import { useUser } from "@/context/UserContext";
 import type { Dictionary } from "@/i18n/dictionaries";
 import styles from "@/styles/components/voting/admin/VotingManagement.module.css";
 
@@ -39,6 +40,8 @@ export default function VotingManagement({
   locale = "pt",
   basePath,
 }: VotingManagementProps) {
+  const { hasPermission } = useUser();
+  const canWrite = hasPermission("voting:write");
   const router = useRouter();
   const searchParams = useSearchParams();
   const [showMobileFilters, setShowMobileFilters] = useState(false);
@@ -117,15 +120,17 @@ export default function VotingManagement({
               <TbFilter size={20} />
             </button>
           </div>
-          <Button
-            type="button"
-            variant="primary"
-            size="md"
-            className={styles.newButton}
-            onClick={handleCreateNew}>
-            <FiPlus />
-            {dict.new_session}
-          </Button>
+          {canWrite && (
+            <Button
+              type="button"
+              variant="primary"
+              size="md"
+              className={styles.newButton}
+              onClick={handleCreateNew}>
+              <FiPlus />
+              {dict.new_session}
+            </Button>
+          )}
         </div>
 
         <TableToolbar

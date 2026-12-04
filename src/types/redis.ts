@@ -21,7 +21,13 @@ export interface StockRequestItem {
 }
 
 export type JobType =
-  "expire" | "event_hook" | "calendar_sync" | "outlook_sync" | "event_reminder" | "aoc_sync";
+  | "expire"
+  | "event_hook"
+  | "calendar_sync"
+  | "outlook_sync"
+  | "event_reminder"
+  | "aoc_sync"
+  | "voting_boundary";
 
 export interface ExpireJob {
   type: "expire";
@@ -62,8 +68,21 @@ export interface AocSyncJob {
   attempt?: number;
 }
 
+export interface VotingBoundaryJob {
+  type: "voting_boundary";
+  session_id: number;
+  boundary: "start" | "end";
+  attempt?: number;
+}
+
 export type JobPayload =
-  ExpireJob | EventHookJob | CalendarSyncJob | OutlookSyncJob | EventReminderJob | AocSyncJob;
+  | ExpireJob
+  | EventHookJob
+  | CalendarSyncJob
+  | OutlookSyncJob
+  | EventReminderJob
+  | AocSyncJob
+  | VotingBoundaryJob;
 
 export const DELAYED_JOBS_KEY = "jobs:delayed";
 export const STREAM_KEY = "jobs:stream";

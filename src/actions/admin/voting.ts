@@ -5,9 +5,12 @@ import {
   addVotingSession,
   deleteVotingSession,
   finishVoting,
+  getSessionNominees,
+  getVotingSessionById,
   startVoting,
   setSessionShowResults,
 } from "@/lib/db/repositories/voting.repository";
+import { scheduleDelayedJob } from "@/lib/redis/queue";
 import {
   type CustomOptionInput,
   type VotingSession,
@@ -51,11 +54,14 @@ type RawOption = {
   descriptionPhotoPath?: string;
 };
 
-type Extractor = (_fd: FormData) => Partial<VotingSession> | Promise<Partial<VotingSession>>;
+type Extractor = (
+  _fd: FormData,
+  _savedPaths: string[]
+) => Partial<VotingSession> | Promise<Partial<VotingSession>>;
 
 async function savePhoto(file: File): Promise<string> {
   const saved = await votingImages.save(file);
-  return saved.id;
+  return saved.url;
 }
 
 function parseOptions(raw: string): RawOption[] {
@@ -66,7 +72,10 @@ function parseOptions(raw: string): RawOption[] {
   }
 }
 
-async function extractCustomOptions(fd: FormData): Promise<CustomOptionInput[]> {
+async function extractCustomOptions(
+  fd: FormData,
+  savedPaths: string[]
+): Promise<CustomOptionInput[]> {
   const valid = parseOptions(requireString(fd.get("customOptions"), "customOptions"))
     .map((opt, i) => ({ opt, i, name: (opt.name || "").trim() }))
     .filter(({ name }) => name);
@@ -78,39 +87,56 @@ async function extractCustomOptions(fd: FormData): Promise<CustomOptionInput[]> 
       const id = opt.id || `opt_${i + 1}_${crypto.randomUUID().slice(0, 8)}`;
       const file = fd.get(`customImage_${id}`) ?? fd.get(`customImage_${i}`);
       const descFile = fd.get(`customDescImage_${id}`) ?? fd.get(`customDescImage_${i}`);
-      const photoPath =
-        file instanceof File && file.size > 0
-          ? await savePhoto(file)
-          : opt.photoPath?.trim() || undefined;
 
-      const descriptionPhotoPath =
-        descFile instanceof File && descFile.size > 0
-          ? await savePhoto(descFile)
-          : opt.descriptionPhotoPath?.trim() || photoPath;
+      let photoPath = opt.photoPath?.trim() || undefined;
+      if (file instanceof File && file.size > 0) {
+        photoPath = await savePhoto(file);
+        savedPaths.push(photoPath);
+      }
+
+      let descriptionPhotoPath = opt.descriptionPhotoPath?.trim() || undefined;
+      if (descFile instanceof File && descFile.size > 0) {
+        descriptionPhotoPath = await savePhoto(descFile);
+        savedPaths.push(descriptionPhotoPath);
+      }
 
       return {
         id,
         name,
         description: opt.description?.trim() || undefined,
         photoPath,
-        descriptionPhotoPath: descriptionPhotoPath || photoPath,
+        descriptionPhotoPath,
       };
     })
   );
 }
 
 const extractors: Record<VotingType, Extractor> = {
-  [VOTING_TYPES.ACTIVITY]: (fd) => ({
-    activityId: requireString(fd.get("activityId"), "activityId"),
-    nomineeIds: parseNomineeIds(optionalString(fd.get("activityNominees"))),
+  [VOTING_TYPES.ACTIVITY]: (fd) => {
+    const nomineeIds = parseNomineeIds(optionalString(fd.get("activityNominees")));
+    if (nomineeIds.length === 0)
+      throw new Error("Pelo menos um candidato deve ser selecionado para a atividade.");
+
+    return {
+      activityId: requireString(fd.get("activityId"), "activityId"),
+      nomineeIds,
+    };
+  },
+  [VOTING_TYPES.USERS]: (fd) => {
+    const nomineeIds = parseNomineeIds(requireString(fd.get("customUsers"), "customUsers"));
+    if (nomineeIds.length === 0) throw new Error("Pelo menos um candidato deve ser selecionado.");
+
+    return { nomineeIds };
+  },
+  [VOTING_TYPES.CUSTOM]: async (fd, savedPaths) => ({
+    customOptions: await extractCustomOptions(fd, savedPaths),
   }),
-  [VOTING_TYPES.USERS]: (fd) => ({
-    nomineeIds: parseNomineeIds(requireString(fd.get("customUsers"), "customUsers")),
-  }),
-  [VOTING_TYPES.CUSTOM]: async (fd) => ({ customOptions: await extractCustomOptions(fd) }),
 };
 
-async function extractVotingSessionData(fd: FormData): Promise<Partial<VotingSession>> {
+async function extractVotingSessionData(
+  fd: FormData,
+  savedPaths: string[]
+): Promise<Partial<VotingSession>> {
   const type = requireString(fd.get("type"), "type");
   if (!Object.hasOwn(extractors, type)) throw new Error(`Unsupported voting type: ${type}`);
 
@@ -119,15 +145,41 @@ async function extractVotingSessionData(fd: FormData): Promise<Partial<VotingSes
   if (maxChoices < 1 || maxChoices > 5)
     throw new Error("O número de escolhas por votante deve ser entre 1 e 5.");
 
+  const startAt = optionalString(fd.get("startAt"));
+  const endAt = optionalString(fd.get("endAt"));
+  if (startAt && endAt && new Date(endAt) <= new Date(startAt))
+    throw new Error("A data de fim deve ser posterior à data de início.");
+
+  const extra = await extractors[type as VotingType](fd, savedPaths);
+
   return {
     name: requireString(fd.get("name"), "name"),
     description: optionalString(fd.get("description")),
     type: type as VotingType,
     maxChoices,
-    startAt: optionalString(fd.get("startAt")),
-    endAt: optionalString(fd.get("endAt")),
-    ...(await extractors[type as VotingType](fd)),
+    startAt,
+    endAt,
+    ...extra,
   };
+}
+
+async function scheduleSessionBoundaries(session: VotingSession | null): Promise<void> {
+  if (!session) return;
+  const now = Date.now();
+  const startMs = session.startAt ? new Date(session.startAt).getTime() : NaN;
+  const endMs = session.endAt ? new Date(session.endAt).getTime() : NaN;
+
+  if (session.status === "idle" && Number.isFinite(startMs) && startMs > now)
+    await scheduleDelayedJob(
+      { type: "voting_boundary", session_id: session.id, boundary: "start" },
+      startMs
+    );
+
+  if (Number.isFinite(endMs) && endMs > now)
+    await scheduleDelayedJob(
+      { type: "voting_boundary", session_id: session.id, boundary: "end" },
+      endMs
+    );
 }
 
 export async function createVotingSessionAction(
@@ -135,12 +187,15 @@ export async function createVotingSessionAction(
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   await requirePermission("voting:write");
 
+  const savedPaths: string[] = [];
   try {
-    const sessionData = await extractVotingSessionData(formData);
-    await addVotingSession(sessionData);
+    const sessionData = await extractVotingSessionData(formData, savedPaths);
+    const created = await addVotingSession(sessionData);
+    await scheduleSessionBoundaries(created);
 
     return { ok: true };
   } catch (err) {
+    await Promise.all(savedPaths.map((p) => votingImages.remove(p).catch(() => {})));
     console.error("Failed to create voting session:", err);
     return {
       ok: false,
@@ -156,12 +211,23 @@ function requireSessionId(id: number): number {
 
 export async function deleteVotingSessionAction(sessionId: number): Promise<void> {
   await requirePermission("voting:write");
-  await deleteVotingSession(requireSessionId(sessionId));
+  const validId = requireSessionId(sessionId);
+  const nominees = await getSessionNominees(validId).catch(() => []);
+  await deleteVotingSession(validId);
+
+  const photoPaths = new Set<string>();
+  for (const n of nominees) {
+    if (n.photoPath) photoPaths.add(n.photoPath);
+    if (n.descriptionPhotoPath) photoPaths.add(n.descriptionPhotoPath);
+  }
+  await Promise.all(Array.from(photoPaths).map((p) => votingImages.remove(p).catch(() => {})));
 }
 
 export async function startVotingAction(sessionId: number): Promise<void> {
   await requirePermission("voting:write");
-  await startVoting(requireSessionId(sessionId));
+  const validId = requireSessionId(sessionId);
+  await startVoting(validId);
+  await scheduleSessionBoundaries(await getVotingSessionById(validId));
 }
 
 export async function finishVotingAction(sessionId: number): Promise<void> {

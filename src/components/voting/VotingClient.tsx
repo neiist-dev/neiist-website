@@ -10,7 +10,7 @@ import {
   VotingSyncPayload,
   VOTING_SYNC_EVENT_TYPES,
 } from "@/types/voting";
-import { submitVotesAction } from "@/actions/voting";
+import { getUserVotesForSessionsAction, submitVotesAction } from "@/actions/voting";
 import { Button, Alert, ColorfulText, Spinner } from "@neiist/ui";
 import VotingGrid from "@/components/voting/VotingGrid";
 import WinnerCard from "@/components/voting/WinnerCard";
@@ -27,16 +27,10 @@ interface VotingClientProps {
 
 const EMPTY_VOTES: string[] = [];
 
-const ConnectingView = ({
-  status,
-  dict,
-}: {
-  status: "connecting" | "error";
-  dict: Dictionary["voting"];
-}) => (
+const ConnectingView = ({ dict }: { dict: Dictionary["voting"] }) => (
   <div className={styles.waitingPage}>
     <h1 className={styles.waitingTitle}>
-      <span>{status === "connecting" ? dict.connecting : dict.reconnecting}</span>
+      <span>{dict.reconnecting}</span>
     </h1>
     <p className={styles.waitingSubtitle}>{dict.connecting_subtitle}</p>
     <div className={styles.waitingDots}>
@@ -55,7 +49,8 @@ const LastResultsView = ({
   dict: Dictionary["voting"];
 }) => {
   const [selectedIdx, setSelectedIdx] = useState(0);
-  const currentSession = sessions[selectedIdx] || sessions[0];
+  const safeIdx = Math.min(selectedIdx, Math.max(0, sessions.length - 1));
+  const currentSession = sessions[safeIdx];
 
   if (!currentSession) return null;
 
@@ -78,8 +73,10 @@ const LastResultsView = ({
           <button
             type="button"
             className={styles.arrowButton}
-            onClick={() => setSelectedIdx((prev) => Math.max(0, prev - 1))}
-            disabled={selectedIdx === 0}
+            onClick={() =>
+              setSelectedIdx((prev) => Math.max(0, Math.min(prev, sessions.length - 1) - 1))
+            }
+            disabled={safeIdx === 0}
             aria-label={dict.previous_session_aria}>
             <FiChevronLeft />
           </button>
@@ -89,7 +86,7 @@ const LastResultsView = ({
               <button
                 key={session.id}
                 type="button"
-                className={`${styles.sessionTab} ${idx === selectedIdx ? styles.selectedTab : ""}`}
+                className={`${styles.sessionTab} ${idx === safeIdx ? styles.selectedTab : ""}`}
                 onClick={() => setSelectedIdx(idx)}>
                 {session.name || dict.session_default_name.replace("{number}", String(idx + 1))}
               </button>
@@ -100,7 +97,7 @@ const LastResultsView = ({
             type="button"
             className={styles.arrowButton}
             onClick={() => setSelectedIdx((prev) => Math.min(sessions.length - 1, prev + 1))}
-            disabled={selectedIdx >= sessions.length - 1}
+            disabled={safeIdx >= sessions.length - 1}
             aria-label={dict.next_session_aria}>
             <FiChevronRight />
           </button>
@@ -190,42 +187,75 @@ export default function VotingClient({
   const [userVotes, setUserVotes] = useState<Record<number, string[]>>(initialUserVotes);
   const [selectedSessionIndex, setSelectedSessionIndex] = useState(0);
   const [reviewMode, setReviewMode] = useState(false);
-  const [connectionStatus, setConnectionStatus] = useState<"connecting" | "connected" | "error">(
-    "connected"
-  );
+  const [connectionStatus, setConnectionStatus] = useState<"connected" | "error">("connected");
   const [voteFlowState, setVoteFlowState] = useState<{
     status: "processing" | "success";
   } | null>(null);
 
   const voteTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const knownSessionIdsRef = useRef<Set<number>>(
+    new Set(Object.keys(initialUserVotes).map(Number))
+  );
 
   useEffect(() => {
-    const source = new EventSource("/api/voting/sync");
+    let source: EventSource | null = null;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let reconnectAttempts = 0;
+    let disposed = false;
 
-    source.onopen = () => setConnectionStatus("connected");
+    const connect = () => {
+      if (disposed) return;
+      source = new EventSource("/api/voting/sync");
 
-    source.onmessage = (event) => {
-      try {
-        const payload = JSON.parse(event.data) as VotingSyncPayload;
-        if (payload.type === VOTING_SYNC_EVENT_TYPES.STATE_UPDATE) {
-          setGlobalState(payload.state);
-        }
+      source.onopen = () => {
+        reconnectAttempts = 0;
         setConnectionStatus("connected");
-      } catch (err) {
-        console.error("Failed to parse SSE payload", err);
-      }
+      };
+
+      source.onmessage = (event) => {
+        try {
+          const payload = JSON.parse(event.data) as VotingSyncPayload;
+          if (payload.type === VOTING_SYNC_EVENT_TYPES.STATE_UPDATE) {
+            setGlobalState(payload.state);
+            const missingIds = (payload.state.activeSessions || [])
+              .map((s) => s.sessionId)
+              .filter((id) => !knownSessionIdsRef.current.has(id));
+            if (missingIds.length > 0) {
+              for (const id of missingIds) knownSessionIdsRef.current.add(id);
+              void getUserVotesForSessionsAction(missingIds)
+                .then((votes) => {
+                  if (!disposed) setUserVotes((prev) => ({ ...votes, ...prev }));
+                })
+                .catch(() => {
+                  for (const id of missingIds) knownSessionIdsRef.current.delete(id);
+                });
+            }
+          }
+          reconnectAttempts = 0;
+          setConnectionStatus("connected");
+        } catch (err) {
+          console.error("Failed to parse SSE payload", err);
+        }
+      };
+
+      source.onerror = (err) => {
+        console.error("VotingSync SSE Error:", err);
+        if (source?.readyState === EventSource.CLOSED && !disposed) {
+          setConnectionStatus("error");
+          const delay = Math.min(3000 * Math.pow(2, reconnectAttempts), 30000);
+          reconnectAttempts++;
+          reconnectTimer = setTimeout(connect, delay);
+        }
+      };
     };
 
-    source.onerror = (err) => {
-      console.error("VotingSync SSE Error:", err);
-      if (source.readyState === EventSource.CLOSED) {
-        setConnectionStatus("error");
-      }
-    };
+    connect();
 
     return () => {
+      disposed = true;
       if (voteTimeoutRef.current) clearTimeout(voteTimeoutRef.current);
-      source.close();
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      source?.close();
     };
   }, []);
 
@@ -260,7 +290,7 @@ export default function VotingClient({
     }
   };
 
-  if (connectionStatus === "error") return <ConnectingView status="error" dict={dict} />;
+  if (connectionStatus === "error") return <ConnectingView dict={dict} />;
 
   if (activeVotingSessions.length === 0) {
     if (showLastResult && finishedSessions.length > 0)
@@ -290,7 +320,7 @@ export default function VotingClient({
           <button
             type="button"
             className={styles.arrowButton}
-            onClick={() => setSelectedSessionIndex((prev) => Math.max(0, prev - 1))}
+            onClick={() => setSelectedSessionIndex(Math.max(0, safeSessionIndex - 1))}
             disabled={safeSessionIndex === 0}
             aria-label={dict.previous_session_aria}>
             <FiChevronLeft />
@@ -313,7 +343,7 @@ export default function VotingClient({
             type="button"
             className={styles.arrowButton}
             onClick={() =>
-              setSelectedSessionIndex((prev) => Math.min(displaySessions.length - 1, prev + 1))
+              setSelectedSessionIndex(Math.min(displaySessions.length - 1, safeSessionIndex + 1))
             }
             disabled={safeSessionIndex >= displaySessions.length - 1}
             aria-label={dict.next_session_aria}>

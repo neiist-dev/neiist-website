@@ -5,6 +5,7 @@ import {
   getSessionResults,
   getSessionNominees,
 } from "@/lib/db/repositories/voting.repository";
+import AdminVotingSync from "@/components/voting/AdminVotingSync";
 import VotingSessionDetailsView from "@/components/voting/admin/VotingSessionDetailsView";
 import { requirePermission } from "@/lib/auth";
 import { getDictionary } from "@/i18n/dictionaries";
@@ -33,13 +34,16 @@ async function VotingSessionDetailsContent({ params }: PageProps) {
   if (!session) notFound();
 
   return (
-    <VotingSessionDetailsView
-      session={session}
-      results={results}
-      nominees={nominees}
-      dict={dict}
-      locale={locale}
-    />
+    <>
+      <AdminVotingSync />
+      <VotingSessionDetailsView
+        session={session}
+        results={results}
+        nominees={nominees}
+        dict={dict}
+        locale={locale}
+      />
+    </>
   );
 }
 

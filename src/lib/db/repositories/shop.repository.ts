@@ -492,22 +492,6 @@ export const updateOrder = async (
   return result;
 };
 
-export const getUserOrderedProductsInCategory = async (
-  userIstid: string,
-  categoryName: string
-): Promise<Record<number, number>> => {
-  "use cache";
-  cacheTag("orders");
-  if (!userIstid || !categoryName) return {};
-  const { rows } = await db_query<{ product_id: number; total: number }>(
-    `SELECT * FROM neiist.get_user_ordered_products_in_category($1, $2)`,
-    [userIstid, categoryName]
-  );
-  const result: Record<number, number> = {};
-  for (const row of rows) result[Number(row.product_id)] = Number(row.total ?? 0);
-  return result;
-};
-
 export const addDiscountCode = async (
   code: DiscountCodeInput | Partial<DiscountCode>
 ): Promise<DiscountCode | null> => {

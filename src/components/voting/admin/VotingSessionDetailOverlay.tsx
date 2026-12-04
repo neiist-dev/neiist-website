@@ -2,7 +2,12 @@
 
 import { useCallback, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { VotingSession, SessionResult, VOTING_STATUS } from "@/types/voting";
+import {
+  VotingSession,
+  SessionResult,
+  VOTING_STATUS,
+  getVotingActionConfirmMessage,
+} from "@/types/voting";
 import { Modal, Badge, Button, Text, Progress, ConfirmDialog, Alert } from "@neiist/ui";
 import { FiExternalLink, FiPlay, FiEye, FiEyeOff, FiTrash2 } from "react-icons/fi";
 import ReactMarkdown from "react-markdown";
@@ -13,6 +18,7 @@ import {
   togglePublishResultsAction,
 } from "@/actions/admin/voting";
 import type { Dictionary } from "@/i18n/dictionaries";
+import { useUser } from "@/context/UserContext";
 import styles from "@/styles/components/voting/admin/VotingSessionDetailOverlay.module.css";
 
 interface VotingSessionDetailOverlayProps {
@@ -32,6 +38,8 @@ export default function VotingSessionDetailOverlay({
   dict,
   locale = "pt",
 }: VotingSessionDetailOverlayProps) {
+  const { hasPermission } = useUser();
+  const canWrite = hasPermission("voting:write");
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -42,7 +50,7 @@ export default function VotingSessionDetailOverlay({
   }, [router, searchParams]);
 
   const handleNavigateToDetails = () => {
-    window.location.href = `/${locale}/voting/manage/${session.id}`;
+    router.push(`/${locale}/voting/manage/${session.id}`);
   };
 
   const [pendingAction, setPendingAction] = useState<"start" | "finish" | "delete" | null>(null);
@@ -142,7 +150,7 @@ export default function VotingSessionDetailOverlay({
             </Button>
           </div>
 
-          {results.length === 0 ? (
+          {totalVoters === 0 || results.every((r) => r.voteCount === 0) ? (
             <Text variant="muted" size="sm">
               {dict.details.no_votes}
             </Text>
@@ -171,38 +179,40 @@ export default function VotingSessionDetailOverlay({
           )}
         </section>
 
-        <div className={styles.actionButtons}>
-          {session.status === VOTING_STATUS.IDLE && (
-            <Button type="button" variant="primary" onClick={() => setPendingAction("start")}>
-              <FiPlay size={16} />
-              {dict.details.start_action}
-            </Button>
-          )}
+        {canWrite && (
+          <div className={styles.actionButtons}>
+            {session.status === VOTING_STATUS.IDLE && (
+              <Button type="button" variant="primary" onClick={() => setPendingAction("start")}>
+                <FiPlay size={16} />
+                {dict.details.start_action}
+              </Button>
+            )}
 
-          {session.status === VOTING_STATUS.VOTING && (
-            <Button type="button" variant="outline" onClick={() => setPendingAction("finish")}>
-              {dict.details.finish_action}
-            </Button>
-          )}
+            {session.status === VOTING_STATUS.VOTING && (
+              <Button type="button" variant="outline" onClick={() => setPendingAction("finish")}>
+                {dict.details.finish_action}
+              </Button>
+            )}
 
-          {session.status === VOTING_STATUS.FINISHED && (
-            <Button type="button" variant="outline" onClick={handleTogglePublish}>
-              {session.showResults ? <FiEyeOff size={16} /> : <FiEye size={16} />}
-              {session.showResults ? dict.details.hide_results : dict.details.publish_results}
-            </Button>
-          )}
+            {session.status === VOTING_STATUS.FINISHED && (
+              <Button type="button" variant="outline" onClick={handleTogglePublish}>
+                {session.showResults ? <FiEyeOff size={16} /> : <FiEye size={16} />}
+                {session.showResults ? dict.details.hide_results : dict.details.publish_results}
+              </Button>
+            )}
 
-          <Button type="button" variant="danger" onClick={() => setPendingAction("delete")}>
-            <FiTrash2 size={16} />
-            {dict.details.delete_action}
-          </Button>
-        </div>
+            <Button type="button" variant="danger" onClick={() => setPendingAction("delete")}>
+              <FiTrash2 size={16} />
+              {dict.details.delete_action}
+            </Button>
+          </div>
+        )}
       </Modal>
       {pendingAction && (
         <ConfirmDialog
           open
           title={dict.details[`${pendingAction}_action`]}
-          message={dict.details[`confirm_${pendingAction}`]}
+          message={getVotingActionConfirmMessage(pendingAction, session, dict.details, locale)}
           confirmLabel={dict.details.confirm_yes}
           cancelLabel={dict.details.confirm_cancel}
           isDestructive={pendingAction === "delete"}

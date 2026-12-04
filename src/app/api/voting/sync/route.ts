@@ -3,12 +3,16 @@ import { votingDbListener } from "@/lib/votingDbListener";
 import { VotingSyncPayload, VOTING_SYNC_EVENT_TYPES, DB_VOTING_UPDATE_TYPES } from "@/types/voting";
 import { getGlobalVotingState } from "@/lib/db/repositories/voting.repository";
 import { getAuthenticatedUser } from "@/lib/auth";
+import { hasPermission } from "@/lib/security/permissions";
 
 let eventIdCounter = 0;
 
 export async function GET(request: NextRequest) {
   const session = await getAuthenticatedUser();
   if (!session) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+
+  const isVotingAdmin =
+    hasPermission(session.user, "voting:read") || hasPermission(session.user, "voting:write");
 
   void votingDbListener.connect();
 
@@ -79,7 +83,7 @@ export async function GET(request: NextRequest) {
       };
 
       const pushVotePing = (updatedAt: string) => {
-        if (isCleanedUp || request.signal.aborted) return;
+        if (!isVotingAdmin || isCleanedUp || request.signal.aborted) return;
         eventIdCounter++;
         const payload: VotingSyncPayload = {
           type: VOTING_SYNC_EVENT_TYPES.VOTE_PING,

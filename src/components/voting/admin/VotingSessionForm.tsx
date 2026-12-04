@@ -96,23 +96,20 @@ async function uploadVotingFiles(
 ): Promise<string[]> {
   if (!files || files.length === 0) return [];
 
-  return Promise.all(
-    files.map(async (file) => {
-      const fd = new FormData();
-      fd.append("files", file);
-      const res = await fetch("/api/voting/uploads", { method: "POST", body: fd });
-      if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(
-          errorData.error ? `${errorData.error} (${file.name})` : `${fallbackError}: ${file.name}`
-        );
-      }
-      const data = await res.json();
-      const path = data.paths?.[0];
-      if (!path) throw new Error(`${fallbackError}: ${file.name}`);
-      return path as string;
-    })
-  );
+  const fd = new FormData();
+  for (const file of files) {
+    fd.append("files", file);
+  }
+  const res = await fetch("/api/voting/uploads", { method: "POST", body: fd });
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}));
+    throw new Error(errorData.error || fallbackError);
+  }
+  const data = await res.json();
+  const paths: unknown = data.paths;
+  if (!Array.isArray(paths) || paths.length !== files.length) throw new Error(fallbackError);
+
+  return paths as string[];
 }
 
 export default function VotingSessionForm({
@@ -201,7 +198,15 @@ export default function VotingSessionForm({
       const id = activityOptions.find((option) => option.label === labels[0])?.value ?? "";
       const activity = activities.find((a) => a.id === id);
       if (!activity) {
-        set("selectedActivityId", id);
+        setForm((prev) => ({
+          ...prev,
+          selectedActivityId: "",
+          selectedNominees: [],
+          startDate: undefined,
+          startTime: "",
+          endDate: undefined,
+          endTime: "",
+        }));
         return;
       }
       let startDate: Date | undefined;
@@ -209,19 +214,20 @@ export default function VotingSessionForm({
       let endDate: Date | undefined;
       let endTime = "";
 
-      if (activity.start) {
-        const s = new Date(activity.start);
-        if (!isNaN(s.getTime())) {
-          startDate = s;
-          startTime = `${pad(s.getHours())}:${pad(s.getMinutes())}`;
-        }
+      const startDateObj = activity.start ? new Date(activity.start) : null;
+      const endDateObj = activity.end ? new Date(activity.end) : null;
+      const refDate = endDateObj ?? startDateObj;
+      const isFutureActivity = Boolean(
+        refDate && !isNaN(refDate.getTime()) && refDate.getTime() > Date.now()
+      );
+
+      if (isFutureActivity && startDateObj && !isNaN(startDateObj.getTime())) {
+        startDate = startDateObj;
+        startTime = `${pad(startDateObj.getHours())}:${pad(startDateObj.getMinutes())}`;
       }
-      if (activity.end) {
-        const e = new Date(activity.end);
-        if (!isNaN(e.getTime())) {
-          endDate = e;
-          endTime = `${pad(e.getHours())}:${pad(e.getMinutes())}`;
-        }
+      if (isFutureActivity && endDateObj && !isNaN(endDateObj.getTime())) {
+        endDate = endDateObj;
+        endTime = `${pad(endDateObj.getHours())}:${pad(endDateObj.getMinutes())}`;
       }
 
       setForm((prev) => ({
@@ -234,7 +240,7 @@ export default function VotingSessionForm({
         selectedNominees: activity.subscribers ?? [],
       }));
     },
-    [activities, activityOptions, set]
+    [activities, activityOptions]
   );
 
   const handleTypeChange = (newType: VotingType) => {
@@ -339,7 +345,8 @@ export default function VotingSessionForm({
     type !== VOTING_TYPES.CUSTOM ||
     (customOptions.length >= 2 &&
       customOptions.every((o) => o.name.trim().length > 0 && Boolean(o.file || o.previewUrl)));
-  const isActivityValid = type !== VOTING_TYPES.ACTIVITY || Boolean(selectedActivityId);
+  const isActivityValid =
+    type !== VOTING_TYPES.ACTIVITY || (Boolean(selectedActivityId) && selectedNominees.length > 0);
   const isUsersValid = type !== VOTING_TYPES.USERS || selectedNominees.length > 0;
   const isMaxChoicesValid = Number.isInteger(maxChoices) && maxChoices >= 1 && maxChoices <= 5;
   const isFormValid =
@@ -560,7 +567,7 @@ export default function VotingSessionForm({
         let pathIdx = 0;
         const optionsMeta = validOptions.map((o) => {
           const mainPath = o.file ? paths[pathIdx++] : undefined;
-          const descPath = o.descFile ? paths[pathIdx++] : mainPath;
+          const descPath = o.descFile ? paths[pathIdx++] : undefined;
 
           return {
             id: o.id,

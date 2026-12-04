@@ -122,13 +122,33 @@ export function parseDatabaseError(error: unknown): DatabaseError {
     return new DatabaseError("Código de desconto não é aplicável a estes produtos", 400);
 
   // Voting errors
-  if (message.includes("User has already voted"))
-    return new DatabaseError("Já votaste nesta sessão", 400);
-
-  if (message.includes("Voting session is not active"))
+  if (message.includes("Voting is not active for this session"))
     return new DatabaseError("A sessão de votação não está ativa", 400);
 
-  if (message.includes("Invalid nominee")) return new DatabaseError("Opção inválida", 400);
+  if (message.includes("A votação ainda não começou"))
+    return new DatabaseError("A votação ainda não começou", 400);
+
+  if (message.includes("A votação já terminou"))
+    return new DatabaseError("A votação já terminou", 400);
+
+  if (message.includes("No nominees selected"))
+    return new DatabaseError("Nenhuma opção selecionada", 400);
+
+  if (message.includes("Cannot select more than"))
+    return new DatabaseError("Excedeste o número máximo de escolhas permitidas", 400);
+
+  if (message.includes("One or more selected nominees are invalid")) {
+    return new DatabaseError("Opção inválida", 400);
+  }
+
+  if (message.includes("cannot be started from status"))
+    return new DatabaseError("A sessão de votação já foi iniciada ou terminada", 400);
+
+  if (message.includes("cannot be finished from status"))
+    return new DatabaseError("Apenas sessões em votação podem ser terminadas", 400);
+
+  if (message.includes("Voting session") && message.includes("not found"))
+    return new DatabaseError("Sessão de votação não encontrada", 404);
 
   // User/Auth errors
   if (message.includes("Cannot delete user with active membership"))

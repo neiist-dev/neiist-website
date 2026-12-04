@@ -5,7 +5,6 @@ import Image from "next/image";
 import { Modal, Button, Alert, SearchInput, SelectableCard, FloatingActionBar } from "@neiist/ui";
 import { FaCheck } from "react-icons/fa";
 import { VotingNominee, VotingType, isUserVotingType } from "@/types/voting";
-import { submitVotesAction } from "@/actions/voting";
 import { getFirstAndLastName } from "@/utils/userUtils";
 import CommandPalette from "@/components/search/CommandPalette";
 import { useSearch } from "@/hooks/useSearch";
@@ -14,28 +13,25 @@ import ReactMarkdown from "react-markdown";
 import type { Dictionary } from "@/i18n/dictionaries";
 
 interface VotingGridProps {
-  sessionId: number;
+  sessionId?: number;
   sessionName: string | null;
   sessionDescription?: string | null;
   sessionType?: VotingType;
   maxChoices?: number;
   nominees: VotingNominee[];
-  selectedNomineeId?: string | null;
   selectedNomineeIds?: string[];
-  onVote?: (_nomineeIds: string[]) => Promise<void> | void;
+  onVote: (_nomineeIds: string[]) => Promise<void> | void;
   dict: Dictionary["voting"];
 }
 
 const PAGE_SIZE = 36;
 
 export default function VotingGrid({
-  sessionId,
   sessionName,
   sessionDescription,
   sessionType,
   maxChoices = 1,
   nominees,
-  selectedNomineeId,
   selectedNomineeIds,
   onVote,
   dict,
@@ -47,21 +43,13 @@ export default function VotingGrid({
 
   const max = Math.max(1, Math.min(5, maxChoices));
 
-  const [selectedIds, setSelectedIds] = useState<string[]>(
-    selectedNomineeIds && selectedNomineeIds.length > 0
-      ? selectedNomineeIds
-      : selectedNomineeId
-        ? [selectedNomineeId]
-        : []
-  );
+  const [selectedIds, setSelectedIds] = useState<string[]>(selectedNomineeIds ?? []);
 
   useEffect(() => {
     if (selectedNomineeIds) {
       setSelectedIds(selectedNomineeIds);
-    } else if (selectedNomineeId) {
-      setSelectedIds([selectedNomineeId]);
     }
-  }, [selectedNomineeIds, selectedNomineeId]);
+  }, [selectedNomineeIds]);
 
   const isUserType = isUserVotingType(sessionType);
 
@@ -86,11 +74,7 @@ export default function VotingGrid({
     if (isSubmitting || nomineeIds.length === 0) return;
     setIsSubmitting(true);
     try {
-      if (onVote) {
-        await onVote(nomineeIds);
-      } else {
-        await submitVotesAction(sessionId, nomineeIds);
-      }
+      await onVote(nomineeIds);
     } catch (err) {
       console.error("Failed to cast vote:", err);
       Alert.error(err instanceof Error ? err.message : dict.vote_error);
@@ -133,6 +117,8 @@ export default function VotingGrid({
         open={paletteOpen}
         onOpenChange={setPaletteOpen}
         placeholder={isUserType ? dict.search_nominee_placeholder : dict.search_options_placeholder}
+        label={sessionName ?? (isUserType ? dict.candidates : dict.options)}
+        closeLabel={dict.back}
         groups={[
           {
             heading: sessionName ?? (isUserType ? dict.candidates : dict.options),
@@ -141,7 +127,16 @@ export default function VotingGrid({
         ]}
         getItemKey={(n) => n.id}
         getItemLabel={(n) => (isUserType ? `${getFirstAndLastName(n.name)} (${n.id})` : n.name)}
-        onSelect={(n) => handleToggleNominee(n.id)}
+        getItemValue={(n) => `${n.name} ${n.id}`}
+        onSelect={(n) => {
+          const hasDetails =
+            !isUserType && (Boolean(n.description) || Boolean(n.descriptionPhotoPath));
+          if (hasDetails) {
+            setModalNominee(n);
+          } else {
+            void handleToggleNominee(n.id);
+          }
+        }}
       />
 
       <header className={styles.header}>
