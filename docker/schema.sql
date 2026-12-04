@@ -2095,7 +2095,6 @@ CREATE OR REPLACE FUNCTION neiist.check_in_activity(
   p_tickets TEXT[],
   p_check_in BOOLEAN DEFAULT TRUE,
   p_staff_istid VARCHAR(10) DEFAULT NULL,
-  p_allow_manual BOOLEAN DEFAULT FALSE,
   p_checked_in_at TIMESTAMPTZ DEFAULT NULL
 ) RETURNS SETOF neiist.activity_checkin_result AS $$
 DECLARE
@@ -2126,10 +2125,7 @@ BEGIN
     FROM neiist.activities_sign_up es
     JOIN neiist.users u ON es.user_istid = u.istid
     WHERE es.event_id = p_activity_id
-      AND (
-        LOWER(es.ticket_code) = LOWER(BTRIM(v_ticket_input))
-        OR (p_allow_manual AND LOWER(es.user_istid) = LOWER(BTRIM(v_ticket_input)))
-      );
+      AND LOWER(es.ticket_code) = LOWER(BTRIM(v_ticket_input));
 
     IF NOT FOUND THEN
       v_res.error := 'Ticket ' || v_ticket_input || ' not found for event ' || p_activity_id;
