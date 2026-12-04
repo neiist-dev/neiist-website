@@ -16,13 +16,15 @@ const RETRY_DELAYS_MS = [500, 1500, 3500];
 export const PUBLIC_CALENDAR_MARKER = "neiist:public";
 
 let _calendarClient: ReturnType<typeof google.calendar> | null = null;
-let _publicCalendarId: string | null = null;
 
 export function getCalendarClient(): ReturnType<typeof google.calendar> | null {
   if (!_calendarClient) {
     const serviceAccountKey = getServiceAccount("GOOGLE_SERVICE_ACCOUNT_KEY");
     if (!serviceAccountKey) return null;
-    const auth = new google.auth.GoogleAuth({ credentials: serviceAccountKey, scopes: SCOPES });
+    const auth = new google.auth.GoogleAuth({
+      credentials: serviceAccountKey,
+      scopes: SCOPES,
+    });
     _calendarClient = google.calendar({ version: "v3", auth });
   }
   return _calendarClient;
@@ -131,15 +133,17 @@ export async function getOrCreatePublicCalendar(): Promise<{
   calendarId: string;
   created: boolean;
 } | null> {
-  if (_publicCalendarId) return { calendarId: _publicCalendarId, created: false };
-
-  const result = await getOrCreateCalendar(
+  return getOrCreateCalendar(
     PUBLIC_CALENDAR_MARKER,
     "NEIIST",
     `NEIIST Public Activities Calendar (${PUBLIC_CALENDAR_MARKER})`
   );
-  if (result) _publicCalendarId = result.calendarId;
-  return result;
+}
+
+export async function deleteGoogleCalendar(calendarId: string): Promise<void> {
+  const calendar = getCalendarClient();
+  if (!calendar || !calendarId) return;
+  await withGoogleRetry(() => calendar.calendars.delete({ calendarId }));
 }
 
 export async function getOrCreateUserCalendar(
@@ -158,25 +162,34 @@ async function getExistingCalendarEvents(
   calendar: NonNullable<ReturnType<typeof getCalendarClient>>,
   calendarId: string
 ): Promise<Map<string, string>> {
-  const response = await withGoogleRetry(() =>
-    calendar.events.list({
-      calendarId,
-      maxResults: 2500,
-      singleEvents: true,
-      showDeleted: false,
-    })
-  );
-
   const eventMap = new Map<string, string>();
-  for (const event of response.data.items || []) {
-    if (!event.id) continue;
-    const lastEdited =
-      event.extendedProperties?.private?.notionLastEdited ||
-      event.extendedProperties?.private?.lastEdited ||
-      event.updated ||
-      "";
-    eventMap.set(event.id, lastEdited);
+  let pageToken: string | undefined;
+
+  while (true) {
+    const { data } = await withGoogleRetry(() =>
+      calendar.events.list({
+        calendarId,
+        maxResults: 2500,
+        singleEvents: true,
+        showDeleted: false,
+        pageToken,
+      })
+    );
+
+    for (const event of data.items || []) {
+      if (!event.id) continue;
+      const lastEdited =
+        event.extendedProperties?.private?.notionLastEdited ||
+        event.extendedProperties?.private?.lastEdited ||
+        event.updated ||
+        "";
+      eventMap.set(event.id, lastEdited);
+    }
+
+    if (!data.nextPageToken) break;
+    pageToken = data.nextPageToken;
   }
+
   return eventMap;
 }
 
@@ -197,6 +210,7 @@ async function upsertCalendarEvent(
     id: googleEventId,
     summary: event.title,
     description: [
+      event.description?.trim() || "",
       validUrl,
       event.attendees.length ? `Attendees: ${event.attendees.join(", ")}` : "",
     ]
@@ -205,7 +219,12 @@ async function upsertCalendarEvent(
     location: event.location.length ? event.location.join(", ") : undefined,
     ...dates,
     ...(validUrl
-      ? { source: { title: event.sourceType === "notion" ? "Notion" : "NEIIST", url: validUrl } }
+      ? {
+          source: {
+            title: event.sourceType === "notion" ? "Notion" : "NEIIST",
+            url: validUrl,
+          },
+        }
       : {}),
     extendedProperties: {
       private: { notionLastEdited: lastEditedIso, lastEdited: lastEditedIso },
@@ -214,7 +233,11 @@ async function upsertCalendarEvent(
 
   const update = () =>
     withGoogleRetry(() =>
-      calendar.events.update({ calendarId, eventId: googleEventId, requestBody })
+      calendar.events.update({
+        calendarId,
+        eventId: googleEventId,
+        requestBody,
+      })
     );
   const insert = () => withGoogleRetry(() => calendar.events.insert({ calendarId, requestBody }));
 

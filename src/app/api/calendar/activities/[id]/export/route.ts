@@ -5,6 +5,7 @@ import { getActivityById, getEventAttendanceRoster } from "@/lib/db/repositories
 import { getDictionary } from "@/i18n/dictionaries";
 import { defaultLocale, isValidLocale } from "@/i18n/i18n-config";
 import { handleApiError } from "@/utils/apiErrorUtils";
+import { escapeSpreadsheetCell, resolveFormResponses } from "@/utils/exportUtils";
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await verifyPermission(["events:read", "events:write", "events:checkin"], {
@@ -26,25 +27,30 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     if (!event) return NextResponse.json({ error: "Atividade não encontrada" }, { status: 404 });
 
     const dataToExport = roster.map((item) => {
-      const responsesStr = item.form_responses
-        ? Object.entries(item.form_responses)
-            .map(([k, v]) => `${k}: ${typeof v === "boolean" ? (v ? d.yes : d.no) : String(v)}`)
-            .join(" | ")
-        : "";
+      const responsesStr = resolveFormResponses(item.form_responses, event.signupFields, {
+        yes: d.yes,
+        no: d.no,
+      })
+        .map(({ label, value }) => `${label}: ${value}`)
+        .join(" | ");
 
       return {
-        [rm.col_name]: item.name,
-        [rm.col_istid]: item.istid,
-        [rm.col_email]: item.email || "",
-        [rm.col_ticket]: item.ticket_code,
-        [rm.col_signup_date]: item.signed_up_at
-          ? new Date(item.signed_up_at).toLocaleString(locale === "pt" ? "pt-PT" : "en-GB")
-          : "",
-        [rm.col_checkin]: item.checked_in_at ? d.yes : d.no,
-        [rm.col_checkin_time]: item.checked_in_at
-          ? new Date(item.checked_in_at).toLocaleString(locale === "pt" ? "pt-PT" : "en-GB")
-          : "",
-        [rm.col_responses]: responsesStr,
+        [rm.col_name]: escapeSpreadsheetCell(item.name),
+        [rm.col_istid]: escapeSpreadsheetCell(item.istid),
+        [rm.col_email]: escapeSpreadsheetCell(item.email || ""),
+        [rm.col_ticket]: escapeSpreadsheetCell(item.ticket_code),
+        [rm.col_signup_date]: escapeSpreadsheetCell(
+          item.signed_up_at
+            ? new Date(item.signed_up_at).toLocaleString(locale === "pt" ? "pt-PT" : "en-GB")
+            : ""
+        ),
+        [rm.col_checkin]: escapeSpreadsheetCell(item.checked_in_at ? d.yes : d.no),
+        [rm.col_checkin_time]: escapeSpreadsheetCell(
+          item.checked_in_at
+            ? new Date(item.checked_in_at).toLocaleString(locale === "pt" ? "pt-PT" : "en-GB")
+            : ""
+        ),
+        [rm.col_responses]: escapeSpreadsheetCell(responsesStr),
       };
     });
 
@@ -63,7 +69,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, rm.title.slice(0, 31));
 
-    const excelBuffer = XLSX.write(workbook, { type: "buffer", bookType: "xlsx" });
+    const excelBuffer = XLSX.write(workbook, {
+      type: "buffer",
+      bookType: "xlsx",
+    });
 
     const sanitizedTitle =
       event.title

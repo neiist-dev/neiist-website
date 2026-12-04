@@ -111,25 +111,6 @@ async function configureKey(targetEnvVar: string, friendlyName: string): Promise
   return null;
 }
 
-async function configureFolder(targetEnvVar: string, friendlyName: string) {
-  const input = await text({
-    message: `Paste the URL (or ID) for the ${friendlyName} (leave blank to skip):`,
-  });
-
-  if (isCancel(input) || !(input as string).trim()) {
-    console.log(`Skipping ${friendlyName}.`);
-    return;
-  }
-
-  const strInput = input as string;
-  const match = strInput.match(/[-\w]{25,}/);
-  const folderId = match ? match[0] : strInput.trim();
-
-  updateEnvVar(targetEnvVar, folderId);
-  console.log(`Extracted ID: ${folderId}`);
-  console.log(`Saved ${targetEnvVar} to .env!`);
-}
-
 async function main() {
   console.log("==================================================");
   console.log("      Google Calendar Service Account Setup       ");

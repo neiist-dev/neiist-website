@@ -4,12 +4,10 @@ import {
   getOrCreatePublicCalendar,
   getOrCreateUserCalendar,
   getAddCalendarLink,
-  syncAllEventsToCalendar,
 } from "@/lib/google/calendar";
 import { checkRoles, UserRole } from "@/types/roles";
-import { getUserCalendarEmails } from "@/utils/calendarUtils";
 import { getFirstAndLastName } from "@/utils/userUtils";
-import { getActivitiesEvents } from "@/lib/db/repositories/event.repository";
+import { triggerDebouncedCalendarSync } from "@/lib/redis/queue";
 import { handleApiError } from "@/utils/apiErrorUtils";
 import { validateIstId } from "@/utils/apiValidationUtils";
 
@@ -34,20 +32,13 @@ export async function GET(
       const publicCal = await getOrCreatePublicCalendar();
       if (!publicCal) return NextResponse.json({ addCalendarLink: "" });
 
-      let eventsSynced = 0;
-      if (publicCal.created) {
-        const syncStats = await syncAllEventsToCalendar(
-          publicCal.calendarId,
-          await getActivitiesEvents(true)
-        );
-        eventsSynced = syncStats.updated + syncStats.deleted;
-      }
+      if (publicCal.created) await triggerDebouncedCalendarSync("manual", 500);
 
       return NextResponse.json({
         calendarId: publicCal.calendarId,
         calendarName: "NEIIST",
         addCalendarLink: await getAddCalendarLink(publicCal.calendarId),
-        eventsSynced,
+        eventsSynced: 0,
       });
     }
 
@@ -58,17 +49,13 @@ export async function GET(
     const calendarId = await getOrCreateUserCalendar(istid, user.name);
     if (!calendarId) return NextResponse.json({ addCalendarLink: "" });
 
-    const syncStats = await syncAllEventsToCalendar(
-      calendarId,
-      await getActivitiesEvents(false),
-      getUserCalendarEmails(user)
-    );
+    await triggerDebouncedCalendarSync("manual", 500);
 
     return NextResponse.json({
       calendarId,
       calendarName,
       addCalendarLink: await getAddCalendarLink(calendarId),
-      eventsSynced: syncStats.updated + syncStats.deleted,
+      eventsSynced: 0,
     });
   } catch (error) {
     return handleApiError(error);

@@ -42,7 +42,9 @@ export async function initConsumerGroup(): Promise<void> {
 
 type JobHandler<J extends JobPayload = JobPayload> = (_job: J) => Promise<string | void>;
 
-const jobHandlers: { [K in JobType]: JobHandler<Extract<JobPayload, { type: K }>> } = {
+const jobHandlers: {
+  [K in JobType]: JobHandler<Extract<JobPayload, { type: K }>>;
+} = {
   async expire(job: ExpireJob) {
     const { cancelExpiredReservation, getOrderByNumberNoCache } =
       await import("@/lib/db/repositories/shop.repository");
@@ -85,6 +87,7 @@ const jobHandlers: { [K in JobType]: JobHandler<Extract<JobPayload, { type: K }>
       await import("@/lib/db/repositories/event.repository");
     const { sendEmail } = await import("@/lib/email");
     const { getEventReminderEmailTemplate } = await import("@/lib/email/templates/events");
+    const { generateTicketPNG } = await import("@/lib/ticketPng");
 
     const event = await getActivityByIdNoCache(job.event_id);
     if (!event || !event.start) return;
@@ -93,10 +96,16 @@ const jobHandlers: { [K in JobType]: JobHandler<Extract<JobPayload, { type: K }>
     if (!roster || roster.length === 0) return;
 
     const title = event.title || "Evento";
+    const ticketUrl = new URL(
+      `/activities/${job.event_id}/ticket`,
+      process.env.NEXT_PUBLIC_BASE_URL
+    ).toString();
 
     for (const attendee of roster) {
       if (!attendee.email) continue;
+      const ticketCode = attendee.ticket_code || "CONFIRMED";
       try {
+        const qrPng = await generateTicketPNG(ticketCode);
         await sendEmail({
           to: attendee.email,
           subject: `Lembrete: ${title} é amanhã!`,
@@ -106,8 +115,18 @@ const jobHandlers: { [K in JobType]: JobHandler<Extract<JobPayload, { type: K }>
             eventEnd: event.end || null,
             location: event.location,
             attendeeName: attendee.name,
-            ticketCode: attendee.ticket_code || "CONFIRMED",
+            ticketCode,
+            ticketUrl,
+            hasCidQr: true,
           }),
+          attachments: [
+            {
+              filename: "ticket-qr.png",
+              content: qrPng,
+              cid: "ticket-qr-code",
+              contentType: "image/png",
+            },
+          ],
         });
       } catch (emailErr) {
         console.warn(
@@ -138,12 +157,14 @@ const jobHandlers: { [K in JobType]: JobHandler<Extract<JobPayload, { type: K }>
       const { fetchAllNotionEvents, syncNotionEventsToDb } = await import("@/utils/eventsUtils");
       const {
         PUBLIC_CALENDAR_MARKER,
+        deleteGoogleCalendar,
         getOrCreatePublicCalendar,
         listServiceAccountCalendars,
         syncAllEventsToCalendar,
       } = await import("@/lib/google/calendar");
       const { isM365Configured } = await import("@/lib/m365/graph");
-      const { syncAllEventsToOutlookCalendar } = await import("@/lib/m365/calendar");
+      const { deleteOutlookSyncedEvents, syncAllEventsToOutlookCalendar } =
+        await import("@/lib/m365/calendar");
       const { getUserCalendarEmails } = await import("@/utils/calendarUtils");
       const { checkRoles, UserRole } = await import("@/types/roles");
       const { getAllUsersNoCache } = await import("@/lib/db/repositories/user.repository");
@@ -188,8 +209,10 @@ const jobHandlers: { [K in JobType]: JobHandler<Extract<JobPayload, { type: K }>
       }
 
       const memberRoles = [UserRole._MEMBER, UserRole._COORDINATOR, UserRole._ADMIN];
+      const activeMemberIstids = new Set<string>();
       for (const user of allUsers) {
         if (!user.email || !user.istid || !checkRoles(user, memberRoles)) continue;
+        activeMemberIstids.add(user.istid);
         const googleCalId = calendarByIstid.get(user.istid);
         if (!googleCalId) continue;
 
@@ -198,6 +221,20 @@ const jobHandlers: { [K in JobType]: JobHandler<Extract<JobPayload, { type: K }>
           await syncAllEventsToCalendar(googleCalId, allDbEvents, getUserCalendarEmails(user));
         } catch (calErr) {
           console.error(`[redis-worker] Error syncing calendar for ${user.istid}:`, calErr);
+        }
+      }
+
+      // Member Account Delete or just end of membership
+      for (const [calIstid, googleCalId] of calendarByIstid.entries()) {
+        if (activeMemberIstids.has(calIstid)) continue;
+        await redis.expire(CALENDAR_SYNC_LOCK_KEY, CALENDAR_LOCK_TTL_SECONDS);
+        try {
+          await deleteGoogleCalendar(googleCalId);
+        } catch (delErr) {
+          console.error(
+            `[redis-worker] Error deleting offboarded Google calendar for ${calIstid}:`,
+            delErr
+          );
         }
       }
 
@@ -212,13 +249,16 @@ const jobHandlers: { [K in JobType]: JobHandler<Extract<JobPayload, { type: K }>
             limit(async () => {
               await redis.expire(CALENDAR_SYNC_LOCK_KEY, CALENDAR_LOCK_TTL_SECONDS);
               const isMember = checkRoles(user, memberRoles);
-              const userEvents = isMember ? allDbEvents : publicDbEvents;
               try {
-                await syncAllEventsToOutlookCalendar(
-                  user.neiistEmail!,
-                  userEvents,
-                  getUserCalendarEmails(user)
-                );
+                if (!isMember) {
+                  await deleteOutlookSyncedEvents(user.neiistEmail!);
+                } else {
+                  await syncAllEventsToOutlookCalendar(
+                    user.neiistEmail!,
+                    allDbEvents,
+                    getUserCalendarEmails(user)
+                  );
+                }
               } catch (calErr) {
                 console.error(
                   `[redis-worker] Error syncing Outlook calendar for ${user.istid}:`,

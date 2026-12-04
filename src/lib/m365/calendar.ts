@@ -1,4 +1,5 @@
 import { getGraphClient, isM365Configured } from "@/lib/m365/graph";
+import { escapeHtml } from "@/lib/email/baseEmail";
 import {
   getEventLastEditedIso,
   getValidEventUrl,
@@ -22,6 +23,10 @@ interface GraphExtendedProperty {
 interface GraphEvent {
   id: string;
   singleValueExtendedProperties?: GraphExtendedProperty[];
+}
+
+function eventsUrl(neiistEmail: string): string {
+  return `/users/${encodeURIComponent(neiistEmail)}/calendar/events`;
 }
 
 async function withOutlookMailboxLock<T>(neiistEmail: string, fn: () => Promise<T>): Promise<T> {
@@ -72,8 +77,14 @@ function buildOutlookDates(event: Activity) {
 
   return {
     isAllDay: false,
-    start: { dateTime: event.start.toISOString().replace("Z", ""), timeZone: "UTC" },
-    end: { dateTime: event.end.toISOString().replace("Z", ""), timeZone: "UTC" },
+    start: {
+      dateTime: event.start.toISOString().replace("Z", ""),
+      timeZone: "UTC",
+    },
+    end: {
+      dateTime: event.end.toISOString().replace("Z", ""),
+      timeZone: "UTC",
+    },
   };
 }
 
@@ -84,16 +95,21 @@ function buildOutlookEventPayload(event: Activity) {
   const validUrl = getValidEventUrl(event);
   const lastEditedIso = getEventLastEditedIso(event);
 
+  const safeDesc = event.description?.trim() ? escapeHtml(event.description.trim()) : "";
+  const safeUrl = validUrl ? escapeHtml(validUrl) : "";
+  const safeAttendees = event.attendees.length ? escapeHtml(event.attendees.join(", ")) : "";
+
   const bodyLines = [
-    validUrl ? `<p><a href="${validUrl}">${validUrl}</a></p>` : "",
-    event.attendees.length ? `<p>Attendees: ${event.attendees.join(", ")}</p>` : "",
+    safeDesc ? `<p>${safeDesc.replace(/\n/g, "<br />")}</p>` : "",
+    safeUrl ? `<p><a href="${safeUrl}">${safeUrl}</a></p>` : "",
+    safeAttendees ? `<p>Attendees: ${safeAttendees}</p>` : "",
   ].filter(Boolean);
 
   return {
     subject: event.title,
     body: {
       contentType: "HTML",
-      content: bodyLines.join("") || "",
+      content: bodyLines.join(""),
     },
     location: event.location.length ? { displayName: event.location.join(", ") } : undefined,
     ...dates,
@@ -108,7 +124,7 @@ async function listExistingOutlookEvents(
   neiistEmail: string
 ): Promise<Map<string, { graphId: string; lastEdited?: string }>> {
   const client = getGraphClient();
-  const eventsBase = `/users/${encodeURIComponent(neiistEmail)}/calendar/events`;
+  const eventsBase = eventsUrl(neiistEmail);
   const expandFilter = `id eq '${PROP_EVENT_ID}' or id eq '${PROP_LAST_EDITED}'`;
   const eventFilter = `singleValueExtendedProperties/Any(ep: ep/id eq '${PROP_EVENT_ID}' and ep/value ne null)`;
   const map = new Map<string, { graphId: string; lastEdited?: string }>();
@@ -117,7 +133,11 @@ async function listExistingOutlookEvents(
     `${eventsBase}?$top=500&$select=id&$filter=${encodeURIComponent(eventFilter)}&$expand=singleValueExtendedProperties($filter=${encodeURIComponent(expandFilter)})`;
 
   while (nextUrl) {
-    const res = await client.api(nextUrl).get();
+    const urlToFetch: string = nextUrl;
+    const res = (await client.api(urlToFetch).get()) as {
+      value?: GraphEvent[];
+      "@odata.nextLink"?: string;
+    };
     const items: GraphEvent[] = res?.value ?? [];
     for (const item of items) {
       const props = item.singleValueExtendedProperties ?? [];
@@ -136,7 +156,7 @@ export async function deleteOutlookSyncedEvents(neiistEmail: string): Promise<vo
 
   await withOutlookMailboxLock(neiistEmail, async () => {
     const client = getGraphClient();
-    const eventsBase = `/users/${encodeURIComponent(neiistEmail)}/calendar/events`;
+    const eventsBase = eventsUrl(neiistEmail);
     const existingMap = await listExistingOutlookEvents(neiistEmail);
 
     for (const existing of existingMap.values()) {
@@ -156,7 +176,7 @@ export async function syncAllEventsToOutlookCalendar(
 
   return withOutlookMailboxLock(neiistEmail, async () => {
     const client = getGraphClient();
-    const eventsBase = `/users/${encodeURIComponent(neiistEmail)}/calendar/events`;
+    const eventsBase = eventsUrl(neiistEmail);
     const userEmailSet = normalizeUserEmails(userEmails);
 
     const existingMap = await listExistingOutlookEvents(neiistEmail);
