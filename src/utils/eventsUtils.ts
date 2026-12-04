@@ -48,7 +48,11 @@ export function parseNotionPageToEvent(page: NotionPage): NotionEvent {
 
   return {
     id: page.id,
-    title: props.Name?.title?.[0]?.plain_text || "Untitled Event",
+    title:
+      props.Name?.title
+        ?.map((t) => t.plain_text)
+        .join("")
+        .trim() || "Untitled Event",
     date: props.Date?.date?.start ?? null,
     end: props.Date?.date?.end ?? null,
     url: page.url,

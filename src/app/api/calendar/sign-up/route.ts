@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/auth";
+import { checkRoles, UserRole } from "@/types/roles";
 import {
   signUpToEvent,
   removeSignUpFromEvent,
@@ -9,6 +10,64 @@ import { sendEmail, sendEventTicketEmail } from "@/lib/email";
 import { getEventCancelledEmailTemplate } from "@/lib/email/templates/events";
 import { handleApiError } from "@/utils/apiErrorUtils";
 import { revalidatePath } from "next/cache";
+import type { SignupField } from "@/types/events";
+
+function validateFormResponses(
+  fields: SignupField[] | null | undefined,
+  rawResponses: unknown
+):
+  | { valid: true; sanitized: Record<string, string | boolean> | undefined }
+  | { valid: false; error: string } {
+  if (!Array.isArray(fields) || fields.length === 0) {
+    return { valid: true, sanitized: undefined };
+  }
+
+  const input =
+    rawResponses && typeof rawResponses === "object" && !Array.isArray(rawResponses)
+      ? (rawResponses as Record<string, unknown>)
+      : {};
+
+  const sanitized: Record<string, string | boolean> = {};
+  for (const field of fields) {
+    const val = input[field.id];
+    if (field.type === "checkbox") {
+      const checked = Boolean(val);
+      if (field.required && !checked)
+        return {
+          valid: false,
+          error: `Campo obrigatório por preencher: ${field.label}`,
+        };
+
+      sanitized[field.id] = checked;
+      continue;
+    }
+
+    const strVal = typeof val === "string" ? val.trim() : val != null ? String(val).trim() : "";
+    if (field.required && !strVal)
+      return {
+        valid: false,
+        error: `Campo obrigatório por preencher: ${field.label}`,
+      };
+
+    if (strVal.length > 1000)
+      return {
+        valid: false,
+        error: `Resposta demasiado longa no campo: ${field.label}`,
+      };
+
+    if (
+      field.type === "select" &&
+      strVal &&
+      Array.isArray(field.options) &&
+      !field.options.includes(strVal)
+    ) {
+      return { valid: false, error: `Opção inválida no campo: ${field.label}` };
+    }
+    if (strVal) sanitized[field.id] = strVal;
+  }
+
+  return { valid: true, sanitized };
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -22,6 +81,16 @@ export async function POST(req: NextRequest) {
 
     const activity = await getActivityById(eventId);
     if (!activity) return NextResponse.json({ error: "Event not found" }, { status: 404 });
+
+    if (
+      !activity.public &&
+      !checkRoles(user, [UserRole._MEMBER, UserRole._COORDINATOR, UserRole._ADMIN])
+    ) {
+      return NextResponse.json(
+        { error: "Sem permissão para aceder a esta atividade interna." },
+        { status: 403 }
+      );
+    }
 
     if (signUp) {
       if (!activity.signupEnabled) {
@@ -54,11 +123,18 @@ export async function POST(req: NextRequest) {
 
       if (activity.type === "Advent of Code")
         return NextResponse.json(
-          { error: "A inscrição no Advent of Code deve ser feita na página do Advent of Code." },
+          {
+            error: "A inscrição no Advent of Code deve ser feita na página do Advent of Code.",
+          },
           { status: 400 }
         );
 
-      const ticket = await signUpToEvent(eventId, user.istid, undefined, formResponses);
+      const validation = validateFormResponses(activity.signupFields, formResponses);
+      if (!validation.valid) {
+        return NextResponse.json({ error: validation.error }, { status: 400 });
+      }
+
+      const ticket = await signUpToEvent(eventId, user.istid, undefined, validation.sanitized);
 
       // Send (Ticket pass confirmation)
       (async () => {
@@ -79,12 +155,13 @@ export async function POST(req: NextRequest) {
           attendeeName: user.name,
           recipientEmail,
           ticketCode: ticket?.ticket_code || "CONFIRMED",
-          formResponses,
+          formResponses: validation.sanitized,
+          signupFields: activity.signupFields,
         });
       })().catch((err) => console.warn("[sign-up route] Email E1 dispatch failed:", err));
 
-      revalidatePath("/activities");
-      revalidatePath("/my-tickets");
+      revalidatePath("/[locale]/activities", "page");
+      revalidatePath("/[locale]/my-tickets", "page");
 
       return NextResponse.json({
         success: true,
@@ -105,28 +182,30 @@ export async function POST(req: NextRequest) {
           { status: 403 }
         );
 
-      await removeSignUpFromEvent(eventId, user.istid);
+      const removed = await removeSignUpFromEvent(eventId, user.istid);
 
-      // Send Email (Cancellation confirmation)
-      (async () => {
-        const recipientEmail =
-          (user.alternativeEmailVerified && user.alternativeEmail) || user.email;
-        if (!recipientEmail) return;
+      if (removed) {
+        // Send Email (Cancellation confirmation)
+        (async () => {
+          const recipientEmail =
+            (user.alternativeEmailVerified && user.alternativeEmail) || user.email;
+          if (!recipientEmail) return;
 
-        const html = getEventCancelledEmailTemplate({
-          eventTitle: activity.title,
-          attendeeName: user.name,
-        });
+          const html = getEventCancelledEmailTemplate({
+            eventTitle: activity.title,
+            attendeeName: user.name,
+          });
 
-        await sendEmail({
-          to: recipientEmail,
-          subject: `[NEIIST] Inscrição Cancelada: ${activity.title}`,
-          html,
-        });
-      })().catch((err) => console.warn("[sign-up route] Email E2 dispatch failed:", err));
+          await sendEmail({
+            to: recipientEmail,
+            subject: `[NEIIST] Inscrição Cancelada: ${activity.title}`,
+            html,
+          });
+        })().catch((err) => console.warn("[sign-up route] Email E2 dispatch failed:", err));
 
-      revalidatePath("/activities");
-      revalidatePath("/my-tickets");
+        revalidatePath("/[locale]/activities", "page");
+        revalidatePath("/[locale]/my-tickets", "page");
+      }
 
       return NextResponse.json({
         success: true,

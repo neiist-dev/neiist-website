@@ -258,7 +258,9 @@ export default function EventDetails({
               </span>
             )}
           </div>
-          {event.location && (
+          {(Array.isArray(event.location)
+            ? event.location.length > 0
+            : Boolean(event.location)) && (
             <div className={styles.detailRow}>
               <IoLocationOutline size={20} className={styles.detailIcon} />
               <span>
@@ -357,7 +359,7 @@ export default function EventDetails({
         )}
       </Modal.Body>
 
-      {!isFormOpen && (signedUp || ticketProductId || canSignUp) && (
+      {!isFormOpen && (signedUp || canSignUp) && (
         <Modal.Footer className={styles.modalFooter}>
           {signedUp ? (
             <div className={styles.signedUpActions}>
@@ -384,7 +386,7 @@ export default function EventDetails({
                 </Button>
               )}
             </div>
-          ) : ticketProductId ? (
+          ) : ticketProductId && canSignUp ? (
             <Button
               variant="solid"
               color="primary"

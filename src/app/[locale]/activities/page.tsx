@@ -3,7 +3,10 @@ import Calendar from "@/components/activities/Calendar";
 import { syncNotionEventsToDb } from "@/utils/eventsUtils";
 import { ColorfulText } from "@neiist/ui";
 import styles from "@/styles/pages/Activities.module.css";
-import { getActivitiesEvents } from "@/lib/db/repositories/event.repository";
+import {
+  getActivitiesEvents,
+  getActivitiesEventsNoCache,
+} from "@/lib/db/repositories/event.repository";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getDictionary } from "@/i18n/dictionaries";
 import { defaultLocale, isValidLocale, LocaleParams } from "@/i18n/i18n-config";
@@ -23,7 +26,7 @@ async function getEventsAndSubscriptions() {
   // If no events in DB, sync from Notion
   if (events.length === 0) {
     await syncNotionEventsToDb();
-    events = await getActivitiesEvents(true);
+    events = await getActivitiesEventsNoCache(true);
   }
 
   const signedUpEventIds = istid

@@ -7,7 +7,6 @@ import {
   getEventAttendanceRoster,
   getActivityById,
   upsertWebsiteActivity,
-  updateActivityProperties,
   deleteActivitiesEvent,
 } from "@/lib/db/repositories/event.repository";
 import {
@@ -105,70 +104,42 @@ export async function saveActivityAction(payload: {
     url,
   } = payload;
 
-  if (title || !eventId) {
-    if (!title) throw new Error("O título do evento é obrigatório");
+  if (!title) throw new Error("O título do evento é obrigatório");
 
-    const upsertedId = await upsertWebsiteActivity({
-      id: eventId || undefined,
-      title,
-      description: description ?? "",
-      url: url ?? undefined,
-      location: Array.isArray(location) ? location : location ? [location] : [],
-      type: type ?? "Event",
-      start: start ? new Date(start) : new Date(),
-      end: end ? new Date(end) : undefined,
-      allDay: Boolean(allDay),
-      public: isPublic !== false,
-      signupEnabled: Boolean(signupEnabled),
-      signupDeadline: signupDeadline ? new Date(signupDeadline) : null,
-      maxAttendees:
-        maxAttendees !== undefined && maxAttendees !== null && maxAttendees !== ""
-          ? Number(maxAttendees)
-          : null,
-      customIcon: customIcon || null,
-      signupFields: (signupFields as SignupField[] | null) ?? null,
-      creatorIstid: session.user.istid,
-    });
-
-    revalidateTag("activities", "max");
-    revalidatePath("/activities");
-    revalidatePath("/activities/manage");
-    revalidatePath("/[locale]/activities/manage", "page");
-    await triggerDebouncedCalendarSync("website_mutation", 3000);
-
-    if (start) {
-      await scheduleEventReminder({
-        id: upsertedId,
-        start: { dateTime: new Date(start).toISOString() },
-      });
-    }
-
-    return { success: true, id: upsertedId };
-  }
-
-  const success = await updateActivityProperties({
-    eventId,
-    signupEnabled,
+  const upsertedId = await upsertWebsiteActivity({
+    id: eventId || undefined,
+    title,
+    description: description ?? "",
+    url: url ?? undefined,
+    location: Array.isArray(location) ? location : location ? [location] : [],
+    type: type ?? "Event",
+    start: start ? new Date(start) : new Date(),
+    end: end ? new Date(end) : undefined,
+    allDay: Boolean(allDay),
+    public: isPublic !== false,
+    signupEnabled: Boolean(signupEnabled),
     signupDeadline: signupDeadline ? new Date(signupDeadline) : null,
     maxAttendees:
       maxAttendees !== undefined && maxAttendees !== null && maxAttendees !== ""
         ? Number(maxAttendees)
         : null,
-    customIcon,
-    description: description ?? "",
-    public: isPublic,
+    customIcon: customIcon || null,
     signupFields: (signupFields as SignupField[] | null) ?? null,
+    creatorIstid: session.user.istid,
   });
 
-  if (!success) throw new Error("Failed to update event");
-
   revalidateTag("activities", "max");
-  revalidatePath("/activities");
-  revalidatePath("/activities/manage");
+  revalidatePath("/[locale]/activities", "page");
   revalidatePath("/[locale]/activities/manage", "page");
   await triggerDebouncedCalendarSync("website_mutation", 3000);
 
-  return { success: true, id: eventId };
+  if (start)
+    await scheduleEventReminder({
+      id: upsertedId,
+      start: { dateTime: new Date(start).toISOString() },
+    });
+
+  return { success: true, id: upsertedId };
 }
 
 export async function deleteActivityAction(id: string): Promise<{ success: boolean }> {
@@ -177,8 +148,7 @@ export async function deleteActivityAction(id: string): Promise<{ success: boole
   await deleteActivitiesEvent(id);
   await cancelEventReminder(id);
   revalidateTag("activities", "max");
-  revalidatePath("/activities");
-  revalidatePath("/activities/manage");
+  revalidatePath("/[locale]/activities", "page");
   revalidatePath("/[locale]/activities/manage", "page");
 
   await triggerDebouncedCalendarSync("website_mutation", 1000);

@@ -11,7 +11,6 @@ import {
   cancelOrder,
   updateOrder,
 } from "@/lib/db/repositories/shop.repository";
-import { signUpToEvent } from "@/lib/db/repositories/event.repository";
 import { Order } from "@/types/shop/order";
 import { OrderStatus } from "@/types/shop/orderStatus";
 import {
@@ -220,10 +219,10 @@ export async function cancelOrderAction(orderNumber: string): Promise<boolean> {
   await cancelOrder(orderNumber, user.istid);
   revalidateTag("orders", "max");
   revalidateTag(`order-${orderNumber}`, "max");
-  revalidatePath("/orders");
+  revalidateTag("activities", "max");
   revalidatePath("/[locale]/orders", "page");
-  revalidatePath("/my-orders");
   revalidatePath("/[locale]/my-orders", "page");
+  revalidatePath("/[locale]/activities", "page");
   return true;
 }
 
@@ -361,17 +360,33 @@ export async function retryOrderEventHookAction(orderNumber: string): Promise<{
   const order = await getOrderByNumber(orderNumber);
   if (!order) throw new Error("Order not found");
   if (!order.user_istid) throw new Error("Encomenda não possui IST ID de aluno associado");
+  if (order.status === "cancelled" || order.status === "pending")
+    throw new Error("Apenas encomendas pagas podem reprocessar bilhetes");
 
-  const ticketItems = (order.items || []).filter((item) => Boolean(item.event_id));
-  if (ticketItems.length === 0) throw new Error("A encomenda não contém bilhetes de evento");
+  const ticketItems = (order.items || []).filter(
+    (item) => Boolean(item.event_id) && item.status !== "cancelled"
+  );
+  if (ticketItems.length === 0) throw new Error("A encomenda não contém bilhetes de evento ativos");
 
+  const { executeEventTicketHook } = await import("@/lib/shop/orders");
   const results = [];
   for (const item of ticketItems) {
     if (item.event_id) {
-      await signUpToEvent(item.event_id, order.user_istid, order.order_number);
-      results.push({ item_id: item.id, event_id: item.event_id, success: true });
+      await executeEventTicketHook({
+        type: "event_hook",
+        order_number: order.order_number,
+        event_id: item.event_id,
+        user_istid: order.user_istid,
+      });
+      results.push({
+        item_id: item.id,
+        event_id: item.event_id,
+        success: true,
+      });
     }
   }
+
+  if (results.length > 0) revalidateTag("activities", "max");
 
   return {
     success: true,

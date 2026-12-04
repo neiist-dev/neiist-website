@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useEffect, useCallback, createContext, use } from "react";
 import { Calendar as BigCalendar, dateFnsLocalizer, Views, View } from "react-big-calendar";
-import { format, parse, startOfWeek, getDay, isBefore, startOfDay, addDays } from "date-fns";
+import { format, parse, startOfWeek, getDay, isBefore, startOfDay } from "date-fns";
 import { pt, enUS } from "date-fns/locale";
 import "react-big-calendar/lib/css/react-big-calendar.css";
 import "@/styles/components/activities/ReactBigCalendar.css";
@@ -125,7 +125,7 @@ function mapToBigCalendarEvent(activity: Activity): ReactBigCalendarEvent {
     id: activity.id,
     title: activity.title,
     start,
-    end: activity.allDay ? addDays(end, 1) : end,
+    end,
     allDay: activity.allDay,
     resource: activity,
   };

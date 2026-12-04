@@ -46,11 +46,10 @@ export interface SaveProductInput {
 function revalidateProductCaches(id: number): void {
   revalidateTag("products", "max");
   revalidateTag(`product-${id}`, "max");
-  revalidatePath("/shop");
-  revalidatePath("/shop/manage");
+  revalidatePath("/[locale]/shop", "page");
   revalidatePath("/[locale]/shop/manage", "page");
-  revalidatePath(`/shop/${id}`);
-  revalidatePath("/dinner");
+  revalidatePath("/[locale]/shop/[id]", "page");
+  revalidatePath("/[locale]/dinner", "page");
 }
 
 export async function createProductAction(data: SaveProductInput): Promise<Product> {

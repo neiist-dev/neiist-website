@@ -1,4 +1,6 @@
 import { escapeHtml, renderBaseEmailLayout } from "@/lib/email/baseEmail";
+import type { SignupField } from "@/types/events";
+import { resolveFormResponses } from "@/utils/exportUtils";
 
 export function getEventTicketEmailTemplate(data: {
   eventTitle: string;
@@ -9,6 +11,7 @@ export function getEventTicketEmailTemplate(data: {
   attendeeName: string;
   orderNumber?: string | null;
   formResponses?: Record<string, unknown> | null;
+  signupFields?: SignupField[] | null;
   ticketUrl?: string;
   qrCodeDataUri?: string;
   hasCidQr?: boolean;
@@ -34,16 +37,17 @@ export function getEventTicketEmailTemplate(data: {
   const safeOrderNumber = data.orderNumber ? escapeHtml(data.orderNumber) : "";
   const safeTicketPassUrl = escapeHtml(ticketPassUrl);
 
+  const resolvedResponses = resolveFormResponses(data.formResponses, data.signupFields);
   const formResponsesHtml =
-    data.formResponses && Object.keys(data.formResponses).length > 0
+    resolvedResponses.length > 0
       ? `
         <div style="margin-top: 1.5rem; background: #fff; padding: 1rem; border-radius: 0.5rem; border: 1px solid #e2e8f0; text-align: left;">
           <h4 style="margin: 0 0 0.5rem 0; color: #1e293b; font-size: 0.95rem;">Respostas ao Formulário de Inscrição:</h4>
           <ul style="margin: 0; padding-left: 1.25rem; color: #475569; font-size: 0.9rem;">
-            ${Object.entries(data.formResponses)
+            ${resolvedResponses
               .map(
-                ([k, v]) =>
-                  `<li style="margin-bottom: 0.25rem;"><strong>${escapeHtml(k)}:</strong> ${escapeHtml(typeof v === "boolean" ? (v ? "Sim" : "Não") : String(v))}</li>`
+                ({ label, value }) =>
+                  `<li style="margin-bottom: 0.25rem;"><strong>${escapeHtml(label)}:</strong> ${escapeHtml(value)}</li>`
               )
               .join("")}
           </ul>

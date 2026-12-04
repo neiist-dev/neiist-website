@@ -3,6 +3,7 @@ import ical from "ical-generator";
 import { getEventTicketEmailTemplate } from "@/lib/email/templates/events";
 import { generateTicketPNG } from "@/lib/ticketPng";
 import { getGraphClient, isM365MailConfigured } from "@/lib/m365/graph";
+import type { SignupField } from "@/types/events";
 
 export interface EmailAttachment {
   filename: string;
@@ -122,6 +123,7 @@ export async function sendEventTicketEmail(params: {
   recipientEmail: string;
   ticketCode: string;
   formResponses?: Record<string, unknown> | null;
+  signupFields?: SignupField[] | null;
   orderNumber?: string | null;
 }): Promise<boolean> {
   const {
@@ -135,6 +137,7 @@ export async function sendEventTicketEmail(params: {
     recipientEmail,
     ticketCode,
     formResponses,
+    signupFields,
     orderNumber,
   } = params;
 
@@ -158,6 +161,7 @@ export async function sendEventTicketEmail(params: {
     attendeeName,
     orderNumber,
     formResponses,
+    signupFields,
     ticketUrl,
     hasCidQr: true,
   });

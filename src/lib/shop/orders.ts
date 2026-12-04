@@ -7,6 +7,7 @@ import {
 import {
   createOrder,
   getOrderByNumber,
+  getOrderByNumberNoCache,
   getProductNoCache,
   settleOrdersBatch,
 } from "@/lib/db/repositories/shop.repository";
@@ -172,6 +173,12 @@ export async function promoteRedisCheckoutSessionToReservation(
 }
 
 export async function executeEventTicketHook(job: EventHookJob): Promise<void> {
+  const order = await getOrderByNumberNoCache(job.order_number);
+  if (!order || order.status === "cancelled" || order.status === "pending") return;
+
+  const matchingItem = order.items.find((i) => i.event_id === job.event_id);
+  if (!matchingItem || matchingItem.status === "cancelled") return;
+
   // Registration failure propagates (job retries), only the email is best-effort.
   const ticket = await signUpToEventNoCache(job.event_id, job.user_istid, job.order_number);
   try {
@@ -198,6 +205,7 @@ export async function executeEventTicketHook(job: EventHookJob): Promise<void> {
       attendeeName: user.name,
       recipientEmail,
       ticketCode,
+      signupFields: activity.signupFields,
       orderNumber: job.order_number,
     });
   } catch (emailErr) {
@@ -393,9 +401,13 @@ export async function finalizePaidOrders({
           receivedBy ?? null,
           resolvedShiftId
         );
-        if (!promoted) {
-          return { success: false, error: "Failed to promote order", statusCode: 500 };
-        }
+        if (!promoted)
+          return {
+            success: false,
+            error: "Failed to promote order",
+            statusCode: 500,
+          };
+
         return { success: true, orders: [promoted], alreadyProcessed: false };
       }
     }
