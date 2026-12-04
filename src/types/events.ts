@@ -1,13 +1,4 @@
-import type { StaticImageData } from "next/image";
-
 export const EVENT_TYPES = ["Meeting", "Event", "Advent of Code"] as const;
-
-export interface Event {
-  id: string;
-  title: string;
-  description: string;
-  image: string | StaticImageData;
-}
 
 export interface SignupField {
   id: string;
@@ -74,7 +65,7 @@ export interface Activity {
 
 export interface Ticket {
   ticket_code: string;
-  qr_signature: string;
+  qr_signature: string | null;
   order_number: string | null;
   is_paid: boolean;
   form_responses: Record<string, unknown> | null;

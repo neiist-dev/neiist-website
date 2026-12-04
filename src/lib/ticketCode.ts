@@ -352,7 +352,7 @@ export function createCloud(value: string, isValidated = false) {
         p.assembled = false;
       }
     },
-    frame(ctx: CanvasRenderingContext2D, W: number, t: number) {
+    frame(ctx: CanvasRenderingContext2D, W: number, t: number): boolean {
       last = t;
       if (phase === 0 && t - start > 1.6) {
         phase = 1;
@@ -450,6 +450,7 @@ export function createCloud(value: string, isValidated = false) {
         });
       }
       ctx.globalAlpha = 1;
+      return phase === 1 && age >= 1.25;
     },
   };
 }

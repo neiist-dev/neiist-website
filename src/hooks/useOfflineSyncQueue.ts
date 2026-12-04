@@ -10,7 +10,12 @@ export interface SyncQueueItem<T> {
 
 export interface UseOfflineSyncQueueOptions<T> {
   queueKey: string;
-  onSync: (_items: T[]) => Promise<{ success: boolean; syncedCount?: number; errors?: unknown }>;
+  onSync: (_items: SyncQueueItem<T>[]) => Promise<{
+    success: boolean;
+    syncedCount?: number;
+    succeededIds?: string[];
+    errors?: unknown;
+  }>;
   autoSyncOnOnline?: boolean;
   /** Shown in the "leave site?" browser guard while items are pending. */
   leaveGuardMessage?: string;
@@ -133,7 +138,10 @@ export function useOfflineSyncQueue<T>({
   );
 
   // Drain / Sync items
-  const syncNow = useCallback(async (): Promise<{ synced: number; failed: number }> => {
+  const syncNow = useCallback(async (): Promise<{
+    synced: number;
+    failed: number;
+  }> => {
     if (isSyncing || pendingItems.length === 0) {
       return { synced: 0, failed: 0 };
     }
@@ -141,18 +149,21 @@ export function useOfflineSyncQueue<T>({
     setIsSyncing(true);
     try {
       const itemsToSync = [...pendingItems];
-      const payloads = itemsToSync.map((i) => i.payload);
 
-      const res = await onSyncRef.current(payloads);
-      if (res.success) {
-        setHasSyncError(false);
-        // Clear synced items from IndexedDB
+      const res = await onSyncRef.current(itemsToSync);
+      const idsToDelete = res.succeededIds
+        ? new Set(res.succeededIds)
+        : res.success
+          ? new Set(itemsToSync.map((i) => i.id))
+          : new Set<string>();
+
+      if (idsToDelete.size > 0) {
         const db = await openDB(dbName);
         const tx = db.transaction("sync_queue", "readwrite");
         const store = tx.objectStore("sync_queue");
 
-        for (const item of itemsToSync) {
-          store.delete(item.id);
+        for (const id of idsToDelete) {
+          store.delete(id);
         }
 
         await new Promise<void>((resolve, reject) => {
@@ -161,11 +172,16 @@ export function useOfflineSyncQueue<T>({
         });
 
         await refreshQueue();
-        return { synced: res.syncedCount ?? itemsToSync.length, failed: 0 };
-      } else {
-        setHasSyncError(true);
-        return { synced: 0, failed: itemsToSync.length };
       }
+
+      const failedCount = itemsToSync.length - idsToDelete.size;
+      if (failedCount === 0 && res.success) {
+        setHasSyncError(false);
+        return { synced: res.syncedCount ?? itemsToSync.length, failed: 0 };
+      }
+
+      setHasSyncError(true);
+      return { synced: idsToDelete.size, failed: failedCount };
     } catch (err) {
       console.error("[useOfflineSyncQueue] Sync failed:", err);
       setHasSyncError(true);
@@ -177,9 +193,8 @@ export function useOfflineSyncQueue<T>({
 
   // Auto-sync when coming back online
   useEffect(() => {
-    if (!isOffline && autoSyncOnOnline && pendingItems.length > 0 && !isSyncing && !hasSyncError) {
+    if (!isOffline && autoSyncOnOnline && pendingItems.length > 0 && !isSyncing && !hasSyncError)
       syncNow();
-    }
   }, [isOffline, autoSyncOnOnline, pendingItems.length, isSyncing, hasSyncError, syncNow]);
 
   // Tab close prevention guard

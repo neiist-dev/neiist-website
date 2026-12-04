@@ -25,7 +25,7 @@ import {
 } from "react-icons/lu";
 import type { Activity, Ticket, CheckinResult } from "@/types/events";
 import type { Dictionary } from "@/i18n/dictionaries";
-import { useOfflineSyncQueue } from "@/hooks/useOfflineSyncQueue";
+import { useOfflineSyncQueue, type SyncQueueItem } from "@/hooks/useOfflineSyncQueue";
 import { getEventRosterAction } from "@/actions/activities";
 import styles from "@/styles/components/activities/admin/CheckinScanner.module.css";
 
@@ -47,34 +47,73 @@ export default function CheckinScanner({ event, dict, basePath }: CheckinScanner
   const isScanningRef = useRef(false);
   const lastScannedCodeRef = useRef<{ code: string; time: number } | null>(null);
 
+  const rosterStorageKey = `neiist_roster_${event.id}`;
+
   // Universal offline sync queue hook
   const { isOffline, setIsOffline, pendingCount, isSyncing, enqueue, syncNow } =
     useOfflineSyncQueue<string>({
       queueKey: `checkin_${event.id}`,
       leaveGuardMessage: dict.leave_guard,
-      onSync: async (codes: string[]) => {
+      onSync: async (items: SyncQueueItem<string>[]) => {
         const res = await fetch(`/api/calendar/activities/${event.id}/checkin/batch-sync`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           credentials: "include",
-          body: JSON.stringify({ items: codes.map((c) => ({ ticketCodeOrIstid: c })) }),
+          body: JSON.stringify({
+            items: items.map((item) => ({
+              ticketCodeOrIstid: item.payload,
+              checkedInAt: item.createdAt,
+            })),
+          }),
         });
         if (!res.ok) return { success: false };
         const data = await res.json();
-        return { success: true, syncedCount: data.syncedCount };
+        const results: Array<{
+          ticketCodeOrIstid: string;
+          success: boolean;
+          alreadyCheckedIn?: boolean;
+        }> = Array.isArray(data.results) ? data.results : [];
+        const succeededCodes = new Set(
+          results
+            .filter((r) => r.success || r.alreadyCheckedIn)
+            .map((r) => r.ticketCodeOrIstid.toLowerCase())
+        );
+        const succeededIds = items
+          .filter((item) => succeededCodes.has(item.payload.toLowerCase()))
+          .map((item) => item.id);
+        return {
+          success: Boolean(data.success),
+          syncedCount: data.syncedCount,
+          succeededIds,
+        };
       },
     });
 
-  // Pre-cache attendee roster
+  // Pre-cache attendee roster (with localStorage fallback for offline reloads)
   const loadRoster = useCallback(async () => {
     try {
       const rosterData = await getEventRosterAction(event.id);
-      setRoster(rosterData || []);
+      const next = rosterData || [];
+      setRoster(next);
       setRosterLoaded(true);
+      try {
+        localStorage.setItem(rosterStorageKey, JSON.stringify(next));
+      } catch {
+        // Ignore storage quota errors
+      }
     } catch (err) {
       console.warn("[CheckinScanner] Failed to fetch online roster:", err);
+      try {
+        const cached = localStorage.getItem(rosterStorageKey);
+        if (cached) {
+          setRoster(JSON.parse(cached) as Ticket[]);
+          setRosterLoaded(true);
+        }
+      } catch {
+        // Ignore invalid cached JSON
+      }
     }
-  }, [event.id]);
+  }, [event.id, rosterStorageKey]);
 
   useEffect(() => {
     loadRoster();
@@ -157,8 +196,13 @@ export default function CheckinScanner({ event, dict, basePath }: CheckinScanner
             body: JSON.stringify({ ticketCodeOrIstid: trimmed }),
           });
 
-          if (res.status === 404) {
-            Alert.error(dict.invalid_code);
+          if (!res.ok) {
+            const errPayload = await res.json().catch(() => ({}));
+            Alert.error(
+              res.status === 404 || res.status === 400
+                ? dict.invalid_code
+                : errPayload.error || dict.invalid_code
+            );
             return;
           }
 
@@ -176,23 +220,21 @@ export default function CheckinScanner({ event, dict, basePath }: CheckinScanner
 
           setRoster((prev) =>
             prev.map((item) =>
-              item.istid === checkinData.attendee_istid || item.ticket_code === trimmed
+              item.istid === checkinData.attendee_istid ||
+              item.ticket_code === checkinData.ticket_code
                 ? { ...item, checked_in_at: new Date() }
                 : item
             )
           );
           return;
         } catch {
+          setIsOffline(true);
           setShowOfflineModal(true);
         }
       }
 
       // Offline Validation Fallback
-      const attendee = roster.find(
-        (r) =>
-          r.ticket_code?.toLowerCase() === trimmed.toLowerCase() ||
-          r.istid.toLowerCase() === trimmed.toLowerCase()
-      );
+      const attendee = roster.find((r) => r.ticket_code?.toLowerCase() === trimmed.toLowerCase());
 
       if (!attendee) {
         Alert.error(dict.invalid_code);
@@ -216,15 +258,19 @@ export default function CheckinScanner({ event, dict, basePath }: CheckinScanner
 
       Alert.success(`${attendee.name}: ${dict.offline_validated}`);
     },
-    [event.id, isOffline, roster, enqueue, dict]
+    [event.id, isOffline, setIsOffline, roster, enqueue, dict]
   );
+
+  const processCheckinRef = useRef(processCheckin);
+  processCheckinRef.current = processCheckin;
 
   // Camera Barcode Scanning Loop
   useEffect(() => {
     if (!videoRef.current || barcodeSupported === false) return;
     let stream: MediaStream | null = null;
-    let detector: { detect: (_src: HTMLVideoElement) => Promise<{ rawValue: string }[]> } | null =
-      null;
+    let detector: {
+      detect: (_src: HTMLVideoElement) => Promise<{ rawValue: string }[]>;
+    } | null = null;
     let animFrame = 0;
 
     const startCamera = async () => {
@@ -272,7 +318,7 @@ export default function CheckinScanner({ event, dict, basePath }: CheckinScanner
               now - lastScannedCodeRef.current.time > 3000
             ) {
               lastScannedCodeRef.current = { code: raw, time: now };
-              processCheckin(raw);
+              await processCheckinRef.current(raw);
             }
           }
         }
@@ -289,7 +335,7 @@ export default function CheckinScanner({ event, dict, basePath }: CheckinScanner
       cancelAnimationFrame(animFrame);
       if (stream) stream.getTracks().forEach((track) => track.stop());
     };
-  }, [barcodeSupported, processCheckin]);
+  }, [barcodeSupported]);
 
   const handleDirectSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -314,7 +360,11 @@ export default function CheckinScanner({ event, dict, basePath }: CheckinScanner
     setConfirmingAttendee(null);
     setDirectInput("");
 
-    const code = target.ticket_code || target.istid;
+    const code = target.ticket_code;
+    if (!code) {
+      Alert.error(dict.invalid_code);
+      return;
+    }
     if (target.checked_in_at) {
       await handleUndoCheckin(code);
     } else {
@@ -326,7 +376,7 @@ export default function CheckinScanner({ event, dict, basePath }: CheckinScanner
     const res = await syncNow();
     if (res.synced > 0) {
       Alert.success(dict.sync_complete);
-      loadRoster();
+      await loadRoster();
     }
   };
 
@@ -522,7 +572,10 @@ export default function CheckinScanner({ event, dict, basePath }: CheckinScanner
             setIsOffline(true);
             setShowOfflineModal(false);
           }}
-          onCancel={() => setShowOfflineModal(false)}
+          onCancel={() => {
+            setIsOffline(false);
+            setShowOfflineModal(false);
+          }}
         />
       )}
     </div>

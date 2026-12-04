@@ -38,6 +38,7 @@ import EmailComposerModal from "@/components/general/EmailComposerModal";
 import { sendEventParticipantsEmailAction } from "@/actions/activities";
 import type { Activity, Ticket } from "@/types/events";
 import type { Dictionary } from "@/i18n/dictionaries";
+import { resolveFormResponses } from "@/utils/exportUtils";
 import styles from "@/styles/components/activities/admin/ActivityDetailsView.module.css";
 
 function renderEventIcon(iconName?: string) {
@@ -100,6 +101,10 @@ export default function ActivityDetailsView({
 
   const handleToggleCheckin = useCallback(
     async (attendee: Ticket) => {
+      if (!attendee.ticket_code) {
+        Alert.error(d.checkin_error);
+        return;
+      }
       const isCheckedIn = Boolean(attendee.checked_in_at);
       const targetCheckin = !isCheckedIn;
       try {
@@ -107,7 +112,9 @@ export default function ActivityDetailsView({
           method: targetCheckin ? "POST" : "DELETE",
           headers: { "Content-Type": "application/json" },
           credentials: "include",
-          body: JSON.stringify({ ticketCodeOrIstid: attendee.ticket_code || attendee.istid }),
+          body: JSON.stringify({
+            ticketCodeOrIstid: attendee.ticket_code,
+          }),
         });
         if (!res.ok) {
           const errData = await res.json().catch(() => ({}));
@@ -319,10 +326,10 @@ export default function ActivityDetailsView({
                 {dateTime.isAllDay ? d.all_day : d.at_time.replace("{time}", dateTime.startTime)}
               </span>
             )}
-            {event.location && (
+            {Array.isArray(event.location) && event.location.length > 0 && (
               <span className={styles.metaItem}>
                 <FiMapPin size={14} />
-                {Array.isArray(event.location) ? event.location.join(", ") : event.location}
+                {event.location.join(", ")}
               </span>
             )}
             <span className={styles.metaItem}>
@@ -503,12 +510,13 @@ export default function ActivityDetailsView({
           title={d.responses_title.replace("{name}", responsesModalItem.name)}
           size="md">
           <div className={styles.responsesList}>
-            {Object.entries(responsesModalItem.form_responses || {}).map(([q, a]) => (
-              <div key={q} className={styles.responseItem}>
-                <span className={styles.responseQuestion}>{q}</span>
-                <span className={styles.responseAnswer}>
-                  {typeof a === "boolean" ? (a ? d.yes : d.no) : String(a || "—")}
-                </span>
+            {resolveFormResponses(responsesModalItem.form_responses, event.signupFields, {
+              yes: d.yes,
+              no: d.no,
+            }).map(({ key, label, value }) => (
+              <div key={key} className={styles.responseItem}>
+                <span className={styles.responseQuestion}>{label}</span>
+                <span className={styles.responseAnswer}>{value || "—"}</span>
               </div>
             ))}
           </div>

@@ -23,21 +23,32 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const CHUNK_SIZE = 50;
     for (let i = 0; i < items.length; i += CHUNK_SIZE) {
       const chunk = items.slice(i, i + CHUNK_SIZE);
-      const codes: string[] = chunk
-        .map(
-          (item: { ticketCodeOrIstid?: string; ticketCode?: string; code?: string }) =>
-            item.ticketCodeOrIstid || item.ticketCode || item.code
-        )
-        .filter((c: unknown): c is string => Boolean(c));
+      const batchInputs: Array<{
+        ticketCodeOrIstid: string;
+        checkedInAt?: string | number | null;
+      }> = [];
+      for (const item of chunk as Array<{
+        ticketCodeOrIstid?: string;
+        ticketCode?: string;
+        code?: string;
+        checkedInAt?: string | number | null;
+      }>) {
+        const code = item.ticketCodeOrIstid || item.ticketCode || item.code;
+        if (code)
+          batchInputs.push({
+            ticketCodeOrIstid: code,
+            checkedInAt: item.checkedInAt ?? null,
+          });
+      }
 
-      if (codes.length > 0) {
+      if (batchInputs.length > 0) {
         try {
-          const batchResults = await markEventAttendanceBatch(id, codes, auth.user.istid);
+          const batchResults = await markEventAttendanceBatch(id, batchInputs, auth.user.istid);
           results.push(...batchResults);
         } catch (err) {
-          for (const code of codes) {
+          for (const input of batchInputs) {
             results.push({
-              ticketCodeOrIstid: code,
+              ticketCodeOrIstid: input.ticketCodeOrIstid,
               success: false,
               error: err instanceof Error ? err.message : String(err),
             });
@@ -48,12 +59,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       if (i + CHUNK_SIZE < items.length) await new Promise((resolve) => setImmediate(resolve));
     }
 
-    const successfulCount = results.filter((r) => r.success || r.alreadyCheckedIn).length;
+    const syncedCount = results.filter((r) => r.success || r.alreadyCheckedIn).length;
 
     return NextResponse.json({
-      success: true,
-      syncedCount: successfulCount,
-      totalCount: items.length,
+      success: syncedCount === items.length,
+      syncedCount,
       results,
     });
   } catch (error) {

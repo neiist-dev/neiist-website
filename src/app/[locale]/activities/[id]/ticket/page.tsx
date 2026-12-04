@@ -1,10 +1,12 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Badge, ColorfulText } from "@neiist/ui";
 import { LuMapPin, LuClock, LuArrowLeft, LuReceipt } from "react-icons/lu";
 import Linkify from "linkify-react";
 import { getAuthenticatedUser } from "@/lib/auth";
+import { hasPermission } from "@/lib/security/permissions";
+import { resolveFormResponses } from "@/utils/exportUtils";
 import {
   getUserEventTicket,
   getEventTicketByCode,
@@ -35,20 +37,25 @@ async function TicketContent({ params, searchParams }: TicketPageProps) {
   const code = resolvedSearch.code;
   const backHref =
     resolvedSearch.from === "my-tickets" ? `/${locale}/my-tickets` : `/${locale}/activities`;
-  const currentIstid = session?.user.istid;
+
+  if (!session?.user) redirect(`/${locale}/unauthorized`);
+
+  const canInspectAnyTicket =
+    hasPermission(session.user, "events:checkin") || hasPermission(session.user, "events:read");
 
   const [ticketPass, activity] = await Promise.all([
-    currentIstid
-      ? getUserEventTicket(id, currentIstid)
-      : code
-        ? getEventTicketByCode(code)
-        : Promise.resolve(null),
+    code && canInspectAnyTicket
+      ? getEventTicketByCode(code, id)
+      : getUserEventTicket(id, session.user.istid),
     getActivityById(id),
   ]);
 
-  if (!ticketPass || !activity) {
-    notFound();
-  }
+  if (!ticketPass || !activity || (ticketPass.event_id && ticketPass.event_id !== id)) notFound();
+
+  const resolvedResponses = resolveFormResponses(ticketPass.form_responses, activity.signupFields, {
+    yes: dict.ticket_pass.yes,
+    no: dict.ticket_pass.no,
+  });
 
   const startVal = activity.start;
   const endVal = activity.end;
@@ -93,10 +100,10 @@ async function TicketContent({ params, searchParams }: TicketPageProps) {
               {formattedEndTime ? ` — ${formattedEndTime}` : ""}
             </span>
 
-            {activity.location && (
+            {Array.isArray(activity.location) && activity.location.length > 0 && (
               <span>
                 <LuMapPin size={16} />
-                {activity.location}
+                {activity.location.join(", ")}
               </span>
             )}
 
@@ -127,21 +134,15 @@ async function TicketContent({ params, searchParams }: TicketPageProps) {
             />
           </div>
 
-          {ticketPass.form_responses && Object.keys(ticketPass.form_responses).length > 0 && (
+          {resolvedResponses.length > 0 && (
             <div className={styles.responses}>
               <h3>{dict.ticket_pass.responses_title}</h3>
 
               <div className={styles.responsesGrid}>
-                {Object.entries(ticketPass.form_responses).map(([label, val]) => (
-                  <div key={label} className={styles.responseCard}>
+                {resolvedResponses.map(({ key, label, value }) => (
+                  <div key={key} className={styles.responseCard}>
                     <span className={styles.responseLabel}>{label}</span>
-                    <span className={styles.responseValue}>
-                      {typeof val === "boolean"
-                        ? val
-                          ? dict.ticket_pass.yes
-                          : dict.ticket_pass.no
-                        : String(val)}
-                    </span>
+                    <span className={styles.responseValue}>{value}</span>
                   </div>
                 ))}
               </div>

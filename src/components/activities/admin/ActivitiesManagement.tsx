@@ -26,6 +26,7 @@ import EventDetails from "@/components/activities/EventDetails";
 import { EVENT_TYPES } from "@/types/events";
 import type { Activity } from "@/types/events";
 import { deleteActivityAction } from "@/actions/activities";
+import { useUser } from "@/context/UserContext";
 import type { Dictionary } from "@/i18n/dictionaries";
 import styles from "@/styles/components/activities/admin/ActivitiesManagement.module.css";
 
@@ -52,6 +53,7 @@ export default function ActivitiesManagement({
   locale = "pt",
 }: ActivitiesManagementProps) {
   const router = useRouter();
+  const { user } = useUser();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [filters, setFilters] = useState<FilterState>({
@@ -381,7 +383,11 @@ export default function ActivitiesManagement({
             locale: locale === "en" ? "en-US" : "pt-PT",
             fromPrefix: locale === "en" ? "From" : "Desde",
             untilPrefix: locale === "en" ? "Until" : "Até",
-            onRemove: () => setFilters((p) => ({ ...p, dateRange: { start: null, end: null } })),
+            onRemove: () =>
+              setFilters((p) => ({
+                ...p,
+                dateRange: { start: null, end: null },
+              })),
           },
           filterGroups: [
             {
@@ -559,7 +565,9 @@ export default function ActivitiesManagement({
         <EventDetails
           event={selectedEventForDetails}
           onClose={() => setSelectedEventForDetails(null)}
-          isSignedUp={false}
+          isSignedUp={Boolean(
+            user?.istid && selectedEventForDetails.subscribers?.includes(user.istid)
+          )}
           onSignUpChange={() => {}}
           dict={detailsDict}
           locale={locale}
