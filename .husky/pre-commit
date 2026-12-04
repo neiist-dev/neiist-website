@@ -4,6 +4,7 @@ set -e
 if [ -d "src" ]; then
   pnpm type:check
   pnpm format:check
+  pnpm test:unit
   pnpm lint:staged
 else
   echo "❌ Error: src directory not found"
