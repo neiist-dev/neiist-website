@@ -108,6 +108,20 @@ return 0
 `;
 
 /**
+ * Lua script to atomically extend a lock TTL only if held by the caller.
+ *
+ * KEYS[1]: lock_key
+ * ARGV[1]: lock_owner_id
+ * ARGV[2]: ttl_seconds
+ */
+export const EXTEND_LOCK_LUA = `
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+  return redis.call('EXPIRE', KEYS[1], tonumber(ARGV[2]))
+end
+return 0
+`;
+
+/**
  * Lua script to atomically pump due delayed jobs from ZSET into Stream.
  *
  * KEYS[1]: jobs:delayed

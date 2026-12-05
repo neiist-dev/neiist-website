@@ -3,6 +3,7 @@ import type { RedisOptions } from "ioredis";
 
 const baseOptions: RedisOptions = {
   enableReadyCheck: false,
+  maxRetriesPerRequest: 3,
   retryStrategy(times: number) {
     return Math.min(times * 100, 3000);
   },

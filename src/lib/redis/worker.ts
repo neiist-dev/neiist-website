@@ -1,6 +1,6 @@
 import { createDedicatedRedisClient, getRedisClient } from "@/lib/redis/client";
 import { runBackgroundTask } from "@/lib/backgroundTask";
-import { RELEASE_LOCK_LUA } from "@/lib/redis/scripts";
+import { EXTEND_LOCK_LUA, RELEASE_LOCK_LUA } from "@/lib/redis/scripts";
 import {
   pumpDueJobs,
   scheduleDelayedJob,
@@ -60,7 +60,7 @@ const jobHandlers: {
     const { defaultLocale, isValidLocale } = await import("@/i18n/i18n-config");
     const orderLocale = isValidLocale(order.locale) ? order.locale : defaultLocale;
     try {
-      await sendEmail({
+      const sent = await sendEmail({
         to: order.customer_email,
         subject:
           orderLocale === "en"
@@ -73,6 +73,10 @@ const jobHandlers: {
           orderLocale
         ),
       });
+      if (!sent)
+        console.warn(
+          `[redis-worker] auto-cancelled email returned false for ${order.order_number}`
+        );
     } catch (emailErr) {
       console.warn("[redis-worker] failed to send auto-cancelled email:", emailErr);
     }
@@ -107,7 +111,7 @@ const jobHandlers: {
       const ticketCode = attendee.ticket_code || "CONFIRMED";
       try {
         const qrPng = await generateTicketPNG(ticketCode);
-        await sendEmail({
+        const sent = await sendEmail({
           to: attendee.email,
           subject: `Lembrete: ${title} é amanhã!`,
           html: getEventReminderEmailTemplate({
@@ -129,6 +133,8 @@ const jobHandlers: {
             },
           ],
         });
+        if (!sent)
+          console.warn(`[redis-worker] reminder email returned false for ${attendee.email}`);
       } catch (emailErr) {
         console.warn(
           `[redis-worker] failed to send reminder email to ${attendee.email}:`,
@@ -202,7 +208,13 @@ const jobHandlers: {
         const resolvedPublicCalId =
           publicCalendarId ?? (await getOrCreatePublicCalendar())?.calendarId;
         if (resolvedPublicCalId) {
-          await redis.expire(CALENDAR_SYNC_LOCK_KEY, CALENDAR_LOCK_TTL_SECONDS);
+          await redis.eval(
+            EXTEND_LOCK_LUA,
+            1,
+            CALENDAR_SYNC_LOCK_KEY,
+            workerLockId,
+            String(CALENDAR_LOCK_TTL_SECONDS)
+          );
           await syncAllEventsToCalendar(resolvedPublicCalId, publicDbEvents);
         }
       } catch (publicCalErr) {
@@ -217,7 +229,13 @@ const jobHandlers: {
         const googleCalId = calendarByIstid.get(user.istid);
         if (!googleCalId) continue;
 
-        await redis.expire(CALENDAR_SYNC_LOCK_KEY, CALENDAR_LOCK_TTL_SECONDS);
+        await redis.eval(
+          EXTEND_LOCK_LUA,
+          1,
+          CALENDAR_SYNC_LOCK_KEY,
+          workerLockId,
+          String(CALENDAR_LOCK_TTL_SECONDS)
+        );
         try {
           await syncAllEventsToCalendar(googleCalId, allDbEvents, getUserCalendarEmails(user));
         } catch (calErr) {
@@ -228,7 +246,13 @@ const jobHandlers: {
       // Member Account Delete or just end of membership
       for (const [calIstid, googleCalId] of calendarByIstid.entries()) {
         if (activeMemberIstids.has(calIstid)) continue;
-        await redis.expire(CALENDAR_SYNC_LOCK_KEY, CALENDAR_LOCK_TTL_SECONDS);
+        await redis.eval(
+          EXTEND_LOCK_LUA,
+          1,
+          CALENDAR_SYNC_LOCK_KEY,
+          workerLockId,
+          String(CALENDAR_LOCK_TTL_SECONDS)
+        );
         try {
           await deleteGoogleCalendar(googleCalId);
         } catch (delErr) {
@@ -248,7 +272,13 @@ const jobHandlers: {
         await Promise.all(
           outlookUsersToSync.map((user) =>
             limit(async () => {
-              await redis.expire(CALENDAR_SYNC_LOCK_KEY, CALENDAR_LOCK_TTL_SECONDS);
+              await redis.eval(
+                EXTEND_LOCK_LUA,
+                1,
+                CALENDAR_SYNC_LOCK_KEY,
+                workerLockId,
+                String(CALENDAR_LOCK_TTL_SECONDS)
+              );
               const isMember = checkRoles(user, memberRoles);
               try {
                 if (!isMember) {
@@ -272,6 +302,7 @@ const jobHandlers: {
       }
     } catch (syncError) {
       console.error("[redis-worker] Calendar sync failed:", syncError);
+      throw syncError;
     } finally {
       await redis.eval(RELEASE_LOCK_LUA, 1, CALENDAR_SYNC_LOCK_KEY, workerLockId).catch(() => {});
       const pendingAgain = await redis.get(CALENDAR_SYNC_PENDING_KEY);
@@ -310,19 +341,12 @@ const jobHandlers: {
     }
   },
   async aoc_sync(job: AocSyncJob) {
-    const { CACHE_TTL_SECONDS, syncAocLeaderboard } = await import("@/lib/aoc/leaderboard");
-    let nextDelayMs: number | null = CACHE_TTL_SECONDS * 1000;
-    try {
-      nextDelayMs = await syncAocLeaderboard(job.year);
-    } catch (error) {
-      console.error("[redis-worker] AoC leaderboard sync failed:", error);
-    } finally {
-      if (nextDelayMs !== null) {
-        await scheduleDelayedJob({ type: "aoc_sync" }, Date.now() + nextDelayMs).catch((err) =>
-          console.error("[redis-worker] failed to reschedule AoC sync:", err)
-        );
-      }
-    }
+    const { syncAocLeaderboard } = await import("@/lib/aoc/leaderboard");
+    const nextDelayMs = await syncAocLeaderboard(job.year);
+    if (nextDelayMs !== null)
+      await scheduleDelayedJob({ type: "aoc_sync" }, Date.now() + nextDelayMs).catch((err) =>
+        console.error("[redis-worker] failed to reschedule AoC sync:", err)
+      );
   },
   async voting_boundary(job: VotingBoundaryJob) {
     const { getVotingSessionById, startVoting, finishVoting } =
