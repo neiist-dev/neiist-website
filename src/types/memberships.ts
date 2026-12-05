@@ -34,6 +34,7 @@ export interface dbMembership {
   user_email?: string;
   user_github?: string;
   user_linkedin?: string;
+  user_photo?: string | null;
   department_name: string;
   department_type?: string;
   role_name: string;
@@ -53,7 +54,7 @@ export function mapdbMembershipToMembership(raw: dbMembership): Membership {
   const endDate = raw.to_date ? toDate(raw.to_date) : undefined;
 
   const email = raw.user_email || "";
-  const photo = `/api/user/photo/${raw.user_istid}`;
+  const photo = raw.user_photo || `/api/user/photo/${raw.user_istid}`;
 
   return {
     id: `${raw.user_istid}-${raw.department_name}-${raw.role_name}-${startDate}`,

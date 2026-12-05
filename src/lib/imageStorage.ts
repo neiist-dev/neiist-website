@@ -2,7 +2,7 @@ import fs from "fs/promises";
 import path from "path";
 import crypto from "crypto";
 import { NextResponse } from "next/server";
-import { revalidateTag } from "next/cache";
+import { getUserNoCache, updateUser } from "@/lib/db/repositories/user.repository";
 
 const UPLOAD_ROOT = path.join(process.cwd(), "data");
 const DEFAULT_MAX_BYTES = 5 * 1024 * 1024;
@@ -21,40 +21,9 @@ export interface ImageStoreOptions {
   subDirectory: string;
   publicUrlPrefix: string;
   maxSizeBytes?: number;
-  onMutate?: () => void;
 }
 
 const sha256 = (buffer: Buffer) => crypto.createHash("sha256").update(buffer).digest("hex");
-
-/**
- * Content hashes keyed by absolute path. The `mtimeMs`/`size` pair only decides when to
- * re-read the file; the version itself is always the SHA-256 of the bytes, so copies or
- * restores that touch mtime just cost one rehash and yield the same hash.
- */
-type HashEntry = { mtimeMs: number; size: number; hash: string };
-const globalForHashes = globalThis as unknown as { imageHashes?: Map<string, HashEntry> };
-const hashCache = (globalForHashes.imageHashes ??= new Map());
-
-/**
- * Computes the SHA-256 of a file on disk, reusing the cached value while unchanged.
- *
- * @param fullPath - absolute path of the file
- * @returns hex digest, or `null` if the file can't be read
- */
-export async function hashFile(fullPath: string): Promise<string | null> {
-  try {
-    const { mtimeMs, size } = await fs.stat(fullPath);
-    const cached = hashCache.get(fullPath);
-    if (cached && cached.mtimeMs === mtimeMs && cached.size === size) return cached.hash;
-
-    const hash = sha256(await fs.readFile(fullPath));
-    hashCache.set(fullPath, { mtimeMs, size, hash });
-    return hash;
-  } catch {
-    hashCache.delete(fullPath);
-    return null;
-  }
-}
 
 const exists = (filePath: string) =>
   fs.access(filePath).then(
@@ -157,14 +126,13 @@ export async function serveImage(
 /**
  * Creates an image storage manager.
  *
- * @param options - configuration options for directory, public URLs, size limits, and mutation hooks
+ * @param options - configuration options for directory, public URLs, and size limits
  * @returns store methods (`find`, `url`, `save`, `remove`, `serve`)
  */
 export function createImageStore({
   subDirectory,
   publicUrlPrefix,
   maxSizeBytes = DEFAULT_MAX_BYTES,
-  onMutate,
 }: ImageStoreOptions) {
   const dir = path.join(UPLOAD_ROOT, subDirectory);
 
@@ -184,26 +152,24 @@ export function createImageStore({
     await fs.mkdir(dir, { recursive: true });
 
     const existing = await find(id);
-    const unchanged =
-      existing?.ext === extension && (await hashFile(existing.fullPath)) === sha256(buffer);
-    if (unchanged) return { id, url: url(id) };
+    const hash = sha256(buffer);
+    if (existing?.ext === extension) {
+      const existingBuf = await fs.readFile(existing.fullPath).catch(() => null);
+      if (existingBuf && sha256(existingBuf) === hash) return { id, url: url(id), hash };
+    }
 
     const newPath = path.join(dir, `${id}${extension}`);
     await fs.writeFile(newPath, buffer);
-    const { mtimeMs, size } = await fs.stat(newPath);
-    hashCache.set(newPath, { mtimeMs, size, hash: sha256(buffer) });
 
     if (existing && existing.fullPath !== newPath) await fs.rm(existing.fullPath, { force: true });
-    onMutate?.();
 
-    return { id, url: url(id) };
+    return { id, url: url(id), hash };
   }
 
   async function remove(idOrUrl: string): Promise<void> {
     const found = await find(idOrUrl);
     if (!found) return;
     await fs.rm(found.fullPath, { force: true });
-    onMutate?.();
   }
 
   const serve = (id: string, cacheControl?: string) => serveImage(subDirectory, id, cacheControl);
@@ -224,77 +190,73 @@ export const votingImages = createImageStore({
 const USER_PHOTO_PREFIX = "/api/user/photo";
 const IMMUTABLE_CACHE = "public, max-age=31536000, immutable";
 
-/** User and membership objects embed the versioned photo URL, so both caches must drop it. */
-const revalidateUserPhotos = () => {
-  revalidateTag("users", "max");
-  revalidateTag("memberships", "max");
-};
-
-export const userPhotos = createImageStore({
+const userPhotoFiles = createImageStore({
   subDirectory: "user_photos",
   publicUrlPrefix: USER_PHOTO_PREFIX,
-  onMutate: revalidateUserPhotos,
 });
 
-export const fenixPhotos = createImageStore({
+const fenixPhotoFiles = createImageStore({
   subDirectory: "fenix_cache",
   publicUrlPrefix: USER_PHOTO_PREFIX,
-  onMutate: revalidateUserPhotos,
 });
 
 /** Finds the photo that is served for a user: custom upload first, then the Fenix cache. */
 async function resolveUserPhoto(userId: string) {
-  for (const store of [userPhotos, fenixPhotos]) {
+  for (const store of [userPhotoFiles, fenixPhotoFiles]) {
     const found = await store.find(userId);
-    if (found) return { store, found };
+    if (found) return found;
   }
   return null;
 }
 
-/**
- * Builds the public URL of a user's photo, versioned by the SHA-256 of its contents so it
- * changes whenever the photo does and can be cached forever.
- *
- * @param userId - user istid
- * @returns `/api/user/photo/<id>?v=<hash>`, or the unversioned URL if the user has no photo
- */
-export async function getUserPhotoUrl(userId: string): Promise<string> {
-  const id = safeId(userId);
-  if (!id) return "";
-
-  const resolved = await resolveUserPhoto(id);
-  const hash = resolved && (await hashFile(resolved.found.fullPath));
-  return hash ? `${USER_PHOTO_PREFIX}/${id}?v=${hash}` : `${USER_PHOTO_PREFIX}/${id}`;
+async function syncUserPhoto(userId: string, nextPhoto: string | null): Promise<void> {
+  const existing = await getUserNoCache(userId);
+  if (!existing) return;
+  const changed = nextPhoto ? existing.photo !== nextPhoto : existing.photo.includes("?v=");
+  if (changed) await updateUser(userId, { photo: nextPhoto ?? "" });
 }
 
-/**
- * Attaches the versioned photo URL to each row.
- *
- * @param rows - rows identified by a user istid
- * @param getId - extracts the istid from a row
- * @param key - property that receives the URL
- */
-export function withUserPhotos<T, K extends string>(
-  rows: T[],
-  getId: (_row: T) => string,
-  key: K
-): Promise<(T & Record<K, string>)[]> {
-  return Promise.all(
-    rows.map(
-      async (row) => ({ ...row, [key]: await getUserPhotoUrl(getId(row)) }) as T & Record<K, string>
-    )
-  );
-}
+export const userPhotos = {
+  ...userPhotoFiles,
+  async save(input: File | Buffer, userId: string) {
+    const result = await userPhotoFiles.save(input, userId);
+    const url = `${USER_PHOTO_PREFIX}/${result.id}?v=${result.hash}`;
+    await syncUserPhoto(result.id, url);
+    return { id: result.id, url };
+  },
+  async remove(idOrUrl: string) {
+    await userPhotoFiles.remove(idOrUrl);
+    const id = safeId(idOrUrl);
+    if (!id) return;
+    const fallback = await resolveUserPhoto(id);
+    const fallbackHash = fallback ? sha256(await fs.readFile(fallback.fullPath)) : null;
+    await syncUserPhoto(id, fallbackHash ? `${USER_PHOTO_PREFIX}/${id}?v=${fallbackHash}` : null);
+  },
+};
+
+export const fenixPhotos = {
+  ...fenixPhotoFiles,
+  async save(input: File | Buffer, userId: string) {
+    const result = await fenixPhotoFiles.save(input, userId);
+    const url = `${USER_PHOTO_PREFIX}/${result.id}?v=${result.hash}`;
+    if (!(await userPhotoFiles.find(result.id))) await syncUserPhoto(result.id, url);
+
+    return { id: result.id, url };
+  },
+  async remove(idOrUrl: string) {
+    await fenixPhotoFiles.remove(idOrUrl);
+    const id = safeId(idOrUrl);
+    if (!id || (await userPhotoFiles.find(id))) return;
+    await syncUserPhoto(id, null);
+  },
+};
 
 /**
- * Serves a user photo, fenix cache or custom photo if existent.
- *
- * Requests carrying the current content hash (`?v=`) are cached as immutable; anything else
- * (unversioned or stale hash) falls back to a short cache so it can't pin an old image.
+ * Serves a user photo (custom upload first, then Fénix cache), or redirects to the default avatar.
  *
  * @param userId - user istid
- * @param version - content hash from the `v` query parameter, if any
- * @param cacheControl - cache-control header for unversioned requests
+ * @param version - optional `?v=` content hash; serves as immutable when it matches the current file
+ * @param cacheControl - cache-control header for unversioned or stale requests
  * @returns Next.js response with the image binary and headers
  */
 export async function serveUserPhoto(
@@ -304,9 +266,18 @@ export async function serveUserPhoto(
 ): Promise<NextResponse> {
   const resolved = await resolveUserPhoto(userId);
   if (resolved) {
-    const current = version ? await hashFile(resolved.found.fullPath) : null;
-    const isCurrent = current !== null && current === version;
-    return resolved.store.serve(userId, isCurrent ? IMMUTABLE_CACHE : cacheControl);
+    try {
+      const data = await fs.readFile(resolved.fullPath);
+      const isCurrent = Boolean(version && sha256(data) === version);
+      return new NextResponse(new Uint8Array(data), {
+        headers: {
+          "Content-Type": MIME_BY_EXTENSION[resolved.ext],
+          "Cache-Control": isCurrent ? IMMUTABLE_CACHE : cacheControl,
+        },
+      });
+    } catch {
+      return new NextResponse("Image not found", { status: 404 });
+    }
   }
 
   const base = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";

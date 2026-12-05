@@ -219,7 +219,7 @@ export default function VotingGrid({
               media={
                 isUserType ? (
                   <Image
-                    src={nominee.userPhoto ?? `/api/user/photo/${nominee.id}`}
+                    src={nominee.userPhoto || "/default_user.png"}
                     alt={nominee.name}
                     fill
                     className={styles.photo}

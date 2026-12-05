@@ -46,7 +46,8 @@ export default function WinnerCard({ results, sessionType, dict }: WinnerCardPro
           ? getFirstAndLastName(result.nomineeName)
           : result.nomineeName;
         const photoSrc =
-          result.nomineePhotoPath || (isUserType ? `/api/user/photo/${result.nomineeId}` : null);
+          result.nomineePhotoPath ||
+          (isUserType ? result.nomineeUserPhoto || "/default_user.png" : null);
         const isTextOnly = !photoSrc;
 
         return (

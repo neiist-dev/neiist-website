@@ -1,10 +1,7 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { requirePermission } from "@/lib/auth";
-import {
-  getActivityById,
-  getEventAttendanceRosterWithPhotos,
-} from "@/lib/db/repositories/event.repository";
+import { getActivityById, getEventAttendanceRoster } from "@/lib/db/repositories/event.repository";
 import { getDictionary } from "@/i18n/dictionaries";
 import { defaultLocale, isValidLocale } from "@/i18n/i18n-config";
 import GlobalLoading from "@/app/loading";
@@ -24,7 +21,7 @@ async function ActivityManageDetailsContent({ params }: PageProps) {
   const dict = getDictionary(locale);
   const [event, roster] = await Promise.all([
     getActivityById(resolved.id),
-    getEventAttendanceRosterWithPhotos(resolved.id),
+    getEventAttendanceRoster(resolved.id),
   ]);
 
   if (!event) notFound();

@@ -140,3 +140,10 @@ export function mapDbRowToActivity(row: DbActivity): Activity {
     sourceType: row.source_type,
   };
 }
+
+export function mapDbRowToTicket(row: Ticket): Ticket {
+  return {
+    ...row,
+    photo: row.photo || `/api/user/photo/${row.istid}`,
+  };
+}

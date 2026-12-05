@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { validateIstId } from "@/utils/apiValidationUtils";
-import { ImageUploadError, getUserPhotoUrl, serveUserPhoto, userPhotos } from "@/lib/imageStorage";
+import { ImageUploadError, serveUserPhoto, userPhotos } from "@/lib/imageStorage";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/security/permissions";
 import { getUser } from "@/lib/db/repositories/user.repository";
@@ -39,12 +39,12 @@ export async function POST(request: NextRequest, context: { params: Promise<{ us
     if (!(file instanceof File))
       return NextResponse.json({ error: "No file provided" }, { status: 400 });
 
-    await userPhotos.save(file, userId);
+    const { url: photo } = await userPhotos.save(file, userId);
 
     revalidatePath("/about-us");
     revalidatePath("/management");
     revalidatePath("/profile");
-    return NextResponse.json({ success: true, photo: await getUserPhotoUrl(userId) });
+    return NextResponse.json({ success: true, photo });
   } catch (error) {
     if (error instanceof ImageUploadError)
       return NextResponse.json({ error: error.message }, { status: 400 });

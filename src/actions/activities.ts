@@ -5,7 +5,6 @@ import { requirePermission, requireUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/security/permissions";
 import {
   getEventAttendanceRoster,
-  getEventAttendanceRosterWithPhotos,
   getActivityById,
   upsertWebsiteActivity,
   deleteActivitiesEvent,
@@ -164,5 +163,5 @@ export async function getEventRosterAction(id: string): Promise<Ticket[]> {
   ) {
     throw new Error("Unauthorized");
   }
-  return getEventAttendanceRosterWithPhotos(id);
+  return getEventAttendanceRoster(id);
 }

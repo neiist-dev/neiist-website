@@ -131,7 +131,7 @@ export default function VotingSessionDetailsView({
         cell: (row) => {
           const isUserType = isUserVotingType(session.type);
           const photoUrl = isUserType
-            ? (row.nomineeUserPhoto ?? `/api/user/photo/${row.nomineeId}`)
+            ? row.nomineeUserPhoto || "/default_user.png"
             : row.nomineePhotoPath || "/default_user.png";
           return (
             <div className={styles.nomineeCell}>
