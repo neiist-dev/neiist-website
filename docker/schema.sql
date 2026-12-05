@@ -271,7 +271,8 @@ CREATE TABLE neiist.users (
   neiist_email TEXT UNIQUE,
   outlook_calendar_sync BOOLEAN NOT NULL DEFAULT FALSE,
   github TEXT,
-  linkedin TEXT
+  linkedin TEXT,
+  photo TEXT
 );
 
 -- COURSES TABLE
@@ -847,6 +848,7 @@ CREATE OR REPLACE FUNCTION neiist.get_user(
   teams TEXT[],
   github TEXT,
   linkedin TEXT,
+  photo TEXT,
   department_permissions JSONB
 ) AS $$
 BEGIN
@@ -866,6 +868,7 @@ BEGIN
     COALESCE(team_list.team_array, ARRAY[]::TEXT[]) AS teams,
     u.github,
     u.linkedin,
+    u.photo,
     COALESCE(dept_perms.dept_perms_obj, '{}'::JSONB) AS department_permissions
   FROM neiist.users u
   LEFT JOIN (
@@ -955,6 +958,7 @@ CREATE OR REPLACE FUNCTION neiist.add_user(
   teams TEXT[],
   github TEXT,
   linkedin TEXT,
+  photo TEXT,
   department_permissions JSONB
 ) LANGUAGE plpgsql SECURITY DEFINER AS $$
 BEGIN
@@ -1262,6 +1266,7 @@ RETURNS TABLE (
   teams TEXT[],
   github TEXT,
   linkedin TEXT,
+  photo TEXT,
   department_permissions JSONB
 ) AS $$
 BEGIN
@@ -1279,6 +1284,7 @@ BEGIN
     COALESCE(user_teams.teams_array, ARRAY[]::TEXT[]) as teams,
     u.github,
     u.linkedin,
+    u.photo,
     COALESCE(dept_perms.dept_perms_obj, '{}'::JSONB) AS department_permissions
   FROM neiist.users u
   LEFT JOIN (
@@ -1364,6 +1370,7 @@ CREATE OR REPLACE FUNCTION neiist.update_user(
   teams TEXT[],
   github TEXT,
   linkedin TEXT,
+  photo TEXT,
   department_permissions JSONB
 ) LANGUAGE plpgsql SECURITY DEFINER AS $$
 BEGIN
@@ -1385,6 +1392,9 @@ BEGIN
   END IF;
   IF p_updates ? 'linkedin' THEN
     UPDATE neiist.users SET linkedin = p_updates->>'linkedin' WHERE neiist.users.istid = p_istid;
+  END IF;
+  IF p_updates ? 'photo' THEN
+    UPDATE neiist.users SET photo = NULLIF(p_updates->>'photo', '') WHERE neiist.users.istid = p_istid;
   END IF;
 
   -- Update alternativeEmail in user_contacts
@@ -1572,6 +1582,7 @@ CREATE OR REPLACE FUNCTION neiist.get_all_memberships()
 RETURNS TABLE (
   user_istid VARCHAR(10),
   user_name TEXT,
+  user_photo TEXT,
   department_name TEXT,
   department_type TEXT,
   role_name TEXT,
@@ -1584,6 +1595,7 @@ BEGIN
   SELECT
     m.user_istid,
     u.name AS user_name,
+    u.photo AS user_photo,
     m.department_name::TEXT,
     d.department_type::TEXT,
     m.role_name::TEXT,
@@ -1678,6 +1690,7 @@ RETURNS TABLE (
   user_email TEXT,
   user_github TEXT,
   user_linkedin TEXT,
+  user_photo TEXT,
   department_name TEXT,
   department_type TEXT,
   role_name TEXT,
@@ -1707,6 +1720,7 @@ BEGIN
     u.email::TEXT AS user_email,
     u.github::TEXT AS user_github,
     u.linkedin::TEXT AS user_linkedin,
+    u.photo AS user_photo,
     m.department_name::TEXT,
     d.department_type::TEXT,
     m.role_name::TEXT,
@@ -2220,6 +2234,7 @@ RETURNS TABLE (
   istid VARCHAR(10),
   name TEXT,
   email TEXT,
+  photo TEXT,
   signed_up_at TIMESTAMPTZ,
   ticket_code TEXT,
   qr_signature TEXT,
@@ -2238,6 +2253,7 @@ BEGIN
       CASE WHEN uc.is_preferred = TRUE AND uc.contact_type = 'alt_email' THEN uc.contact_value ELSE u.email END,
       u.email
     ) AS email,
+    u.photo,
     es.signed_up_at,
     es.ticket_code,
     es.qr_signature,
@@ -3483,7 +3499,8 @@ RETURNS TABLE (
   name TEXT,
   photo_path TEXT,
   description_photo_path TEXT,
-  description TEXT
+  description TEXT,
+  user_photo TEXT
 ) AS $$
 BEGIN
   RETURN QUERY
@@ -3492,7 +3509,8 @@ BEGIN
     COALESCE(co.name, u.name, vn.nominee_id) as name,
     co.photo_path,
     co.description_photo_path,
-    co.description
+    co.description,
+    u.photo AS user_photo
   FROM neiist.voting_nominees vn
   LEFT JOIN neiist.users u ON u.istid = vn.nominee_id
   LEFT JOIN neiist.voting_custom_options co ON co.session_id = vn.session_id AND co.id = vn.nominee_id
@@ -3650,6 +3668,7 @@ RETURNS TABLE (
   nominee_id TEXT,
   nominee_name TEXT,
   nominee_photo_path TEXT,
+  nominee_user_photo TEXT,
   vote_count BIGINT,
   description TEXT
 ) AS $$
@@ -3661,6 +3680,7 @@ BEGIN
       vr.nominee_id,
       COALESCE(co.name, u.name, vr.nominee_id) as nominee_name,
       co.photo_path as nominee_photo_path,
+      u.photo as nominee_user_photo,
       vr.vote_count,
       co.description
     FROM neiist.voting_results vr
@@ -3675,6 +3695,7 @@ BEGIN
       vn.nominee_id,
       COALESCE(co.name, u.name, vn.nominee_id) as nominee_name,
       co.photo_path as nominee_photo_path,
+      u.photo as nominee_user_photo,
       COUNT(v.voter_istid)::BIGINT as vote_count,
       co.description
     FROM neiist.voting_nominees vn
@@ -3682,7 +3703,7 @@ BEGIN
     LEFT JOIN neiist.users u ON u.istid = vn.nominee_id
     LEFT JOIN neiist.votes v ON v.session_id = vn.session_id AND v.nominee_id = vn.nominee_id
     WHERE vn.session_id = p_session_id
-    GROUP BY vn.nominee_id, co.name, co.photo_path, co.description, u.name
+    GROUP BY vn.nominee_id, co.name, co.photo_path, co.description, u.name, u.photo
     ORDER BY COUNT(v.voter_istid) DESC, nominee_name, vn.nominee_id;
   END IF;
 END;
@@ -3739,6 +3760,7 @@ CREATE OR REPLACE FUNCTION neiist.get_user_memberships(
 RETURNS TABLE (
   user_istid VARCHAR(10),
   user_name TEXT,
+  user_photo TEXT,
   department_name TEXT,
   department_type TEXT,
   role_name TEXT,
@@ -3751,6 +3773,7 @@ BEGIN
   SELECT
     m.user_istid,
     u.name AS user_name,
+    u.photo AS user_photo,
     m.department_name::TEXT,
     d.department_type::TEXT,
     m.role_name::TEXT,

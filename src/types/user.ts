@@ -46,6 +46,7 @@ export interface dbUser {
   teams?: string[];
   github?: string;
   linkedin?: string;
+  photo?: string | null;
 }
 
 function resolveDevAccess(dbUser: dbUser, devRole: string) {
@@ -99,7 +100,7 @@ export function mapdbUserToUser(dbUser: dbUser): User {
       dbUser.preferred_contact_method === "alt_email"
         ? "alternativeEmail"
         : (dbUser.preferred_contact_method ?? undefined),
-    photo: `/api/user/photo/${dbUser.istid}`,
+    photo: dbUser.photo || `/api/user/photo/${dbUser.istid}`,
     courses: dbUser.courses ?? [],
     roles,
     permissions,

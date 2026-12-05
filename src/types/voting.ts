@@ -54,12 +54,14 @@ export interface DbVotingNominee {
   photo_path: string | null;
   description_photo_path?: string | null;
   description: string | null;
+  user_photo?: string | null;
 }
 
 export interface DbSessionResult {
   nominee_id: string;
   nominee_name: string;
   nominee_photo_path: string | null;
+  nominee_user_photo?: string | null;
   vote_count: string | number;
   description: string | null;
 }
@@ -115,12 +117,14 @@ export interface VotingNominee {
   photoPath: string | null;
   descriptionPhotoPath?: string | null;
   description?: string | null;
+  userPhoto?: string;
 }
 
 export interface SessionResult {
   nomineeId: string;
   nomineeName: string;
   nomineePhotoPath: string | null;
+  nomineeUserPhoto?: string;
   voteCount: number;
   description?: string | null;
 }
@@ -132,6 +136,7 @@ export function mapDbVotingNominee(row: DbVotingNominee): VotingNominee {
     photoPath: row.photo_path,
     descriptionPhotoPath: row.description_photo_path ?? null,
     description: row.description,
+    userPhoto: row.user_photo || `/api/user/photo/${row.id}`,
   };
 }
 
@@ -140,6 +145,7 @@ export function mapDbSessionResult(row: DbSessionResult): SessionResult {
     nomineeId: row.nominee_id,
     nomineeName: row.nominee_name,
     nomineePhotoPath: row.nominee_photo_path,
+    nomineeUserPhoto: row.nominee_user_photo || `/api/user/photo/${row.nominee_id}`,
     voteCount: Number(row.vote_count),
     description: row.description,
   };

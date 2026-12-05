@@ -15,7 +15,7 @@ export const createUser = async (user: Partial<User>): Promise<User | null> => {
     [user.istid, user.name, user.email, user.alternativeEmail, user.phone, user.courses]
   );
   if (!newUser) return null;
-  const result = newUser ? mapdbUserToUser(newUser) : null;
+  const result = mapdbUserToUser(newUser);
   if (result) revalidateTag("users", "max");
   return result;
 };
@@ -30,6 +30,7 @@ export const updateUser = async (istid: string, updates: Partial<User>): Promise
   if (!updatedUser) return null;
   const result = mapdbUserToUser(updatedUser);
   revalidateTag("users", "max");
+  if (updates.photo !== undefined) revalidateTag("memberships", "max");
   if (updates.name !== undefined || updates.email !== undefined || updates.phone !== undefined)
     revalidateTag("orders", "max");
 

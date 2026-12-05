@@ -77,6 +77,7 @@ export interface Ticket {
   istid: string;
   name: string;
   email?: string;
+  photo?: string;
   attendee_istid?: string;
   attendee_name?: string;
 
@@ -137,5 +138,12 @@ export function mapDbRowToActivity(row: DbActivity): Activity {
     subscriberCount: parseInt(String(row.subscriber_count), 10) || 0,
     lastEditedTime: row.last_edited_time ? new Date(row.last_edited_time) : undefined,
     sourceType: row.source_type,
+  };
+}
+
+export function mapDbRowToTicket(row: Ticket): Ticket {
+  return {
+    ...row,
+    photo: row.photo || `/api/user/photo/${row.istid}`,
   };
 }

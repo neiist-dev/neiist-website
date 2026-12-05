@@ -1,4 +1,11 @@
-import { Activity, DbActivity, Ticket, CheckinResult, mapDbRowToActivity } from "@/types/events";
+import {
+  Activity,
+  DbActivity,
+  Ticket,
+  CheckinResult,
+  mapDbRowToActivity,
+  mapDbRowToTicket,
+} from "@/types/events";
 import { DatabaseError } from "@/types/errors";
 
 import { db_query } from "@/lib/db/connection";
@@ -168,7 +175,7 @@ export const getEventAttendanceRoster = async (eventId: string): Promise<Ticket[
     `SELECT *, (order_number IS NOT NULL) AS is_paid FROM neiist.get_activity_roster($1)`,
     [eventId]
   );
-  return rows;
+  return rows.map(mapDbRowToTicket);
 };
 
 export const getActivitiesEventsNoCache = async (

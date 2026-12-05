@@ -7,11 +7,11 @@ import { hasPermission } from "@/lib/security/permissions";
 import { getUser } from "@/lib/db/repositories/user.repository";
 import { handleApiError } from "@/utils/apiErrorUtils";
 
-export async function GET(_request: NextRequest, context: { params: Promise<{ userId: string }> }) {
+export async function GET(request: NextRequest, context: { params: Promise<{ userId: string }> }) {
   const [userId, error] = validateIstId((await context.params).userId, "userId");
   if (error) return error;
 
-  return serveUserPhoto(userId);
+  return serveUserPhoto(userId, request.nextUrl.searchParams.get("v"));
 }
 
 export async function POST(request: NextRequest, context: { params: Promise<{ userId: string }> }) {
@@ -39,12 +39,12 @@ export async function POST(request: NextRequest, context: { params: Promise<{ us
     if (!(file instanceof File))
       return NextResponse.json({ error: "No file provided" }, { status: 400 });
 
-    await userPhotos.save(file, userId);
+    const { url: photo } = await userPhotos.save(file, userId);
 
     revalidatePath("/about-us");
     revalidatePath("/management");
     revalidatePath("/profile");
-    return NextResponse.json({ success: true, photo: userPhotos.url(userId) });
+    return NextResponse.json({ success: true, photo });
   } catch (error) {
     if (error instanceof ImageUploadError)
       return NextResponse.json({ error: error.message }, { status: 400 });
