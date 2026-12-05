@@ -880,6 +880,7 @@ BEGIN
     JOIN neiist.valid_department_roles vdr ON m.department_name = vdr.department_name AND m.role_name = vdr.role_name
     LEFT JOIN neiist.role_permissions rp ON vdr.department_name = rp.department_name AND vdr.role_name = rp.role_name
     WHERE m.user_istid = u_istid
+      AND m.from_date <= CURRENT_DATE
       AND (m.to_date IS NULL OR m.to_date > CURRENT_DATE)
       AND vdr.active = TRUE
     GROUP BY m.user_istid
@@ -900,6 +901,7 @@ BEGIN
       JOIN neiist.valid_department_roles vdr ON m.department_name = vdr.department_name AND m.role_name = vdr.role_name
       LEFT JOIN neiist.role_permissions rp ON vdr.department_name = rp.department_name AND vdr.role_name = rp.role_name
       WHERE m.user_istid = u_istid
+        AND m.from_date <= CURRENT_DATE
         AND (m.to_date IS NULL OR m.to_date > CURRENT_DATE)
         AND vdr.active = TRUE
       GROUP BY m.user_istid, m.department_name
@@ -916,6 +918,7 @@ BEGIN
     FROM neiist.membership m
     JOIN neiist.valid_department_roles vdr ON m.department_name = vdr.department_name AND m.role_name = vdr.role_name
     WHERE m.user_istid = u_istid
+      AND m.from_date <= CURRENT_DATE
       AND (m.to_date IS NULL OR m.to_date > CURRENT_DATE)
       AND vdr.active = TRUE
     GROUP BY m.user_istid
@@ -925,8 +928,11 @@ BEGIN
       m.user_istid,
       array_agg(DISTINCT m.department_name::TEXT) AS team_array
     FROM neiist.membership m
+    JOIN neiist.valid_department_roles vdr ON m.department_name = vdr.department_name AND m.role_name = vdr.role_name
     WHERE m.user_istid = u_istid
+      AND m.from_date <= CURRENT_DATE
       AND (m.to_date IS NULL OR m.to_date > CURRENT_DATE)
+      AND vdr.active = TRUE
     GROUP BY m.user_istid
   ) team_list ON u.istid = team_list.user_istid
   WHERE u.istid = u_istid;
@@ -1029,7 +1035,7 @@ BEGIN
 
   UPDATE neiist.departments SET active = FALSE WHERE name = u_name;
   UPDATE neiist.valid_department_roles SET active = FALSE WHERE department_name = u_name;
-  UPDATE neiist.membership SET to_date = CURRENT_DATE WHERE department_name = u_name
+  UPDATE neiist.membership SET to_date = GREATEST(CURRENT_DATE, from_date) WHERE department_name = u_name
     AND (to_date IS NULL OR to_date > CURRENT_DATE);
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
@@ -1152,7 +1158,7 @@ BEGIN
 
   UPDATE neiist.valid_department_roles SET active = FALSE
     WHERE department_name = u_department_name AND role_name = u_role_name;
-  UPDATE neiist.membership SET to_date = CURRENT_DATE
+  UPDATE neiist.membership SET to_date = GREATEST(CURRENT_DATE, from_date)
     WHERE department_name = u_department_name AND role_name = u_role_name
       AND (to_date IS NULL OR to_date > CURRENT_DATE);
 END;
@@ -1218,7 +1224,7 @@ CREATE OR REPLACE FUNCTION neiist.conclude_membership(
 ) RETURNS VOID AS $$
 BEGIN
   UPDATE neiist.membership
-  SET to_date = CURRENT_DATE
+  SET to_date = GREATEST(CURRENT_DATE, from_date)
   WHERE user_istid = p_user_istid
     AND department_name = p_department_name
     AND role_name = p_role_name
@@ -1295,7 +1301,8 @@ BEGIN
     FROM neiist.membership m
     JOIN neiist.valid_department_roles vdr ON m.department_name = vdr.department_name AND m.role_name = vdr.role_name
     LEFT JOIN neiist.role_permissions rp ON vdr.department_name = rp.department_name AND vdr.role_name = rp.role_name
-    WHERE (m.to_date IS NULL OR m.to_date > CURRENT_DATE)
+    WHERE m.from_date <= CURRENT_DATE
+      AND (m.to_date IS NULL OR m.to_date > CURRENT_DATE)
       AND vdr.active = TRUE
     GROUP BY m.user_istid
   ) derived_permissions ON u.istid = derived_permissions.user_istid
@@ -1314,7 +1321,8 @@ BEGIN
       FROM neiist.membership m
       JOIN neiist.valid_department_roles vdr ON m.department_name = vdr.department_name AND m.role_name = vdr.role_name
       LEFT JOIN neiist.role_permissions rp ON vdr.department_name = rp.department_name AND vdr.role_name = rp.role_name
-      WHERE (m.to_date IS NULL OR m.to_date > CURRENT_DATE)
+      WHERE m.from_date <= CURRENT_DATE
+        AND (m.to_date IS NULL OR m.to_date > CURRENT_DATE)
         AND vdr.active = TRUE
       GROUP BY m.user_istid, m.department_name
     ) sub
@@ -1329,7 +1337,8 @@ BEGIN
       END AS top_label
     FROM neiist.membership m
     JOIN neiist.valid_department_roles vdr ON m.department_name = vdr.department_name AND m.role_name = vdr.role_name
-    WHERE (m.to_date IS NULL OR m.to_date > CURRENT_DATE)
+    WHERE m.from_date <= CURRENT_DATE
+      AND (m.to_date IS NULL OR m.to_date > CURRENT_DATE)
       AND vdr.active = TRUE
     GROUP BY m.user_istid
   ) derived_label ON u.istid = derived_label.user_istid
@@ -1338,7 +1347,10 @@ BEGIN
       m.user_istid,
       array_agg(DISTINCT m.department_name::TEXT) as teams_array
     FROM neiist.membership m
-    WHERE m.to_date IS NULL OR m.to_date > CURRENT_DATE
+    JOIN neiist.valid_department_roles vdr ON m.department_name = vdr.department_name AND m.role_name = vdr.role_name
+    WHERE m.from_date <= CURRENT_DATE
+      AND (m.to_date IS NULL OR m.to_date > CURRENT_DATE)
+      AND vdr.active = TRUE
     GROUP BY m.user_istid
   ) user_teams ON u.istid = user_teams.user_istid
   ORDER BY
@@ -1456,6 +1468,8 @@ CREATE OR REPLACE FUNCTION neiist.add_email_verification(
   p_expires_at TIMESTAMPTZ
 ) RETURNS VOID AS $$
 BEGIN
+  DELETE FROM neiist.email_token WHERE istid = p_istid;
+
   INSERT INTO neiist.email_token (istid, email, token, expires_at)
   VALUES (p_istid, p_email, p_token, p_expires_at);
 END;
@@ -1602,7 +1616,7 @@ BEGIN
     m.from_date,
     m.to_date,
     CASE
-      WHEN m.to_date IS NULL OR m.to_date > CURRENT_DATE THEN TRUE
+      WHEN m.from_date <= CURRENT_DATE AND (m.to_date IS NULL OR m.to_date > CURRENT_DATE) THEN TRUE
       ELSE FALSE
     END AS active
   FROM neiist.membership m
@@ -1727,7 +1741,7 @@ BEGIN
     m.from_date,
     m.to_date,
     CASE
-      WHEN m.to_date IS NULL OR m.to_date > CURRENT_DATE THEN TRUE
+      WHEN m.from_date <= CURRENT_DATE AND (m.to_date IS NULL OR m.to_date > CURRENT_DATE) THEN TRUE
       ELSE FALSE
     END AS active
   FROM neiist.membership m
@@ -3779,12 +3793,12 @@ BEGIN
     m.role_name::TEXT,
     m.from_date,
     m.to_date,
-    (m.to_date IS NULL OR m.to_date > CURRENT_DATE) AS active
+    (m.from_date <= CURRENT_DATE AND (m.to_date IS NULL OR m.to_date > CURRENT_DATE)) AS active
   FROM neiist.membership m
   JOIN neiist.users u ON m.user_istid = u.istid
   LEFT JOIN neiist.departments d ON m.department_name = d.name
   WHERE m.user_istid = p_istid
-    AND (NOT p_active_only OR (m.to_date IS NULL OR m.to_date > CURRENT_DATE))
+    AND (NOT p_active_only OR (m.from_date <= CURRENT_DATE AND (m.to_date IS NULL OR m.to_date > CURRENT_DATE)))
   ORDER BY m.from_date DESC;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
@@ -3819,6 +3833,7 @@ BEGIN
   IF EXISTS (
     SELECT 1 FROM neiist.membership
     WHERE user_istid = p_istid
+      AND from_date <= CURRENT_DATE
       AND (to_date IS NULL OR to_date > CURRENT_DATE)
   ) THEN
     RAISE EXCEPTION 'Cannot delete user with active membership';
@@ -3833,6 +3848,15 @@ BEGIN
   DELETE FROM neiist.email_token WHERE istid = p_istid;
   DELETE FROM neiist.activities_sign_up WHERE user_istid = p_istid;
   DELETE FROM neiist.game_score WHERE user_istid = p_istid;
+  DELETE FROM neiist.votes v
+  USING neiist.voting_sessions vs
+  WHERE v.session_id = vs.id
+    AND v.voter_istid = p_istid
+    AND vs.status <> 'finished';
+  UPDATE neiist.aoc_accounts
+  SET user_istid = NULL,
+      updated_at = NOW()
+  WHERE user_istid = p_istid;
 
   UPDATE neiist.orders o
   SET user_istid = NULL,
@@ -4625,6 +4649,29 @@ BEGIN
   ON CONFLICT (aoc_id) DO UPDATE
     SET user_istid = EXCLUDED.user_istid,
         updated_at = NOW();
+END;
+$$;
+
+-- Atomically link Advent of Code account and sign up to the active AoC activity
+CREATE OR REPLACE FUNCTION neiist.sign_up_aoc(
+  p_user_istid VARCHAR(10),
+  p_aoc_id INTEGER,
+  p_year SMALLINT,
+  p_event_id TEXT
+) RETURNS TABLE (
+  ticket_code TEXT,
+  qr_signature TEXT
+) LANGUAGE plpgsql SECURITY DEFINER AS $$
+BEGIN
+  PERFORM neiist.link_aoc_account(p_user_istid, p_aoc_id, p_year);
+  RETURN QUERY
+    SELECT * FROM neiist.sign_up_to_activity(
+      p_event_id,
+      p_user_istid,
+      NULL,
+      jsonb_build_object('aoc_id', p_aoc_id),
+      NULL
+    );
 END;
 $$;
 

@@ -58,7 +58,10 @@ INSERT INTO neiist.role_permissions (department_name, role_name, permission_name
 SELECT vdr.department_name, vdr.role_name, unnest(ARRAY[
   'departments:read', 'roles:read', 'memberships:read',
   'memberships:write_dept', 'photos:write_dept',
-  'orders:read', 'orders:read_customer', 'voting:read'
+  'shop:read', 'shop:write', 'pos:access', 'pos:manage', 'pos:guest_checkout',
+  'orders:read', 'orders:read_customer', 'orders:create', 'orders:write', 'orders:deliver', 'orders:override',
+  'voting:read',
+  'events:read', 'events:write', 'events:checkin'
 ]::neiist.permission_enum[])
 FROM neiist.valid_department_roles vdr
 WHERE vdr.access_label = 'coordinator'

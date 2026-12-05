@@ -26,6 +26,7 @@ tar -xzf "$TARBALL_PATH" -C "$APP_DIR"
 echo "🔗 Linking persistent shared storage and environment..."
 SHARED_STAGING_DIR=/home/neiist/shared-staging
 mkdir -p "$SHARED_STAGING_DIR/data/products"
+mkdir -p "$SHARED_STAGING_DIR/data/voting"
 mkdir -p "$SHARED_STAGING_DIR/data/user_photos"
 mkdir -p "$SHARED_STAGING_DIR/data/fenix_cache"
 
