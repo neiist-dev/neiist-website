@@ -1,5 +1,30 @@
 # neiist
 
+## [4.17.0](https://github.com/neiist-dev/neiist-website/compare/v4.16.1...v4.17.0) (2026-12-05)
+
+
+### Features
+
+* **db:** use pgcrypto and enforce signature on activity ticket ([2b7d6c9](https://github.com/neiist-dev/neiist-website/commit/2b7d6c9efa5c0cdeacda7141053c96088bf1c54b))
+* **ui:** add header actions slot to Modal and tabular-nums to Badge ([3256266](https://github.com/neiist-dev/neiist-website/commit/32562661223fafb9841b7eee3fa70f2738245908))
+
+
+### Bug Fixes
+
+* **activities:** enforce paid ticket guards, member auth, and sanitize excel ([46e972c](https://github.com/neiist-dev/neiist-website/commit/46e972cee26a40d6bf46a1efa7acdb639cfb9371))
+* **calendar:** secure ics calendar api, delete old google and m365 calendars ([3d6f013](https://github.com/neiist-dev/neiist-website/commit/3d6f013a11c815bbed1ea7b284b21d612876ca75))
+* **db:** drop p_allow_manual from check_in_activity ([b2086f7](https://github.com/neiist-dev/neiist-website/commit/b2086f78ae9dc057207ffb9d52b9e9a8020f81e8))
+* **dinner:** update dinner page to new activity format ([5d6a57d](https://github.com/neiist-dev/neiist-website/commit/5d6a57de643f3584e5bbc4170f657c9f453530b9))
+* **email:** use hosted png logo instead of inline svg ([86dc1f3](https://github.com/neiist-dev/neiist-website/commit/86dc1f33fdd0fa16693567fea9ad8615b072a6f0))
+* **email:** use inline svg logo in base email layout ([0acd636](https://github.com/neiist-dev/neiist-website/commit/0acd6366db1e5281015a562bf62d76cfc25ce9a1))
+* **events:** enforce login on ticket check-in, offline sync ([8300089](https://github.com/neiist-dev/neiist-website/commit/8300089d254b8aeff6ef9caa31c85e9d7c3d43a6))
+* harden CampusRunner scoring ([c44a891](https://github.com/neiist-dev/neiist-website/commit/c44a891e40d6447949e1eab963110b3862a7952b))
+* **pos:** add 10min checkout holds as on web checkout ([320c213](https://github.com/neiist-dev/neiist-website/commit/320c213e4d8cde279b47b4a69a10fdbb6985acbd))
+* **react:** new version does not need react import for types ([35dffad](https://github.com/neiist-dev/neiist-website/commit/35dffad1d78657fe4de186716c5587e6ae7cbc0d))
+* **ui:** remove react import as no longer needed by new react jsx ([08a5f48](https://github.com/neiist-dev/neiist-website/commit/08a5f48d631b9398696c9c9947173d7b9d91112c))
+* **user:** version user photo URLs by content hash  ([2a82833](https://github.com/neiist-dev/neiist-website/commit/2a82833bb67450eca75b2493120ec116dbd38f70))
+* **voting:** sessions respect GPDR, SSE and image upload security hardened ([298a384](https://github.com/neiist-dev/neiist-website/commit/298a384d61def1f4ed3137ffd7d8235d6b7c94f2))
+
 ## [4.16.1](https://github.com/neiist-dev/neiist-website/compare/v4.16.0...v4.16.1) (2026-12-01)
 
 
