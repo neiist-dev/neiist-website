@@ -80,14 +80,15 @@ export function renderEmailMarkdownToHtml(
   processed = escapeHtml(processed);
   processed = processed.replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>");
   processed = processed.replace(/\*(.*?)\*/g, "<em>$1</em>");
-  processed = processed.replace(
-    /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
-    '<a href="$2" style="color: #2863FD; text-decoration: underline;" target="_blank" rel="noopener noreferrer">$1</a>'
-  );
-  processed = processed.replace(
-    /(^|[^"'])(https?:\/\/[^\s<]+)/g,
-    '$1<a href="$2" style="color: #2863FD; text-decoration: underline;" target="_blank" rel="noopener noreferrer">$2</a>'
-  );
+  const LINK_ATTRS =
+    'style="color: #2863FD; text-decoration: underline;" target="_blank" rel="noopener noreferrer"';
+  const LINKS =
+    /\[([^\]]+)\]\((https?:\/\/[^\s)<>"']+)\)|(https?:\/\/(?:(?!&(?:quot|lt|gt|#39);)[^\s<>"'])*[^\s<>"'.,;:!?)])/g;
+
+  processed = processed.replace(LINKS, (_, text, mdUrl, bareUrl) => {
+    const url = mdUrl ?? bareUrl;
+    return `<a href="${url}" ${LINK_ATTRS}>${text ?? url}</a>`;
+  });
   processed = processed.replace(/\n/g, "<br />");
 
   return renderBaseEmailLayout({ content: processed });

@@ -1,6 +1,7 @@
 import fs from "fs/promises";
 import path from "path";
 import crypto from "crypto";
+import sharp from "sharp";
 import { NextResponse } from "next/server";
 import { getUserNoCache, updateUser } from "@/lib/db/repositories/user.repository";
 
@@ -31,17 +32,28 @@ const exists = (filePath: string) =>
     () => false
   );
 
-/** Validate size and format, returns the raw bytes and extension. */
+/** Validate size/format and strip EXIF/GPS metadata via sharp. */
 async function parseImage(input: File | Buffer, maxSizeBytes: number) {
-  const buffer = input instanceof File ? Buffer.from(await input.arrayBuffer()) : input;
+  const rawBuffer = input instanceof File ? Buffer.from(await input.arrayBuffer()) : input;
 
-  if (buffer.length > maxSizeBytes)
+  if (rawBuffer.length > maxSizeBytes)
     throw new ImageUploadError(`The size limit is ${maxSizeBytes / 1024 / 1024}MB`);
 
-  const extension = detectExtension(buffer);
+  const extension = detectExtension(rawBuffer);
   if (!extension) throw new ImageUploadError("Only JPG, JPEG, PNG, WEBP image formats are allowed");
 
-  return { buffer, extension };
+  try {
+    const pipeline = sharp(rawBuffer).rotate();
+    const buffer =
+      extension === ".png"
+        ? await pipeline.png().toBuffer()
+        : extension === ".webp"
+          ? await pipeline.webp({ quality: 90 }).toBuffer()
+          : await pipeline.jpeg({ quality: 90 }).toBuffer();
+    return { buffer, extension };
+  } catch {
+    throw new ImageUploadError("Invalid or corrupted image file");
+  }
 }
 
 /**
@@ -159,7 +171,9 @@ export function createImageStore({
     }
 
     const newPath = path.join(dir, `${id}${extension}`);
-    await fs.writeFile(newPath, buffer);
+    const tmpPath = `${newPath}.${crypto.randomUUID()}.tmp`;
+    await fs.writeFile(tmpPath, buffer);
+    await fs.rename(tmpPath, newPath);
 
     if (existing && existing.fullPath !== newPath) await fs.rm(existing.fullPath, { force: true });
 
