@@ -130,7 +130,12 @@ async function AboutUsContent({ params, searchParams }: PageProps) {
     }
   );
 
-  const uniqueIstids = [...new Set(memberships.map((m) => m.userNumber))];
+  const visibleMembers = sortedDepartmentsWithMembers.flatMap((department) =>
+    (roleOrders[department.name] ?? []).flatMap(
+      (roleName) => membersByDepartmentAndRole[department.name]?.[roleName] ?? []
+    )
+  );
+  const uniqueIstids = [...new Set(visibleMembers.map((m) => m.userNumber))];
 
   return (
     <section className={styles.page}>

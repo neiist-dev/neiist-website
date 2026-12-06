@@ -47,7 +47,8 @@ interface RolesTabProps {
   currentAcademicYear?: string;
   selectedYear?: string;
   memberships?: Membership[];
-  canManageRoles: boolean;
+  canWriteRoles: boolean;
+  canDeleteRoles: boolean;
   dict: Dictionary;
 }
 
@@ -55,7 +56,8 @@ export default function RolesTab({
   departments,
   initialRoles,
   initialRolePositions = {},
-  canManageRoles,
+  canWriteRoles,
+  canDeleteRoles,
   dict,
 }: RolesTabProps) {
   const router = useRouter();
@@ -219,7 +221,7 @@ export default function RolesTab({
           return (
             <div className={styles.orderControls} onClick={(event) => event.stopPropagation()}>
               <span className={styles.rankBadge}>{pos != null ? `#${pos}` : "—"}</span>
-              {canManageRoles && (
+              {canWriteRoles && (
                 <>
                   <Button
                     variant="ghost"
@@ -302,7 +304,7 @@ export default function RolesTab({
       sortedAndFilteredRoles,
       selectedDept,
       search,
-      canManageRoles,
+      canWriteRoles,
       moveHierarchy,
       rDict,
     ]
@@ -314,7 +316,7 @@ export default function RolesTab({
         <DropdownMenu.Item icon={<FiSliders size={14} />} onClick={() => setPermsTargetRole(row)}>
           {rDict.manage_permissions}
         </DropdownMenu.Item>
-        {canManageRoles && row.active && (
+        {canWriteRoles && row.active && (
           <DropdownMenu.Item
             icon={<FiTrash2 size={14} />}
             destructive
@@ -322,27 +324,31 @@ export default function RolesTab({
             {rDict.deactivate_role}
           </DropdownMenu.Item>
         )}
-        {canManageRoles && !row.active && (
+        {!row.active && (canWriteRoles || canDeleteRoles) && (
           <>
-            <DropdownMenu.Item
-              icon={<FiRotateCcw size={14} />}
-              onClick={() => {
-                Alert.info(rDict.reactivate_hint);
-              }}>
-              {rDict.reactivate_role}
-            </DropdownMenu.Item>
-            <DropdownMenu.Divider />
-            <DropdownMenu.Item
-              icon={<FiTrash2 size={14} />}
-              destructive
-              onClick={() => setPendingRemove({ role: row, permanent: true })}>
-              {rDict.delete_role}
-            </DropdownMenu.Item>
+            {canWriteRoles && (
+              <DropdownMenu.Item
+                icon={<FiRotateCcw size={14} />}
+                onClick={() => {
+                  Alert.info(rDict.reactivate_hint);
+                }}>
+                {rDict.reactivate_role}
+              </DropdownMenu.Item>
+            )}
+            {canWriteRoles && canDeleteRoles && <DropdownMenu.Divider />}
+            {canDeleteRoles && (
+              <DropdownMenu.Item
+                icon={<FiTrash2 size={14} />}
+                destructive
+                onClick={() => setPendingRemove({ role: row, permanent: true })}>
+                {rDict.delete_role}
+              </DropdownMenu.Item>
+            )}
           </>
         )}
       </>
     ),
-    [canManageRoles, rDict]
+    [canWriteRoles, canDeleteRoles, rDict]
   );
 
   return (
@@ -377,7 +383,7 @@ export default function RolesTab({
           />
         </div>
 
-        {canManageRoles && (
+        {canWriteRoles && (
           <div className={styles.actionGroup}>
             <Button
               variant="solid"
@@ -428,7 +434,7 @@ export default function RolesTab({
         <RolePermissionsModal
           role={permsTargetRole}
           departmentName={selectedDept}
-          canManage={canManageRoles}
+          canManage={canWriteRoles}
           onClose={() => setPermsTargetRole(null)}
           onSaved={(deptName, roleName, newPermissions, accessLabel) => {
             setAllRoles((prev) =>

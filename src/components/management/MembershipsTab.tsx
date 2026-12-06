@@ -60,7 +60,8 @@ interface MembershipsTabProps {
   roles?: RoleItem[];
   rolePositions?: Record<string, number>;
   canManageMemberships: boolean;
-  canManagePhotos?: boolean;
+  canDeleteMemberships: boolean;
+  canManagePhotos: boolean;
   coordinatorDepartments: string[];
   dict: Dictionary;
 }
@@ -74,7 +75,8 @@ export default function MembershipsTab({
   roles = [],
   rolePositions = {},
   canManageMemberships,
-  canManagePhotos = false,
+  canDeleteMemberships,
+  canManagePhotos,
   coordinatorDepartments,
   dict,
 }: MembershipsTabProps) {
@@ -343,9 +345,9 @@ export default function MembershipsTab({
             {mDict.conclude_mandate}
           </DropdownMenu.Item>
         )}
-        {canManageMemberships && (
+        {canDeleteMemberships && (
           <>
-            <DropdownMenu.Divider />
+            {(canManageMemberships || canManagePhotos) && <DropdownMenu.Divider />}
             <DropdownMenu.Item
               icon={<FiTrash2 size={14} />}
               destructive
@@ -356,7 +358,7 @@ export default function MembershipsTab({
         )}
       </>
     ),
-    [canManageMemberships, canManagePhotos, isUploadingPhoto, mDict]
+    [canManageMemberships, canDeleteMemberships, canManagePhotos, isUploadingPhoto, mDict]
   );
 
   return (
@@ -444,6 +446,7 @@ export default function MembershipsTab({
           membership={selectedMembership}
           selectedYear={selectedYear}
           canManage={canManageMemberships}
+          canDelete={canDeleteMemberships}
           canManagePhotos={canManagePhotos}
           roles={roles}
           onPhotoUpdated={handlePhotoUpdated}

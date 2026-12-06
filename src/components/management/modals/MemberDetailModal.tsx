@@ -26,7 +26,8 @@ interface MemberDetailModalProps {
   membership: Membership | null;
   selectedYear: string;
   canManage: boolean;
-  canManagePhotos?: boolean;
+  canDelete: boolean;
+  canManagePhotos: boolean;
   roles?: RoleItem[];
   onPhotoUpdated?: (_userNumber: string, _photoUrl: string) => void;
   onClose: () => void;
@@ -39,7 +40,8 @@ export default function MemberDetailModal({
   membership,
   selectedYear: _selectedYear,
   canManage,
-  canManagePhotos = false,
+  canDelete,
+  canManagePhotos,
   roles,
   onPhotoUpdated,
   onClose,
@@ -251,7 +253,7 @@ export default function MemberDetailModal({
                             {m.startDate} &rarr; {m.endDate || mDict.present}
                           </span>
                         </div>
-                        {canManage && (
+                        {(canManage || canDelete) && (
                           <DropdownMenu>
                             <DropdownMenu.Trigger>
                               <button
@@ -263,18 +265,22 @@ export default function MemberDetailModal({
                               </button>
                             </DropdownMenu.Trigger>
                             <DropdownMenu.Content align="end" mobileTitle={mDict.options_title}>
-                              <DropdownMenu.Item
-                                icon={<FiCalendar size={14} />}
-                                onClick={() => onConclude(m)}>
-                                {mDict.conclude_mandate}
-                              </DropdownMenu.Item>
-                              <DropdownMenu.Divider />
-                              <DropdownMenu.Item
-                                icon={<FiTrash2 size={14} />}
-                                destructive
-                                onClick={() => onDelete(m)}>
-                                {mDict.delete_mandate}
-                              </DropdownMenu.Item>
+                              {canManage && (
+                                <DropdownMenu.Item
+                                  icon={<FiCalendar size={14} />}
+                                  onClick={() => onConclude(m)}>
+                                  {mDict.conclude_mandate}
+                                </DropdownMenu.Item>
+                              )}
+                              {canManage && canDelete && <DropdownMenu.Divider />}
+                              {canDelete && (
+                                <DropdownMenu.Item
+                                  icon={<FiTrash2 size={14} />}
+                                  destructive
+                                  onClick={() => onDelete(m)}>
+                                  {mDict.delete_mandate}
+                                </DropdownMenu.Item>
+                              )}
                             </DropdownMenu.Content>
                           </DropdownMenu>
                         )}
@@ -307,7 +313,7 @@ export default function MemberDetailModal({
                             {hm.startDate} &rarr; {hm.endDate || mDict.concluded_badge}
                           </span>
                         </div>
-                        {canManage && (
+                        {canDelete && (
                           <DropdownMenu>
                             <DropdownMenu.Trigger>
                               <button

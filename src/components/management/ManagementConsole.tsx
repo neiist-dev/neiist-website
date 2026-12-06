@@ -63,17 +63,18 @@ export default function ManagementConsole({
     hasPermission(currentUser, "memberships:write_global") ||
     hasPermission(currentUser, "memberships:write_dept");
 
+  const canDeleteMemberships = hasPermission(currentUser, "memberships:delete");
+
   const canManagePhotos =
     canManageMemberships ||
     hasPermission(currentUser, "photos:write_global") ||
     hasPermission(currentUser, "photos:write_dept");
 
-  const canManageDepartments =
-    hasPermission(currentUser, "departments:write") ||
-    hasPermission(currentUser, "departments:delete");
+  const canWriteDepartments = hasPermission(currentUser, "departments:write");
+  const canDeleteDepartments = hasPermission(currentUser, "departments:delete");
 
-  const canManageRoles =
-    hasPermission(currentUser, "roles:write") || hasPermission(currentUser, "roles:delete");
+  const canWriteRoles = hasPermission(currentUser, "roles:write");
+  const canDeleteRoles = hasPermission(currentUser, "roles:delete");
 
   const canManageUsers = hasPermission(currentUser, "users:write");
 
@@ -85,7 +86,8 @@ export default function ManagementConsole({
     router.replace(`?${params.toString()}`, { scroll: false });
   };
 
-  const isCoordOnly = !canManageDepartments && !canManageRoles;
+  const isCoordOnly =
+    !canWriteDepartments && !canDeleteDepartments && !canWriteRoles && !canDeleteRoles;
 
   const tabs: TabItem[] = useMemo(() => {
     const items: TabItem[] = [];
@@ -115,6 +117,7 @@ export default function ManagementConsole({
             roles={roles}
             rolePositions={rolePositions}
             canManageMemberships={canManageMemberships}
+            canDeleteMemberships={canDeleteMemberships}
             canManagePhotos={canManagePhotos}
             coordinatorDepartments={coordinatorDepartments}
             dict={dict}
@@ -137,7 +140,8 @@ export default function ManagementConsole({
             teams={teams}
             adminBodies={adminBodies}
             departments={departments}
-            canManageDepartments={canManageDepartments}
+            canWriteDepartments={canWriteDepartments}
+            canDeleteDepartments={canDeleteDepartments}
             dict={dict}
           />
         ),
@@ -162,7 +166,8 @@ export default function ManagementConsole({
             currentAcademicYear={currentAcademicYear}
             selectedYear={selectedYear}
             memberships={memberships}
-            canManageRoles={canManageRoles}
+            canWriteRoles={canWriteRoles}
+            canDeleteRoles={canDeleteRoles}
             dict={dict}
           />
         ),
@@ -201,13 +206,16 @@ export default function ManagementConsole({
     roles,
     rolePositions,
     canManageMemberships,
+    canDeleteMemberships,
     canManagePhotos,
     coordinatorDepartments,
     dict,
     teams,
     adminBodies,
-    canManageDepartments,
-    canManageRoles,
+    canWriteDepartments,
+    canDeleteDepartments,
+    canWriteRoles,
+    canDeleteRoles,
     totalUsers,
     canManageUsers,
     isCoordOnly,

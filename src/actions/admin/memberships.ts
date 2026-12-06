@@ -12,7 +12,7 @@ import {
 } from "@/lib/db/repositories/team.repository";
 import { getUser } from "@/lib/db/repositories/user.repository";
 import type { Membership } from "@/types/memberships";
-import type { User, UserProfile } from "@/types/user";
+import { toUserProfile, type User, type UserProfile } from "@/types/user";
 
 async function assertCanManageMembership(
   user: User,
@@ -138,18 +138,7 @@ export async function getMemberHistoryAction(istid: string): Promise<{
     getUserMemberships(istid, false),
   ]);
 
-  const user: UserProfile | null = fullUser
-    ? {
-        istid: fullUser.istid,
-        name: fullUser.name,
-        email: fullUser.email,
-        alternativeEmail: fullUser.alternativeEmail,
-        neiistEmail: fullUser.neiistEmail,
-        phone: fullUser.phone,
-        courses: fullUser.courses,
-        photo: fullUser.photo,
-      }
-    : null;
+  const user: UserProfile | null = fullUser ? toUserProfile(fullUser) : null;
 
   return { user, memberships };
 }

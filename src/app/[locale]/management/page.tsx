@@ -51,10 +51,25 @@ async function ManagementContent({ params, searchParams }: PageProps) {
     { match: "any" }
   );
 
-  const canAccessUsers =
-    hasPermission(user, "users:read") ||
-    hasPermission(user, "users:write") ||
-    hasPermission(user, "users:delete");
+  const canAccessUsers = hasPermission(user, ["users:read", "users:write", "users:delete"], {
+    match: "any",
+  });
+  const canAccessMemberships = hasPermission(
+    user,
+    [
+      "memberships:read",
+      "memberships:write_dept",
+      "memberships:write_global",
+      "memberships:delete",
+      "photos:write_dept",
+      "photos:write_global",
+    ],
+    { match: "any" }
+  );
+
+  const canAccessRoles = hasPermission(user, ["roles:read", "roles:write", "roles:delete"], {
+    match: "any",
+  });
 
   const currentAcademicYear = getCurrentAcademicYear();
   const dbYears = await getAcademicYears();
@@ -74,8 +89,8 @@ async function ManagementContent({ params, searchParams }: PageProps) {
     getAllTeams(),
     getAllAdminBodies(),
     getAllDepartments(),
-    getMembershipsForAcademicYear(selectedYear),
-    getAllDepartmentRoles(),
+    canAccessMemberships ? getMembershipsForAcademicYear(selectedYear) : Promise.resolve([]),
+    canAccessRoles || canAccessMemberships ? getAllDepartmentRoles() : Promise.resolve([]),
     getDepartmentMemberCounts(),
   ]);
 

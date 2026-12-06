@@ -55,7 +55,8 @@ interface DepartmentsTabProps {
     display_order?: number | null;
     totalMemberCount?: number;
   }[];
-  canManageDepartments: boolean;
+  canWriteDepartments: boolean;
+  canDeleteDepartments: boolean;
   dict: Dictionary;
 }
 
@@ -63,7 +64,8 @@ export default function DepartmentsTab({
   teams: initialTeams,
   adminBodies: initialBodies,
   departments: initialDepartments,
-  canManageDepartments,
+  canWriteDepartments,
+  canDeleteDepartments,
   dict,
 }: DepartmentsTabProps) {
   const router = useRouter();
@@ -202,7 +204,6 @@ export default function DepartmentsTab({
             department.name === dept.name ? { ...department, active: true } : department
           )
         );
-        setOrderedDeptNames((prev) => [...prev, dept.name]);
       } else if (type === "delete") {
         await deleteDepartmentAction(dept.name);
         Alert.success(tDict.dept_deleted.replace("{name}", dept.name));
@@ -239,7 +240,7 @@ export default function DepartmentsTab({
           return (
             <div className={styles.orderControls} onClick={(event) => event.stopPropagation()}>
               <span className={styles.rankBadge}>{orderDisplay}</span>
-              {canManageDepartments && (
+              {canWriteDepartments && (
                 <>
                   <Button
                     variant="ghost"
@@ -296,7 +297,7 @@ export default function DepartmentsTab({
         ),
       },
     ],
-    [orderedDeptNames, canManageDepartments, search, moveOrder, tDict]
+    [orderedDeptNames, canWriteDepartments, search, moveOrder, tDict]
   );
 
   const renderDepartmentActions = useCallback(
@@ -307,7 +308,7 @@ export default function DepartmentsTab({
           onClick={() => setSelectedDepartment(row)}>
           {tDict.view_details}
         </DropdownMenu.Item>
-        {canManageDepartments && row.active && (
+        {canWriteDepartments && row.active && (
           <DropdownMenu.Item
             icon={<FiTrash2 size={14} />}
             destructive
@@ -315,25 +316,29 @@ export default function DepartmentsTab({
             {tDict.deactivate}
           </DropdownMenu.Item>
         )}
-        {canManageDepartments && !row.active && (
+        {!row.active && (canWriteDepartments || canDeleteDepartments) && (
           <>
-            <DropdownMenu.Item
-              icon={<FiRotateCcw size={14} />}
-              onClick={() => setPendingAction({ dept: row, type: "reactivate" })}>
-              {tDict.reactivate}
-            </DropdownMenu.Item>
-            <DropdownMenu.Divider />
-            <DropdownMenu.Item
-              icon={<FiTrash2 size={14} />}
-              destructive
-              onClick={() => setPendingAction({ dept: row, type: "delete" })}>
-              {tDict.delete}
-            </DropdownMenu.Item>
+            {canWriteDepartments && (
+              <DropdownMenu.Item
+                icon={<FiRotateCcw size={14} />}
+                onClick={() => setPendingAction({ dept: row, type: "reactivate" })}>
+                {tDict.reactivate}
+              </DropdownMenu.Item>
+            )}
+            {canWriteDepartments && canDeleteDepartments && <DropdownMenu.Divider />}
+            {canDeleteDepartments && (
+              <DropdownMenu.Item
+                icon={<FiTrash2 size={14} />}
+                destructive
+                onClick={() => setPendingAction({ dept: row, type: "delete" })}>
+                {tDict.delete}
+              </DropdownMenu.Item>
+            )}
           </>
         )}
       </>
     ),
-    [canManageDepartments, tDict]
+    [canWriteDepartments, canDeleteDepartments, tDict]
   );
 
   return (
@@ -356,7 +361,7 @@ export default function DepartmentsTab({
           />
         </div>
 
-        {canManageDepartments && (
+        {canWriteDepartments && (
           <div className={styles.actionGroup}>
             <Button
               variant="solid"
@@ -393,7 +398,7 @@ export default function DepartmentsTab({
         <DepartmentDetailsModal
           department={selectedDepartment}
           rank={selectedDeptRank}
-          canManage={canManageDepartments}
+          canManage={canWriteDepartments}
           onClose={() => setSelectedDepartment(null)}
           onUpdated={(name, desc) => {
             setDepartments((prev) =>
