@@ -4,6 +4,8 @@ out/
 dist/
 build/
 coverage/
+playwright-report/
+test-results/
 .git/
 *.md
 *.yml
