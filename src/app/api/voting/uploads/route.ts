@@ -7,7 +7,10 @@ export async function POST(req: NextRequest) {
   if (auth.error) return auth.error;
 
   try {
-    const files = (await req.formData()).getAll("files") as File[];
+    const rawEntries = (await req.formData()).getAll("files");
+    const files = rawEntries.filter(
+      (entry): entry is File => entry instanceof File && entry.size > 0
+    );
     if (files.length === 0)
       return NextResponse.json({ error: "No files provided" }, { status: 400 });
 

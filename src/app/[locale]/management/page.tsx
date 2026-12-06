@@ -1,6 +1,5 @@
 import { Suspense } from "react";
-import { redirect } from "next/navigation";
-import { requireUser } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/security/permissions";
 import { Membership } from "@/types/memberships";
 import { getAllUsers } from "@/lib/db/repositories/user.repository";
@@ -26,24 +25,51 @@ interface PageProps {
 }
 
 async function ManagementContent({ params, searchParams }: PageProps) {
-  const { user } = await requireUser();
-  const canAccessManagement =
-    hasPermission(user, "departments:read") ||
-    hasPermission(user, "roles:read") ||
-    hasPermission(user, "memberships:read") ||
-    hasPermission(user, "memberships:write_dept") ||
-    hasPermission(user, "memberships:write_global") ||
-    hasPermission(user, "photos:read") ||
-    hasPermission(user, "photos:write_dept") ||
-    hasPermission(user, "photos:write_global") ||
-    hasPermission(user, "users:read");
-
-  if (!canAccessManagement) redirect("/unauthorized");
-
   const { locale: rawLocale } = await params;
   const locale = isValidLocale(rawLocale) ? rawLocale : defaultLocale;
   const dict = getDictionary(locale);
   const { tab, year } = await searchParams;
+
+  const { user } = await requirePermission(
+    [
+      "departments:read",
+      "departments:write",
+      "departments:delete",
+      "roles:read",
+      "roles:write",
+      "roles:delete",
+      "memberships:read",
+      "memberships:write_dept",
+      "memberships:write_global",
+      "memberships:delete",
+      "photos:write_dept",
+      "photos:write_global",
+      "users:read",
+      "users:write",
+      "users:delete",
+    ],
+    { match: "any" }
+  );
+
+  const canAccessUsers = hasPermission(user, ["users:read", "users:write", "users:delete"], {
+    match: "any",
+  });
+  const canAccessMemberships = hasPermission(
+    user,
+    [
+      "memberships:read",
+      "memberships:write_dept",
+      "memberships:write_global",
+      "memberships:delete",
+      "photos:write_dept",
+      "photos:write_global",
+    ],
+    { match: "any" }
+  );
+
+  const canAccessRoles = hasPermission(user, ["roles:read", "roles:write", "roles:delete"], {
+    match: "any",
+  });
 
   const currentAcademicYear = getCurrentAcademicYear();
   const dbYears = await getAcademicYears();
@@ -59,12 +85,12 @@ async function ManagementContent({ params, searchParams }: PageProps) {
     Awaited<ReturnType<typeof getAllDepartmentRoles>>,
     Awaited<ReturnType<typeof getDepartmentMemberCounts>>,
   ] = await Promise.all([
-    getAllUsers(),
+    canAccessUsers ? getAllUsers() : Promise.resolve([]),
     getAllTeams(),
     getAllAdminBodies(),
     getAllDepartments(),
-    getMembershipsForAcademicYear(selectedYear),
-    getAllDepartmentRoles(),
+    canAccessMemberships ? getMembershipsForAcademicYear(selectedYear) : Promise.resolve([]),
+    canAccessRoles || canAccessMemberships ? getAllDepartmentRoles() : Promise.resolve([]),
     getDepartmentMemberCounts(),
   ]);
 

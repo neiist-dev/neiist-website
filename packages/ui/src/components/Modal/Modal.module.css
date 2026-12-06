@@ -20,8 +20,8 @@
   animation: fadeIn 0.2s ease-out;
 }
 
-.dialogClosing::backdrop {
-  animation: fadeOut 0.2s ease-in forwards !important;
+.dialog.dialogClosing::backdrop {
+  animation: fadeOut 0.2s ease-in forwards;
 }
 
 .dialog:not(.dialogClosing):has(~ .dialog[open]:not(.dialogClosing)) {
@@ -74,7 +74,7 @@
 
 .dragHandlePill {
   width: 36px;
-  height: 4.5px;
+  height: 5px;
   border-radius: var(--ui-radius-full);
   background-color: var(--ui-border);
   transition: background-color 0.15s ease;
@@ -122,6 +122,15 @@
   flex-direction: column;
   gap: 0.5rem;
   flex: 1;
+  min-inline-size: 0;
+}
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+  margin-inline-start: auto;
 }
 
 .titleRow {
@@ -215,7 +224,11 @@
   }
 
   .header {
-    padding: 0.5rem 1.25rem 0;
+    padding: 1.25rem 1.25rem 0;
+  }
+
+  .dragHandleBar + .header {
+    padding-top: 0.5rem;
   }
 
   .body {

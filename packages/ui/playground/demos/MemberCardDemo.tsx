@@ -1,4 +1,4 @@
-import React from "react";
+import { PageHeader } from "../components/PageHeader";
 import { DemoCard } from "../components/DemoCard";
 import { MemberCard, DetailCard, Badge, DropdownMenu } from "@neiist/ui";
 import { FiMoreVertical, FiUserCheck, FiFileText, FiTrash2, FiEdit2 } from "react-icons/fi";
@@ -11,7 +11,13 @@ const MEMBERS = [
     username: "raposo",
     githubUrl: "https://github.com/miguelraposo",
     linkedinUrl: "https://linkedin.com/in/miguel-raposo",
-    image: "https://avatars.githubusercontent.com/u/10000000?v=4",
+    image: (
+      <img
+        src="https://avatars.githubusercontent.com/u/10000000?v=4"
+        alt="Miguel Raposo"
+        loading="lazy"
+      />
+    ),
   },
   {
     name: "Inês Pereira",
@@ -19,13 +25,24 @@ const MEMBERS = [
     username: "inespereira",
     githubUrl: "https://github.com",
     linkedinUrl: "https://linkedin.com",
-    image: "https://avatars.githubusercontent.com/u/20000000?v=4",
+    image: (
+      <img
+        src="https://avatars.githubusercontent.com/u/20000000?v=4"
+        alt="Inês Pereira"
+        loading="lazy"
+      />
+    ),
   },
 ];
 
 export const MemberCardDemo = () => {
   return (
     <>
+      <PageHeader
+        title="MemberCard"
+        description="Documentation and examples for the MemberCard and DetailCard components."
+      />
+
       <DemoCard
         title="MemberCard"
         description="Exact visual styling from about-us with interactive social overlay on hover.">
@@ -40,11 +57,16 @@ export const MemberCardDemo = () => {
         title="DetailCard (Membros Ativos & Ex-Membros)"
         description="Administrative cards with custom Action Dropdown menus and membership role history.">
         <div className={styles.cardsLayout}>
-          {/* Active Member Card (Matching Image 5) */}
           <DetailCard
             title="Inês Figueiredo Caldeira Belo Cachola"
             identifier="ist1106953"
-            image="https://avatars.githubusercontent.com/u/20000000?v=4"
+            image={
+              <img
+                src="https://avatars.githubusercontent.com/u/20000000?v=4"
+                alt="Inês Figueiredo Caldeira Belo Cachola"
+                loading="lazy"
+              />
+            }
             actions={
               <DropdownMenu>
                 <DropdownMenu.Trigger>
@@ -85,12 +107,17 @@ export const MemberCardDemo = () => {
             ]}
           />
 
-          {/* Ex-Member Card (Showing Past Roles & History Intervals) */}
           <DetailCard
             title="Rodrigo Santos"
             identifier="ist198421"
             badge={<Badge variant="danger">Ex-Membro</Badge>}
-            image="https://avatars.githubusercontent.com/u/30000000?v=4"
+            image={
+              <img
+                src="https://avatars.githubusercontent.com/u/30000000?v=4"
+                alt="Rodrigo Santos"
+                loading="lazy"
+              />
+            }
             actions={
               <DropdownMenu>
                 <DropdownMenu.Trigger>

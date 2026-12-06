@@ -15,6 +15,7 @@ export interface ModalProps extends Omit<React.ComponentPropsWithRef<"dialog">, 
   title?: React.ReactNode;
   subtitle?: React.ReactNode;
   badge?: React.ReactNode;
+  actions?: React.ReactNode;
   size?: ModalSize;
   children: React.ReactNode;
   className?: string;
@@ -28,6 +29,7 @@ export interface ModalHeaderProps extends Omit<React.ComponentPropsWithRef<"head
   title?: React.ReactNode;
   subtitle?: React.ReactNode;
   badge?: React.ReactNode;
+  actions?: React.ReactNode;
   onClose?: () => void;
   showCloseButton?: boolean;
   closeLabel?: string;
@@ -38,6 +40,7 @@ export function ModalHeader({
   title,
   subtitle,
   badge,
+  actions,
   onClose,
   showCloseButton = true,
   className,
@@ -64,6 +67,8 @@ export function ModalHeader({
       ) : (
         <>{children}</>
       )}
+
+      {actions && <div className={styles.headerActions}>{actions}</div>}
 
       {showCloseButton && onClose && (
         <button className={styles.closeBtn} onClick={onClose} aria-label={closeLabel} type="button">
@@ -100,6 +105,7 @@ export function ModalRoot({
   title,
   subtitle,
   badge,
+  actions,
   size = "md",
   children,
   className,
@@ -129,6 +135,8 @@ export function ModalRoot({
     }
   }
 
+  const isVisible = open || isClosing;
+
   useEffect(() => {
     setMounted(true);
   }, []);
@@ -139,10 +147,13 @@ export function ModalRoot({
 
     if (open) {
       if (!dialog.open) dialog.showModal();
-    } else if (isClosing && dialog.open) {
+      return;
+    }
+
+    if (isClosing) {
       const timer = setTimeout(() => {
-        setIsClosing(false);
         if (dialog.open) dialog.close();
+        setIsClosing(false);
       }, 200);
       return () => clearTimeout(timer);
     }
@@ -159,7 +170,7 @@ export function ModalRoot({
 
     dialog.addEventListener("cancel", handleCancel);
     return () => dialog.removeEventListener("cancel", handleCancel);
-  }, [onClose]);
+  }, [onClose, mounted, isVisible]);
 
   const handleBackdropClick = (event: React.MouseEvent<HTMLDialogElement>) => {
     event.stopPropagation();
@@ -253,9 +264,7 @@ export function ModalRoot({
     }
   };
 
-  if (!mounted || typeof document === "undefined") return null;
-
-  const isVisible = open || isClosing;
+  if (!mounted || typeof document === "undefined" || !isVisible) return null;
 
   return createPortal(
     <dialog
@@ -264,42 +273,41 @@ export function ModalRoot({
       data-closing={isClosing ? "" : undefined}
       onClick={handleBackdropClick}
       {...props}>
-      {isVisible && (
-        <div
-          ref={contentRef}
-          className={cn(
-            styles.content,
-            styles[`size-${size}`],
-            isClosing && styles.closing,
-            className
-          )}
-          onClick={(event) => event.stopPropagation()}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerEnd}
-          onPointerCancel={handlePointerEnd}>
-          {draggable && (
-            <div className={styles.dragHandleBar} aria-hidden="true">
-              <div className={styles.dragHandlePill} />
-            </div>
-          )}
-          {title || subtitle || badge ? (
-            <>
-              <ModalHeader
-                title={title}
-                subtitle={subtitle}
-                badge={badge}
-                onClose={onClose}
-                showCloseButton={showCloseButton}
-                closeLabel={closeLabel}
-              />
-              <ModalBody>{children}</ModalBody>
-            </>
-          ) : (
-            children
-          )}
-        </div>
-      )}
+      <div
+        ref={contentRef}
+        className={cn(
+          styles.content,
+          styles[`size-${size}`],
+          isClosing && styles.closing,
+          className
+        )}
+        onClick={(event) => event.stopPropagation()}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerEnd}
+        onPointerCancel={handlePointerEnd}>
+        {draggable && (
+          <div className={styles.dragHandleBar} aria-hidden="true">
+            <div className={styles.dragHandlePill} />
+          </div>
+        )}
+        {title || subtitle || badge || actions ? (
+          <>
+            <ModalHeader
+              title={title}
+              subtitle={subtitle}
+              badge={badge}
+              actions={actions}
+              onClose={onClose}
+              showCloseButton={showCloseButton}
+              closeLabel={closeLabel}
+            />
+            <ModalBody>{children}</ModalBody>
+          </>
+        ) : (
+          children
+        )}
+      </div>
     </dialog>,
     document.body
   );

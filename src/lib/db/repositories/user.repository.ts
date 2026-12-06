@@ -1,9 +1,10 @@
 import { User, dbUser, mapdbUserToUser } from "@/types/user";
 
 import { db_query } from "@/lib/db/connection";
-import { cacheTag, revalidateTag } from "next/cache";
+import { cacheLife, cacheTag, revalidateTag } from "next/cache";
 import { getUserMemberships, getAllDepartmentRoles } from "./team.repository";
 import { compareMandatePower } from "@/utils/membershipSortUtils";
+import { isValidPhone } from "@/utils/apiValidationUtils";
 
 export const createUser = async (user: Partial<User>): Promise<User | null> => {
   if (!user.istid || !user.name || !user.email) return null;
@@ -14,7 +15,7 @@ export const createUser = async (user: Partial<User>): Promise<User | null> => {
     [user.istid, user.name, user.email, user.alternativeEmail, user.phone, user.courses]
   );
   if (!newUser) return null;
-  const result = newUser ? mapdbUserToUser(newUser) : null;
+  const result = mapdbUserToUser(newUser);
   if (result) revalidateTag("users", "max");
   return result;
 };
@@ -22,25 +23,51 @@ export const createUser = async (user: Partial<User>): Promise<User | null> => {
 export const updateUser = async (istid: string, updates: Partial<User>): Promise<User | null> => {
   const {
     rows: [updatedUser],
-  } = await db_query<User>("SELECT * FROM neiist.update_user($1::VARCHAR(10), $2::JSONB)", [
+  } = await db_query<dbUser>("SELECT * FROM neiist.update_user($1::VARCHAR(10), $2::JSONB)", [
     istid,
     JSON.stringify(updates),
   ]);
   if (!updatedUser) return null;
-  const result = updatedUser ? mapdbUserToUser(updatedUser) : null;
-  if (result) revalidateTag("users", "max");
+  const result = mapdbUserToUser(updatedUser);
+  revalidateTag("users", "max");
+  if (updates.photo !== undefined) revalidateTag("memberships", "max");
+  if (updates.name !== undefined || updates.email !== undefined || updates.phone !== undefined)
+    revalidateTag("orders", "max");
+
   return result;
 };
 
-export const getUser = async (istid: string): Promise<User | null> => {
-  "use cache";
-  cacheTag("users", "memberships", "department_roles");
+export const getUserNoCache = async (istid: string): Promise<User | null> => {
   const {
     rows: [user],
   } = await db_query<dbUser>("SELECT * FROM neiist.get_user($1::VARCHAR(10))", [istid]);
   if (!user) return null;
+  return mapdbUserToUser(user);
+};
 
-  const memberships = await getUserMemberships(istid, true);
+export const syncUserPhone = async (
+  userIstid: string | null | undefined,
+  rawPhone: string | null | undefined
+): Promise<void> => {
+  const phone = rawPhone?.trim();
+  if (!userIstid || !phone || !isValidPhone(phone)) return;
+  try {
+    const targetUser = await getUserNoCache(userIstid);
+    if (targetUser && targetUser.phone !== phone) await updateUser(userIstid, { phone });
+  } catch (err) {
+    console.warn("[syncUserPhone] Failed to sync user phone:", err);
+  }
+};
+
+export const getUser = async (istid: string): Promise<User | null> => {
+  "use cache";
+  cacheTag("users", "memberships", "department_roles", "email_verifications");
+  const [user, memberships, pendingVerification] = await Promise.all([
+    getUserNoCache(istid),
+    getUserMemberships(istid, true),
+    getEmailVerificationByUser(istid),
+  ]);
+  if (!user) return null;
 
   let positionName: string | null = null;
   if (memberships.length > 0) {
@@ -50,7 +77,9 @@ export const getUser = async (istid: string): Promise<User | null> => {
   }
 
   return {
-    ...mapdbUserToUser(user),
+    ...user,
+    alternativeEmail: pendingVerification ? pendingVerification.email : user.alternativeEmail,
+    alternativeEmailVerified: !pendingVerification,
     positionName: positionName ?? undefined,
   };
 };
@@ -84,8 +113,6 @@ export const addEmailVerification = async (
 export const getEmailVerification = async (
   token: string
 ): Promise<{ istid: string; email: string; expires_at: string } | null> => {
-  "use cache";
-  cacheTag("email_verifications");
   const {
     rows: [row],
   } = await db_query<{ istid: string; email: string; expires_at: string }>(
@@ -104,6 +131,7 @@ export const getEmailVerificationByUser = async (
   istid: string
 ): Promise<{ email: string; expires_at: string } | null> => {
   "use cache";
+  cacheLife("minutes");
   cacheTag("email_verifications");
   const {
     rows: [row],
@@ -111,7 +139,8 @@ export const getEmailVerificationByUser = async (
     "SELECT * FROM neiist.get_email_verification_by_user($1)",
     [istid]
   );
-  return row ?? null;
+  if (!row || new Date(row.expires_at) <= new Date()) return null;
+  return row;
 };
 
 export const deleteUser = async (

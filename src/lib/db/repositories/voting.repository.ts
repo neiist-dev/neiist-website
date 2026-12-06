@@ -177,7 +177,7 @@ const fetchGlobalVotingState = async (): Promise<GlobalVotingState> => {
           description: s.description ?? undefined,
           type: s.type,
           maxChoices: s.maxChoices ?? 1,
-          results: results.slice(0, 3),
+          results,
         };
       })
     );

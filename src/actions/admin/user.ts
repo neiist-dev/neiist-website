@@ -1,12 +1,15 @@
 "use server";
 
-import fs from "fs/promises";
-import path from "path";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { deleteUser, getUser } from "@/lib/db/repositories/user.repository";
+import { fenixPhotos, userPhotos } from "@/lib/imageStorage";
 import { hasPermission } from "@/lib/security/permissions";
-import { getAccountDeletionTemplate, sendEmail } from "@/lib/email";
+import { sendEmail } from "@/lib/email";
+import { getAccountDeletionTemplate } from "@/lib/email/templates/auth";
+import { removeUserCV, removeUserSweatsSubmissions } from "@/lib/m365/sharepointService";
+import { deleteOutlookSyncedEvents } from "@/lib/m365/calendar";
+import { isM365Configured } from "@/lib/m365/graph";
 
 export async function deleteUserAction(
   istid: string
@@ -20,8 +23,24 @@ export async function deleteUserAction(
 
   if (!isSelf && !canDeleteUsers) throw new Error("Insufficient permissions to delete user");
 
-  const existingUser = await getUser(istid);
+  const existingUser = isSelf ? currentUser : await getUser(istid);
   if (!existingUser) throw new Error("Target user not found");
+
+  const outlookEmailToCleanup =
+    existingUser.neiistEmail && existingUser.outlookCalendarSync ? existingUser.neiistEmail : null;
+
+  const { success, was_member: isMember } = await deleteUser(istid);
+  if (!success) throw new Error("Failed to delete user in database");
+
+  await fenixPhotos.remove(istid);
+  if (!isMember) await userPhotos.remove(istid);
+
+  if (isM365Configured())
+    await Promise.allSettled([
+      removeUserCV(istid),
+      removeUserSweatsSubmissions(istid),
+      outlookEmailToCleanup ? deleteOutlookSyncedEvents(outlookEmailToCleanup) : null,
+    ]);
 
   try {
     await sendEmail({
@@ -33,18 +52,15 @@ export async function deleteUserAction(
     console.warn("Failed to send account deletion email:", emailError);
   }
 
-  const { success, was_member: isMember } = await deleteUser(istid);
-  if (!success) throw new Error("Failed to delete user in database");
-
-  if (!isMember) {
-    try {
-      const filePath = path.join(process.cwd(), "data", "user_photos", `${istid}.png`);
-      await fs.unlink(filePath);
-    } catch (unlinkError: unknown) {
-      if ((unlinkError as NodeJS.ErrnoException)?.code !== "ENOENT")
-        console.warn("Failed to delete user photo file:", unlinkError);
-    }
-  }
+  console.warn(
+    JSON.stringify({
+      event: "user_deleted",
+      deleted_by: currentUser.istid,
+      was_member: isMember,
+      initiated_by: isSelf ? "self" : "admin",
+      at: new Date().toISOString(),
+    })
+  );
 
   revalidateTag("users", "max");
   revalidateTag("memberships", "max");

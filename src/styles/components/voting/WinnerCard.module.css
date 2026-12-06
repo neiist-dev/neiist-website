@@ -39,8 +39,11 @@
 
 .rank1 {
   width: clamp(14rem, 24vw, 18rem);
-  order: 2;
   z-index: 2;
+}
+
+.podiumOrder .rank1 {
+  order: 2;
 }
 
 .rank1 .rankBadge {
@@ -53,6 +56,9 @@
 
 .rank2 {
   width: clamp(12rem, 20vw, 15rem);
+}
+
+.podiumOrder .rank2 {
   order: 1;
 }
 
@@ -62,6 +68,9 @@
 
 .rank3 {
   width: clamp(12rem, 20vw, 15rem);
+}
+
+.podiumOrder .rank3 {
   order: 3;
 }
 
@@ -149,6 +158,9 @@
     gap: 1.75rem;
   }
 
+  .podiumOrder .rank1,
+  .podiumOrder .rank2,
+  .podiumOrder .rank3,
   .rank1,
   .rank2,
   .rank3 {

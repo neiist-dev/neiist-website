@@ -21,7 +21,6 @@ import { getBestScoreAction, startGameAction, submitScoreAction } from "@/action
 import { useUser } from "@/context/UserContext";
 
 const MAX_FRAME_MS = 50;
-let sessionBest = 0;
 
 type Phase = "running" | "paused" | "over";
 
@@ -33,7 +32,9 @@ interface CampusRunnerProps {
 export default function CampusRunner({ dict, onExit }: CampusRunnerProps) {
   const { user } = useUser();
   const userRef = useRef(user);
-  const bestRef = useRef(sessionBest);
+  const bestRef = useRef(0);
+  const noObstaclesRef = useRef(false);
+  const runScoreRef = useRef(0);
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasAreaRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -54,17 +55,22 @@ export default function CampusRunner({ dict, onExit }: CampusRunnerProps) {
   }, [user]);
 
   useEffect(() => {
+    let cancelled = false;
+    bestRef.current = 0;
     if (!user) return;
 
     getBestScoreAction()
       .then((stored) => {
-        if (stored) {
+        if (!cancelled && stored) {
           bestRef.current = Math.max(bestRef.current, stored);
-          sessionBest = Math.max(sessionBest, stored);
         }
       })
       .catch(() => {});
-    startGameAction().catch(() => {});
+    if (runScoreRef.current < 5 && !noObstaclesRef.current) startGameAction().catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line @eslint-react/exhaustive-deps -- intentional: depend on user istid
   }, [user?.istid]);
 
@@ -122,9 +128,11 @@ export default function CampusRunner({ dict, onExit }: CampusRunnerProps) {
       resetGame(state, withoutObstacles);
       input.jumpQueued = false;
       paused = false;
+      noObstaclesRef.current = withoutObstacles;
+      runScoreRef.current = 0;
       setNoObstacles(withoutObstacles);
       setPhase("running");
-      if (userRef.current) startGameAction().catch(() => {});
+      if (userRef.current && !withoutObstacles) startGameAction().catch(() => {});
       container.focus({ preventScroll: true });
     };
     restartRef.current = restart;
@@ -174,12 +182,26 @@ export default function CampusRunner({ dict, onExit }: CampusRunnerProps) {
       last = now;
 
       if (!paused && dt > 0) {
-        if (update(state, input, dt)) {
+        const ended = update(state, input, dt);
+        runScoreRef.current = getScore(state);
+        if (ended) {
           const score = getScore(state);
-          if (score > bestRef.current) {
-            bestRef.current = score;
-            sessionBest = score;
-            if (userRef.current) submitScoreAction(score).catch(() => {});
+          if (!noObstaclesRef.current && score > bestRef.current) {
+            if (userRef.current) {
+              submitScoreAction(score)
+                .then((savedBest) => {
+                  if (typeof savedBest === "number") {
+                    bestRef.current = Math.max(bestRef.current, savedBest);
+                    setResult((prev) => ({
+                      score: prev.score,
+                      best: Math.max(prev.best, bestRef.current),
+                    }));
+                  }
+                })
+                .catch(() => {});
+            } else {
+              bestRef.current = score;
+            }
           }
           setResult({ score, best: bestRef.current });
           setPhase("over");

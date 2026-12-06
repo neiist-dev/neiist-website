@@ -9,11 +9,7 @@
 }
 
 .navLink:hover {
-  background-color: rgba(0, 0, 0, 0.05);
-}
-
-.dark .navLink:hover {
-  background-color: rgba(255, 255, 255, 0.1);
+  background-color: var(--hover);
 }
 
 .menuItem {
@@ -28,8 +24,4 @@
 
 .menuItem:hover {
   color: var(--secondary-colour);
-}
-
-.dark .menuItem:hover {
-  background-color: rgba(255, 255, 255, 0.1);
 }

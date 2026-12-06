@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { validateSumUpCredentials, sumupErrorResponse } from "@/lib/sumup";
-import { verifyPermission } from "@/lib/auth";
+import { validateSumUpCredentials, sumupErrorResponse, withSumUp } from "@/lib/payments/sumup";
+import { getAuthenticatedUser } from "@/lib/auth";
 
 type ApplePaySessionRequestBody = {
   checkoutId?: string;
@@ -15,32 +15,29 @@ export async function POST(req: NextRequest) {
     if (!checkoutId || !validationUrl)
       return sumupErrorResponse("Missing checkoutId or validationUrl", 400);
 
-    const auth = await verifyPermission("orders:create");
-    if (auth.error) return auth.error;
+    const url = URL.parse(validationUrl);
+    if (
+      !url ||
+      url.protocol !== "https:" ||
+      (url.hostname !== "apple.com" && !url.hostname.endsWith(".apple.com"))
+    )
+      return sumupErrorResponse("Invalid validationUrl", 400);
+
+    const auth = await getAuthenticatedUser();
+    if (!auth) return sumupErrorResponse("Not authenticated", 401);
 
     const credentialError = validateSumUpCredentials();
     if (credentialError) return credentialError;
 
-    const apiKey = process.env.SUMUP_API_KEY!;
-
     const domain = new URL(process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000").hostname;
-    const response = await fetch(
-      `https://api.sumup.com/v0.1/checkouts/${checkoutId}/apple-pay-session`,
-      {
-        method: "PUT",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ target: validationUrl, context: domain }),
-      }
+    const session = await withSumUp((client) =>
+      client.checkouts.createApplePaySession(encodeURIComponent(checkoutId), {
+        context: domain,
+        target: validationUrl,
+      })
     );
-
-    if (!response.ok) return sumupErrorResponse("Merchant validation failed", response.status);
-
-    const session = await response.json();
     return NextResponse.json(session);
-  } catch {
-    return sumupErrorResponse("Internal server error", 500);
+  } catch (error) {
+    return sumupErrorResponse(error);
   }
 }

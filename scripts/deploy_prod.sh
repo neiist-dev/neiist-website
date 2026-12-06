@@ -55,6 +55,7 @@ tar -xzf "$TARBALL_PATH" -C "$DEPLOYING_TO_DIR"
 
 echo "🔗 Linking persistent shared storage and environment..."
 mkdir -p /home/neiist/shared/data/products
+mkdir -p /home/neiist/shared/data/voting
 mkdir -p /home/neiist/shared/data/user_photos
 mkdir -p /home/neiist/shared/data/fenix_cache
 

@@ -13,7 +13,7 @@ interface DepartmentItem {
   type: "team" | "admin_body";
   description?: Description;
   active: boolean;
-  display_order?: number;
+  display_order?: number | null;
   totalMemberCount?: number;
 }
 
@@ -107,6 +107,7 @@ export default function DepartmentDetailsModal({
                 placeholder={tDict.desc_pt_placeholder}
                 rows={5}
                 required
+                requiredMessage={tDict.field_required}
               />
               <Textarea
                 label={tDict.desc_en_label}

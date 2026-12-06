@@ -11,7 +11,7 @@ import { getAllUsers } from "@/lib/db/repositories/user.repository";
 import { cacheTag, revalidateTag } from "next/cache";
 
 export const getDepartmentDisplayOrder = async (): Promise<
-  Array<{ name: string; department_type: string; active: boolean; display_order: number }>
+  Array<{ name: string; department_type: string; active: boolean; display_order: number | null }>
 > => {
   "use cache";
   cacheTag("department_order");
@@ -19,7 +19,7 @@ export const getDepartmentDisplayOrder = async (): Promise<
     name: string;
     department_type: string;
     active: boolean;
-    display_order: number;
+    display_order: number | null;
   }>("SELECT * FROM neiist.get_department_display_order()");
   return rows;
 };
@@ -83,7 +83,7 @@ export const getDepartmentMemberCounts = async (): Promise<Record<string, number
 };
 
 export const getAllDepartments = async (): Promise<
-  Array<{ name: string; department_type: string; active: boolean; display_order?: number }>
+  Array<{ name: string; department_type: string; active: boolean; display_order?: number | null }>
 > => {
   "use cache";
   cacheTag("departments");
@@ -91,7 +91,7 @@ export const getAllDepartments = async (): Promise<
     name: string;
     department_type: string;
     active: boolean;
-    display_order?: number;
+    display_order?: number | null;
   }>("SELECT * FROM neiist.get_all_departments()");
   return rows;
 };
@@ -113,7 +113,7 @@ export const getAllTeams = async (): Promise<
     name: string;
     description: Description;
     active: boolean;
-    display_order?: number;
+    display_order?: number | null;
   }>
 > => {
   "use cache";
@@ -122,7 +122,7 @@ export const getAllTeams = async (): Promise<
     name: string;
     description: Description;
     active: boolean;
-    display_order?: number;
+    display_order?: number | null;
   }>("SELECT * FROM neiist.get_all_teams()");
   return rows;
 };

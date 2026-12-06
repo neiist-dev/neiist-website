@@ -4,7 +4,6 @@ import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   Alert,
   Modal,
-  Button,
   Badge,
   Card,
   DropdownMenu,
@@ -14,7 +13,7 @@ import {
 } from "@neiist/ui";
 import { FiMoreVertical, FiCalendar, FiTrash2, FiCamera } from "react-icons/fi";
 import MemberAvatar from "@/components/layout/MemberAvatar";
-import type { User } from "@/types/user";
+import type { UserProfile } from "@/types/user";
 import type { Membership } from "@/types/memberships";
 import type { RoleItem } from "@/types/roles";
 import type { Dictionary } from "@/i18n/dictionaries";
@@ -27,7 +26,8 @@ interface MemberDetailModalProps {
   membership: Membership | null;
   selectedYear: string;
   canManage: boolean;
-  canManagePhotos?: boolean;
+  canDelete: boolean;
+  canManagePhotos: boolean;
   roles?: RoleItem[];
   onPhotoUpdated?: (_userNumber: string, _photoUrl: string) => void;
   onClose: () => void;
@@ -40,7 +40,8 @@ export default function MemberDetailModal({
   membership,
   selectedYear: _selectedYear,
   canManage,
-  canManagePhotos = false,
+  canDelete,
+  canManagePhotos,
   roles,
   onPhotoUpdated,
   onClose,
@@ -48,7 +49,7 @@ export default function MemberDetailModal({
   onDelete,
   dict,
 }: MemberDetailModalProps) {
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<UserProfile | null>(null);
   const [mandates, setMandates] = useState<Membership[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
@@ -114,7 +115,7 @@ export default function MemberDetailModal({
         throw new Error(data.error || mDict.photo_error || "Failed to update photo");
       }
 
-      const newPhotoUrl = `/api/user/photo/${membership.userNumber}?t=${Date.now()}`;
+      const { photo: newPhotoUrl } = (await res.json()) as { photo: string };
       if (user) setUser({ ...user, photo: newPhotoUrl });
 
       onPhotoUpdated?.(membership.userNumber, newPhotoUrl);
@@ -190,6 +191,10 @@ export default function MemberDetailModal({
                   <span>{user.alternativeEmail}</span>
                 </div>
               )}
+              <div className={detailStyles.gridItem}>
+                <span>{mDict.neiist_email_label}</span>
+                <span>{user?.neiistEmail || "—"}</span>
+              </div>
               {user?.phone && (
                 <div className={detailStyles.gridItem}>
                   <span>{mDict.phone}</span>
@@ -248,7 +253,7 @@ export default function MemberDetailModal({
                             {m.startDate} &rarr; {m.endDate || mDict.present}
                           </span>
                         </div>
-                        {canManage && (
+                        {(canManage || canDelete) && (
                           <DropdownMenu>
                             <DropdownMenu.Trigger>
                               <button
@@ -260,18 +265,22 @@ export default function MemberDetailModal({
                               </button>
                             </DropdownMenu.Trigger>
                             <DropdownMenu.Content align="end" mobileTitle={mDict.options_title}>
-                              <DropdownMenu.Item
-                                icon={<FiCalendar size={14} />}
-                                onClick={() => onConclude(m)}>
-                                {mDict.conclude_mandate}
-                              </DropdownMenu.Item>
-                              <DropdownMenu.Divider />
-                              <DropdownMenu.Item
-                                icon={<FiTrash2 size={14} />}
-                                destructive
-                                onClick={() => onDelete(m)}>
-                                {mDict.delete_mandate}
-                              </DropdownMenu.Item>
+                              {canManage && (
+                                <DropdownMenu.Item
+                                  icon={<FiCalendar size={14} />}
+                                  onClick={() => onConclude(m)}>
+                                  {mDict.conclude_mandate}
+                                </DropdownMenu.Item>
+                              )}
+                              {canManage && canDelete && <DropdownMenu.Divider />}
+                              {canDelete && (
+                                <DropdownMenu.Item
+                                  icon={<FiTrash2 size={14} />}
+                                  destructive
+                                  onClick={() => onDelete(m)}>
+                                  {mDict.delete_mandate}
+                                </DropdownMenu.Item>
+                              )}
                             </DropdownMenu.Content>
                           </DropdownMenu>
                         )}
@@ -304,7 +313,7 @@ export default function MemberDetailModal({
                             {hm.startDate} &rarr; {hm.endDate || mDict.concluded_badge}
                           </span>
                         </div>
-                        {canManage && (
+                        {canDelete && (
                           <DropdownMenu>
                             <DropdownMenu.Trigger>
                               <button
@@ -333,12 +342,6 @@ export default function MemberDetailModal({
             </div>
           </>
         )}
-
-        <div className={styles.modalActions}>
-          <Button type="button" variant="solid" color="primary" size="sm" onClick={onClose}>
-            {mDict.confirm_cancel}
-          </Button>
-        </div>
       </div>
     </Modal>
   );

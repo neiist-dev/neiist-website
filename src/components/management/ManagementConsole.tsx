@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useMemo } from "react";
+import { useMemo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Tabs, TabItem } from "@neiist/ui";
+import { Tabs, TabItem, ColorfulText } from "@neiist/ui";
 import { hasPermission } from "@/lib/security/permissions";
 import type { User } from "@/types/user";
 import type { Membership, Description } from "@/types/memberships";
@@ -12,7 +12,6 @@ import MembershipsTab from "@/components/management/MembershipsTab";
 import DepartmentsTab from "@/components/management/DepartmentsTab";
 import RolesTab from "@/components/management/RolesTab";
 import UsersTab from "@/components/management/UsersTab";
-import ColorfulText from "@/components/ColorfulText";
 import styles from "@/styles/pages/Management.module.css";
 
 export interface ManagementConsoleProps {
@@ -26,7 +25,7 @@ export interface ManagementConsoleProps {
     name: string;
     active: boolean;
     department_type?: string;
-    display_order?: number;
+    display_order?: number | null;
     memberCount: number;
     totalMemberCount: number;
   }>;
@@ -64,17 +63,18 @@ export default function ManagementConsole({
     hasPermission(currentUser, "memberships:write_global") ||
     hasPermission(currentUser, "memberships:write_dept");
 
+  const canDeleteMemberships = hasPermission(currentUser, "memberships:delete");
+
   const canManagePhotos =
     canManageMemberships ||
     hasPermission(currentUser, "photos:write_global") ||
     hasPermission(currentUser, "photos:write_dept");
 
-  const canManageDepartments =
-    hasPermission(currentUser, "departments:write") ||
-    hasPermission(currentUser, "departments:delete");
+  const canWriteDepartments = hasPermission(currentUser, "departments:write");
+  const canDeleteDepartments = hasPermission(currentUser, "departments:delete");
 
-  const canManageRoles =
-    hasPermission(currentUser, "roles:write") || hasPermission(currentUser, "roles:delete");
+  const canWriteRoles = hasPermission(currentUser, "roles:write");
+  const canDeleteRoles = hasPermission(currentUser, "roles:delete");
 
   const canManageUsers = hasPermission(currentUser, "users:write");
 
@@ -86,7 +86,8 @@ export default function ManagementConsole({
     router.replace(`?${params.toString()}`, { scroll: false });
   };
 
-  const isCoordOnly = !canManageDepartments && !canManageRoles;
+  const isCoordOnly =
+    !canWriteDepartments && !canDeleteDepartments && !canWriteRoles && !canDeleteRoles;
 
   const tabs: TabItem[] = useMemo(() => {
     const items: TabItem[] = [];
@@ -96,7 +97,10 @@ export default function ManagementConsole({
     if (
       hasPermission(currentUser, "memberships:read") ||
       hasPermission(currentUser, "memberships:write_dept") ||
-      hasPermission(currentUser, "memberships:write_global")
+      hasPermission(currentUser, "memberships:write_global") ||
+      hasPermission(currentUser, "memberships:delete") ||
+      hasPermission(currentUser, "photos:write_dept") ||
+      hasPermission(currentUser, "photos:write_global")
     ) {
       items.push({
         id: "memberships",
@@ -113,6 +117,7 @@ export default function ManagementConsole({
             roles={roles}
             rolePositions={rolePositions}
             canManageMemberships={canManageMemberships}
+            canDeleteMemberships={canDeleteMemberships}
             canManagePhotos={canManagePhotos}
             coordinatorDepartments={coordinatorDepartments}
             dict={dict}
@@ -124,7 +129,8 @@ export default function ManagementConsole({
     // Departments tab
     if (
       hasPermission(currentUser, "departments:read") ||
-      hasPermission(currentUser, "departments:write")
+      hasPermission(currentUser, "departments:write") ||
+      hasPermission(currentUser, "departments:delete")
     ) {
       items.push({
         id: "departments",
@@ -134,7 +140,8 @@ export default function ManagementConsole({
             teams={teams}
             adminBodies={adminBodies}
             departments={departments}
-            canManageDepartments={canManageDepartments}
+            canWriteDepartments={canWriteDepartments}
+            canDeleteDepartments={canDeleteDepartments}
             dict={dict}
           />
         ),
@@ -142,7 +149,11 @@ export default function ManagementConsole({
     }
 
     // Roles tab
-    if (hasPermission(currentUser, "roles:read") || hasPermission(currentUser, "roles:write")) {
+    if (
+      hasPermission(currentUser, "roles:read") ||
+      hasPermission(currentUser, "roles:write") ||
+      hasPermission(currentUser, "roles:delete")
+    ) {
       items.push({
         id: "roles",
         name: dict.admin.management.tab_roles,
@@ -155,7 +166,8 @@ export default function ManagementConsole({
             currentAcademicYear={currentAcademicYear}
             selectedYear={selectedYear}
             memberships={memberships}
-            canManageRoles={canManageRoles}
+            canWriteRoles={canWriteRoles}
+            canDeleteRoles={canDeleteRoles}
             dict={dict}
           />
         ),
@@ -163,7 +175,11 @@ export default function ManagementConsole({
     }
 
     // Users tab
-    if (hasPermission(currentUser, "users:read") || hasPermission(currentUser, "users:write")) {
+    if (
+      hasPermission(currentUser, "users:read") ||
+      hasPermission(currentUser, "users:write") ||
+      hasPermission(currentUser, "users:delete")
+    ) {
       items.push({
         id: "users",
         name: dict.admin.management.tab_users,
@@ -190,13 +206,16 @@ export default function ManagementConsole({
     roles,
     rolePositions,
     canManageMemberships,
+    canDeleteMemberships,
     canManagePhotos,
     coordinatorDepartments,
     dict,
     teams,
     adminBodies,
-    canManageDepartments,
-    canManageRoles,
+    canWriteDepartments,
+    canDeleteDepartments,
+    canWriteRoles,
+    canDeleteRoles,
     totalUsers,
     canManageUsers,
     isCoordOnly,

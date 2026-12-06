@@ -1,0 +1,177 @@
+:global(html[data-aoc-theme="true"]) {
+  --background-colour: #0f0f23;
+  --background-colour-hover: #191938;
+  --surface-colour: #13132b;
+  --foreground-colour: #f3f4f6;
+  --foreground-colour-rgb: 204, 204, 204;
+  --light-foreground-colour: #9ca3af;
+  --border-colour: #262646;
+  --hover: rgba(255, 255, 255, 0.08);
+  --primary-colour: #009900;
+  --secondary-colour: #00cc00;
+  --tertiary-colour: #2863fd;
+  --quaternary-colour: #258be3;
+  --aoc-accent: #00cc00;
+}
+
+.page {
+  background: var(--background-colour);
+  color: var(--foreground-colour);
+  padding-block: clamp(1rem, 2.5vw, 2rem) 4rem;
+  padding-inline: clamp(1.25rem, 4vw, 4rem);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(2.5rem, 5vw, 4rem);
+}
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    "title tree prizes"
+    "about tree prizes";
+  column-gap: clamp(1.5rem, 3vw, 3rem);
+  row-gap: 1rem;
+  min-height: calc(100dvh - 6rem);
+}
+
+.title {
+  grid-area: title;
+  align-self: start;
+  margin: 0;
+  font-size: clamp(2.25rem, 3.8vw, 3.25rem);
+  color: var(--aoc-accent);
+  text-shadow:
+    0 0 2px var(--aoc-accent),
+    0 0 5px var(--aoc-accent);
+}
+
+.about {
+  grid-area: about;
+  align-self: start;
+  margin-block-start: clamp(1.5rem, 4vh, 3rem);
+  min-inline-size: 0;
+}
+
+.lead {
+  margin: 0;
+  font-size: 1.25rem;
+  line-height: 1.7;
+  max-width: 48ch;
+  color: #d1d5db;
+}
+
+.treeCol {
+  grid-area: tree;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.25rem;
+  min-inline-size: 0;
+}
+
+.prizesCol {
+  grid-area: prizes;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-inline-size: 0;
+}
+
+.prizesTitle {
+  margin: 0;
+  color: var(--aoc-accent);
+  text-shadow:
+    0 0 2px var(--aoc-accent),
+    0 0 5px var(--aoc-accent);
+}
+
+.prizesBento {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+.prizeCard {
+  padding: 1.15rem;
+  min-inline-size: 0;
+  overflow-wrap: break-word;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  background: var(--surface-colour);
+  border: 1px solid var(--border-colour);
+}
+
+.prizeFeatured {
+  grid-column: 1 / -1;
+}
+
+.prizeHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.prizeIconGold {
+  font-size: 1.2rem;
+  color: #facc15;
+}
+
+.prizeIconSilver {
+  font-size: 1.1rem;
+  color: #cbd5e1;
+}
+
+.prizeIconBronze {
+  font-size: 1.1rem;
+  color: #f59e0b;
+}
+
+.prizeTitle {
+  margin: 0;
+}
+
+.prizeDetail {
+  margin: 0;
+}
+
+@media (max-width: 1024px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-template-areas:
+      "title"
+      "tree"
+      "about"
+      "prizes";
+    gap: 1.5rem;
+    min-height: auto;
+  }
+
+  .about {
+    margin-block-start: 0;
+  }
+
+  .lead {
+    font-size: 0.95rem;
+    line-height: 1.55;
+    max-width: none;
+  }
+
+  .treeCol {
+    min-height: calc(100dvh - 11rem);
+    justify-content: center;
+    gap: 1.75rem;
+  }
+}
+
+@media (max-width: 560px) {
+  .prizeCard {
+    padding: 0.85rem;
+  }
+}

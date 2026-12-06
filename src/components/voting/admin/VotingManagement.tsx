@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { VotingSession, VotingType, VotingStatus } from "@/types/voting";
 import { FiPlus } from "react-icons/fi";
 import { TbFilter } from "react-icons/tb";
@@ -8,17 +8,18 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   SearchInput,
   Button,
-  TableActiveFilters,
+  TableToolbar,
   TableFilterMultiSelect,
   TableFilterDate,
   TableFiltersDrawer,
+  ColorfulText,
 } from "@neiist/ui";
 import { pt, enGB } from "date-fns/locale";
 import VotingSessionsTable from "@/components/voting/admin/VotingSessionsTable";
-import ColorfulText from "@/components/ColorfulText";
 import { useSearch } from "@/hooks/useSearch";
-import styles from "@/styles/components/voting/admin/VotingManagement.module.css";
+import { useUser } from "@/context/UserContext";
 import type { Dictionary } from "@/i18n/dictionaries";
+import styles from "@/styles/components/voting/admin/VotingManagement.module.css";
 
 interface VotingManagementProps {
   initialSessions: VotingSession[];
@@ -39,6 +40,8 @@ export default function VotingManagement({
   locale = "pt",
   basePath,
 }: VotingManagementProps) {
+  const { hasPermission } = useUser();
+  const canWrite = hasPermission("voting:write");
   const router = useRouter();
   const searchParams = useSearchParams();
   const [showMobileFilters, setShowMobileFilters] = useState(false);
@@ -117,47 +120,55 @@ export default function VotingManagement({
               <TbFilter size={20} />
             </button>
           </div>
-          <Button
-            type="button"
-            variant="primary"
-            size="md"
-            className={styles.newButton}
-            onClick={handleCreateNew}>
-            <FiPlus />
-            {dict.new_session}
-          </Button>
+          {canWrite && (
+            <Button
+              type="button"
+              variant="primary"
+              size="md"
+              className={styles.newButton}
+              onClick={handleCreateNew}>
+              <FiPlus />
+              {dict.new_session}
+            </Button>
+          )}
         </div>
 
-        <TableActiveFilters
-          dateRange={filters.dateRange}
-          onRemoveDateRange={() =>
-            setFilters((p) => ({ ...p, dateRange: { start: null, end: null } }))
-          }
-          filterGroups={[
-            {
-              id: "type",
-              label: dict.filter_type,
-              values: filters.type,
-              getDisplayValue: (t) => dict.types[t as VotingType],
+        <TableToolbar
+          filters={{
+            dateFilter: {
+              ...filters.dateRange,
+              locale: locale === "en" ? "en-GB" : "pt-PT",
+              fromPrefix: locale === "en" ? "From" : "Desde",
+              untilPrefix: locale === "en" ? "Until" : "Até",
+              onRemove: () => setFilters((p) => ({ ...p, dateRange: { start: null, end: null } })),
             },
-            {
-              id: "status",
-              label: dict.filter_status,
-              values: filters.status,
-              getDisplayValue: (s) => dict.statuses[s as VotingStatus],
+            filterGroups: [
+              {
+                id: "type",
+                label: dict.filter_type,
+                values: filters.type,
+                getDisplayValue: (t) => dict.types[t as VotingType],
+              },
+              {
+                id: "status",
+                label: dict.filter_status,
+                values: filters.status,
+                getDisplayValue: (s) => dict.statuses[s as VotingStatus],
+              },
+            ],
+            onRemoveValue: (groupId, value) => {
+              setFilters((prev) => ({
+                ...prev,
+                [groupId]: (prev[groupId as keyof FilterState] as string[]).filter(
+                  (x) => x !== value
+                ),
+              }));
             },
-          ]}
-          onRemoveValue={(groupId, value) => {
-            setFilters((prev) => ({
-              ...prev,
-              [groupId]: (prev[groupId as keyof FilterState] as string[]).filter(
-                (x) => x !== value
-              ),
-            }));
+            onClearAll: handleClearAll,
+            label: dict.filter_labels.filters,
+            clearLabel: dict.filter_labels.clear_all,
+            collapsedLabel: (count) => `${dict.filter_labels.filters} (${count})`,
           }}
-          onClearAll={handleClearAll}
-          label={dict.filter_labels.filters}
-          clearLabel={dict.filter_labels.clear_all}
         />
 
         <VotingSessionsTable

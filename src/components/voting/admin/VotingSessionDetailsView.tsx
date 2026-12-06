@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import { useState, useMemo } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
@@ -9,16 +9,31 @@ import {
   VotingNominee,
   VOTING_STATUS,
   formatVotingDateRange,
+  getVotingActionConfirmMessage,
   isUserVotingType,
 } from "@/types/voting";
-import { DataTable, ColumnDef, Badge, Button, Modal, Progress } from "@neiist/ui";
-import ColorfulText from "@/components/ColorfulText";
+import {
+  DataTable,
+  ColumnDef,
+  Badge,
+  Button,
+  Modal,
+  Progress,
+  ColorfulText,
+  ConfirmDialog,
+  Alert,
+} from "@neiist/ui";
 import { FaArrowLeft } from "react-icons/fa";
 import { FiDownload, FiPlay, FiEye, FiEyeOff } from "react-icons/fi";
 import ReactMarkdown from "react-markdown";
-import { useVotingActions } from "@/hooks/useVotingActions";
-import styles from "@/styles/components/voting/admin/VotingSessionDetailsView.module.css";
+import {
+  startVotingAction,
+  finishVotingAction,
+  togglePublishResultsAction,
+} from "@/actions/admin/voting";
 import type { Dictionary } from "@/i18n/dictionaries";
+import { useUser } from "@/context/UserContext";
+import styles from "@/styles/components/voting/admin/VotingSessionDetailsView.module.css";
 
 interface VotingSessionDetailsViewProps {
   session: VotingSession;
@@ -35,9 +50,38 @@ export default function VotingSessionDetailsView({
   dict,
   locale = "pt",
 }: VotingSessionDetailsViewProps) {
+  const { hasPermission } = useUser();
+  const canWrite = hasPermission("voting:write");
   const router = useRouter();
-  const { confirm, togglePublish, exportExcel, dialog } = useVotingActions(dict);
+  const [pendingAction, setPendingAction] = useState<"start" | "finish" | null>(null);
   const [selectedNominee, setSelectedNominee] = useState<VotingNominee | null>(null);
+
+  const handleConfirmAction = async () => {
+    if (!pendingAction) return;
+    const type = pendingAction;
+    setPendingAction(null);
+
+    try {
+      if (type === "start") await startVotingAction(session.id);
+      else await finishVotingAction(session.id);
+
+      Alert.success(dict.details[`${type}_success`]);
+      router.refresh();
+    } catch (err) {
+      Alert.error(err instanceof Error ? err.message : dict.details[`${type}_error`] || "Erro");
+    }
+  };
+
+  const handleTogglePublish = async () => {
+    const nextState = !session.showResults;
+    try {
+      await togglePublishResultsAction(session.id, nextState);
+      Alert.success(nextState ? dict.details.publish_success : dict.details.hide_success);
+      router.refresh();
+    } catch (err) {
+      Alert.error(err instanceof Error ? err.message : dict.details.toggle_publish_error);
+    }
+  };
 
   const totalVoters = session.totalVotes;
 
@@ -53,11 +97,17 @@ export default function VotingSessionDetailsView({
         nomineeId: id,
         nomineeName: nom?.name || res?.nomineeName || id,
         nomineePhotoPath: nom?.photoPath ?? res?.nomineePhotoPath ?? null,
+        nomineeUserPhoto: nom?.userPhoto ?? res?.nomineeUserPhoto,
         description: nom?.description ?? res?.description ?? null,
         voteCount: res ? res.voteCount : 0,
       };
     });
-    return list.sort((a, b) => b.voteCount - a.voteCount);
+    return list.sort(
+      (a, b) =>
+        b.voteCount - a.voteCount ||
+        a.nomineeName.localeCompare(b.nomineeName) ||
+        a.nomineeId.localeCompare(b.nomineeId)
+    );
   }, [results, nominees]);
 
   const columns = useMemo<ColumnDef<SessionResult>[]>(
@@ -81,7 +131,7 @@ export default function VotingSessionDetailsView({
         cell: (row) => {
           const isUserType = isUserVotingType(session.type);
           const photoUrl = isUserType
-            ? `/api/user/photo/${row.nomineeId}`
+            ? row.nomineeUserPhoto || "/default_user.png"
             : row.nomineePhotoPath || "/default_user.png";
           return (
             <div className={styles.nomineeCell}>
@@ -192,38 +242,38 @@ export default function VotingSessionDetailsView({
         </div>
 
         <div className={styles.actionsToolbar}>
-          <Button type="button" variant="outline" size="sm" onClick={() => exportExcel(session.id)}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => window.open(`/api/voting/${session.id}/export`, "_blank")}>
             <FiDownload size={14} />
             {dict.details.export_excel}
           </Button>
 
-          {session.status === VOTING_STATUS.IDLE && (
+          {canWrite && session.status === VOTING_STATUS.IDLE && (
             <Button
               type="button"
               variant="primary"
               size="sm"
-              onClick={() => confirm("start", session)}>
+              onClick={() => setPendingAction("start")}>
               <FiPlay size={14} />
               {dict.details.start_action}
             </Button>
           )}
 
-          {session.status === VOTING_STATUS.VOTING && (
+          {canWrite && session.status === VOTING_STATUS.VOTING && (
             <Button
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => confirm("finish", session)}>
+              onClick={() => setPendingAction("finish")}>
               {dict.details.finish_action}
             </Button>
           )}
 
-          {session.status === VOTING_STATUS.FINISHED && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => togglePublish(session)}>
+          {canWrite && session.status === VOTING_STATUS.FINISHED && (
+            <Button type="button" variant="outline" size="sm" onClick={handleTogglePublish}>
               {session.showResults ? <FiEyeOff size={14} /> : <FiEye size={14} />}
               {session.showResults ? dict.details.hide_results : dict.details.publish_results}
             </Button>
@@ -315,7 +365,17 @@ export default function VotingSessionDetailsView({
         </Modal>
       )}
 
-      {dialog}
+      {pendingAction && (
+        <ConfirmDialog
+          open
+          title={dict.details[`${pendingAction}_action`]}
+          message={getVotingActionConfirmMessage(pendingAction, session, dict.details, locale)}
+          confirmLabel={dict.details.confirm_yes}
+          cancelLabel={dict.details.confirm_cancel}
+          onConfirm={handleConfirmAction}
+          onCancel={() => setPendingAction(null)}
+        />
+      )}
     </div>
   );
 }

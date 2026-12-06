@@ -36,7 +36,7 @@ export function getTerminalVfs(locale: Locale, dict: Dictionary["terminal"]): Di
               ".bashrc": {
                 kind: "file",
                 fileType: "text",
-                content: "# ~/.bashrc\nexport USER=guest\nalias ll='ls -la'",
+                content: "# ~/.bashrc\nexport USER=guest",
               },
               ".profile": {
                 kind: "file",
@@ -65,6 +65,7 @@ export function getTerminalVfs(locale: Locale, dict: Dictionary["terminal"]): Di
                     fileType: "link",
                     href: "/estatutos.pdf",
                     label: dict.about.statutes_label,
+                    target: "_self",
                   },
                 },
               },
@@ -122,17 +123,12 @@ export function getTerminalVfs(locale: Locale, dict: Dictionary["terminal"]): Di
                 kind: "directory",
                 entries: {
                   ...eventEntries,
-                  [fs.dinner]: {
-                    kind: "file",
-                    fileType: "link",
-                    href: `/${locale}/dinner`,
-                    label: dict.activities.dinner_link,
-                  },
                   [fs.calendar]: {
                     kind: "file",
                     fileType: "link",
                     href: `/${locale}/activities`,
                     label: dict.activities.calendar_link,
+                    target: "_self",
                   },
                 },
               },
@@ -149,6 +145,7 @@ export function getTerminalVfs(locale: Locale, dict: Dictionary["terminal"]): Di
                     fileType: "link",
                     href: `/${locale}/shop`,
                     label: dict.shop.shop_link,
+                    target: "_self",
                   },
                 },
               },
@@ -203,7 +200,9 @@ export function getTerminalVfs(locale: Locale, dict: Dictionary["terminal"]): Di
             kind: "file",
             fileType: "text",
             content:
-              "Welcome to NEIIST Terminal! Type 'help' for available commands or 'game' to play.",
+              locale === "pt"
+                ? "Bem-vindo ao Terminal do NEIIST! Escreve 'help' para ver os comandos ou 'game' para jogar."
+                : "Welcome to NEIIST Terminal! Type 'help' for available commands or 'game' to play.",
           },
           hosts: {
             kind: "file",
@@ -221,7 +220,10 @@ export function getTerminalVfs(locale: Locale, dict: Dictionary["terminal"]): Di
               syslog: {
                 kind: "file",
                 fileType: "text",
-                content: "Terminal initialized successfully.",
+                content:
+                  locale === "pt"
+                    ? "Terminal inicializado com sucesso."
+                    : "Terminal initialized successfully.",
               },
             },
           },
@@ -233,7 +235,10 @@ export function getTerminalVfs(locale: Locale, dict: Dictionary["terminal"]): Di
           ".keep": {
             kind: "file",
             fileType: "text",
-            content: "Temporary files live here.",
+            content:
+              locale === "pt"
+                ? "Os ficheiros temporários ficam aqui."
+                : "Temporary files live here.",
           },
         },
       },
@@ -241,7 +246,9 @@ export function getTerminalVfs(locale: Locale, dict: Dictionary["terminal"]): Di
         kind: "file",
         fileType: "text",
         content:
-          "You are at the root of the virtual file system. NEIIST files are located at /home/neiist.",
+          locale === "pt"
+            ? "Estás na raiz do sistema de ficheiros virtual. Os ficheiros do NEIIST estão em /home/neiist."
+            : "You are at the root of the virtual file system. NEIIST files are located at /home/neiist.",
       },
     },
   };

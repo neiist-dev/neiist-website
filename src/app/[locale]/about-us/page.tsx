@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { cacheLife } from "next/cache";
 import Image from "next/image";
 import { getFirstAndLastName } from "@/utils/userUtils";
 import teamImage from "@/assets/team.png";
@@ -44,22 +45,36 @@ function renderMemberPhoto(photo?: string, name?: string) {
   );
 }
 
+async function getCachedCurrentAcademicYear(): Promise<string> {
+  "use cache";
+  cacheLife("days");
+  return getCurrentAcademicYear();
+}
+
 async function AboutUsContent({ params, searchParams }: PageProps) {
   const { locale: rawLocale } = await params;
   const locale = isValidLocale(rawLocale) ? rawLocale : defaultLocale;
   const dict = getDictionary(locale).about_us_page;
   const { year } = await searchParams;
 
-  const dbYears = await getAcademicYears();
-  const allAcademicYears = dbYears.length > 0 ? dbYears : [getCurrentAcademicYear()];
+  const [dbYears, currentAcademicYear] = await Promise.all([
+    getAcademicYears(),
+    getCachedCurrentAcademicYear(),
+  ]);
+  const allAcademicYears = dbYears.length > 0 ? dbYears : [currentAcademicYear];
   const selectedYear = year && allAcademicYears.includes(year) ? year : allAcademicYears[0];
+  const isCurrentYear = selectedYear === currentAcademicYear;
 
-  const [memberships, rawTeams, rawAdminBodies, departmentOrderList] = await Promise.all([
+  const [rawMemberships, rawTeams, rawAdminBodies, departmentOrderList] = await Promise.all([
     getMembershipsForAcademicYear(selectedYear),
     getAllTeams(),
     getAllAdminBodies(),
     getDepartmentDisplayOrder(),
   ]);
+
+  const memberships = isCurrentYear
+    ? rawMemberships.filter((membership) => membership.isActive)
+    : rawMemberships;
 
   const teams: Team[] = rawTeams.map((team) => ({
     name: team.name,
@@ -71,14 +86,20 @@ async function AboutUsContent({ params, searchParams }: PageProps) {
     name: body.name,
   }));
 
+  const deptOrderMap = new Map(
+    departmentOrderList
+      .filter((department) => department.display_order != null)
+      .map((department) => [department.name, department.display_order as number])
+  );
   const departmentNamesWithMembers = Array.from(
     new Set(memberships.map((membership) => membership.departmentName))
   );
-  const teamsWithMembers: Team[] = teams.filter((team) =>
-    departmentNamesWithMembers.includes(team.name)
+  const teamsWithMembers: Team[] = teams.filter(
+    (team) => departmentNamesWithMembers.includes(team.name) && deptOrderMap.has(team.name)
   );
-  const allDepartmentsWithMembers: Department[] = [...adminBodies, ...teams].filter((d) =>
-    departmentNamesWithMembers.includes(d.name)
+  const allDepartmentsWithMembers: Department[] = [...adminBodies, ...teams].filter(
+    (department) =>
+      departmentNamesWithMembers.includes(department.name) && deptOrderMap.has(department.name)
   );
 
   const membersByDepartmentAndRole: Record<string, Record<string, Membership[]>> = {};
@@ -100,17 +121,21 @@ async function AboutUsContent({ params, searchParams }: PageProps) {
       .map((ro) => ro.role_name);
   });
 
-  const deptOrderMap = new Map(
-    departmentOrderList.map((d, idx) => [d.name, d.display_order ?? idx])
+  const sortedDepartmentsWithMembers: Department[] = [...allDepartmentsWithMembers].sort(
+    (first, second) => {
+      const orderFirst = deptOrderMap.get(first.name) ?? 999;
+      const orderSecond = deptOrderMap.get(second.name) ?? 999;
+      if (orderFirst !== orderSecond) return orderFirst - orderSecond;
+      return first.name.localeCompare(second.name, locale);
+    }
   );
-  const sortedDepartmentsWithMembers: Department[] = [...allDepartmentsWithMembers].sort((a, b) => {
-    const orderA = deptOrderMap.get(a.name) ?? 999;
-    const orderB = deptOrderMap.get(b.name) ?? 999;
-    if (orderA !== orderB) return orderA - orderB;
-    return a.name.localeCompare(b.name, locale);
-  });
 
-  const uniqueIstids = [...new Set(memberships.map((m) => m.userNumber))];
+  const visibleMembers = sortedDepartmentsWithMembers.flatMap((department) =>
+    (roleOrders[department.name] ?? []).flatMap(
+      (roleName) => membersByDepartmentAndRole[department.name]?.[roleName] ?? []
+    )
+  );
+  const uniqueIstids = [...new Set(visibleMembers.map((m) => m.userNumber))];
 
   return (
     <section className={styles.page}>

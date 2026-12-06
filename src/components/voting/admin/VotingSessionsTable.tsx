@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useCallback } from "react";
+import { useMemo, useCallback, useState } from "react";
 import {
   VotingSession,
   VotingType,
@@ -8,20 +8,27 @@ import {
   VOTING_TYPES,
   VOTING_STATUS,
   formatVotingDateRange,
+  getVotingActionConfirmMessage,
 } from "@/types/voting";
-import { DataTable, ColumnDef, Badge, Button, DropdownMenu, ContextMenu } from "@neiist/ui";
+import { DataTable, ColumnDef, Badge, ContextMenu, ConfirmDialog, Alert } from "@neiist/ui";
+import { FiEye, FiEyeOff, FiExternalLink, FiDownload, FiPlay, FiTrash2 } from "react-icons/fi";
+import { useRouter } from "next/navigation";
 import {
-  FiEye,
-  FiEyeOff,
-  FiMoreVertical,
-  FiExternalLink,
-  FiDownload,
-  FiPlay,
-  FiTrash2,
-} from "react-icons/fi";
-import { useVotingActions } from "@/hooks/useVotingActions";
-import styles from "@/styles/components/voting/admin/VotingSessionsTable.module.css";
+  startVotingAction,
+  finishVotingAction,
+  deleteVotingSessionAction,
+  togglePublishResultsAction,
+} from "@/actions/admin/voting";
 import type { Dictionary } from "@/i18n/dictionaries";
+import { useUser } from "@/context/UserContext";
+import styles from "@/styles/components/voting/admin/VotingSessionsTable.module.css";
+
+type ActionType = "start" | "finish" | "delete";
+
+interface PendingAction {
+  type: ActionType;
+  session: VotingSession;
+}
 
 interface VotingSessionsTableProps {
   sessions: VotingSession[];
@@ -60,7 +67,41 @@ export default function VotingSessionsTable({
   dict,
   locale = "pt",
 }: VotingSessionsTableProps) {
-  const { confirm, togglePublish, exportExcel, dialog } = useVotingActions(dict);
+  const { hasPermission } = useUser();
+  const canWrite = hasPermission("voting:write");
+  const router = useRouter();
+  const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
+
+  const handleConfirmAction = async () => {
+    if (!pendingAction) return;
+    const { type, session } = pendingAction;
+    setPendingAction(null);
+
+    try {
+      if (type === "start") await startVotingAction(session.id);
+      else if (type === "finish") await finishVotingAction(session.id);
+      else await deleteVotingSessionAction(session.id);
+
+      Alert.success(dict.details[`${type}_success`]);
+      router.refresh();
+    } catch (err) {
+      Alert.error(err instanceof Error ? err.message : dict.details[`${type}_error`] || "Erro");
+    }
+  };
+
+  const handleTogglePublish = useCallback(
+    async (session: VotingSession) => {
+      const nextState = !session.showResults;
+      try {
+        await togglePublishResultsAction(session.id, nextState);
+        Alert.success(nextState ? dict.details.publish_success : dict.details.hide_success);
+        router.refresh();
+      } catch (err) {
+        Alert.error(err instanceof Error ? err.message : dict.details.toggle_publish_error);
+      }
+    },
+    [dict, router]
+  );
 
   const renderSessionMenuItems = useCallback(
     (session: VotingSession) => (
@@ -68,48 +109,58 @@ export default function VotingSessionsTable({
         <ContextMenu.Item
           icon={<FiExternalLink size={15} />}
           onClick={() => {
-            window.location.href = `/${locale}/voting/manage/${session.id}`;
+            router.push(`/${locale}/voting/manage/${session.id}`);
           }}>
           {dict.table.view_full_details}
         </ContextMenu.Item>
 
-        <ContextMenu.Item icon={<FiDownload size={15} />} onClick={() => exportExcel(session.id)}>
+        <ContextMenu.Item
+          icon={<FiDownload size={15} />}
+          onClick={() => {
+            window.location.href = `/api/voting/${session.id}/export`;
+          }}>
           {dict.table.export_excel}
         </ContextMenu.Item>
 
-        <ContextMenu.Divider />
+        {canWrite && (
+          <>
+            <ContextMenu.Divider />
 
-        {session.status === VOTING_STATUS.IDLE && (
-          <ContextMenu.Item icon={<FiPlay size={15} />} onClick={() => confirm("start", session)}>
-            {dict.details.start_action}
-          </ContextMenu.Item>
+            {session.status === VOTING_STATUS.IDLE && (
+              <ContextMenu.Item
+                icon={<FiPlay size={15} />}
+                onClick={() => setPendingAction({ type: "start", session })}>
+                {dict.details.start_action}
+              </ContextMenu.Item>
+            )}
+
+            {session.status === VOTING_STATUS.VOTING && (
+              <ContextMenu.Item onClick={() => setPendingAction({ type: "finish", session })}>
+                {dict.details.finish_action}
+              </ContextMenu.Item>
+            )}
+
+            {session.status === VOTING_STATUS.FINISHED && (
+              <ContextMenu.Item
+                icon={session.showResults ? <FiEyeOff size={15} /> : <FiEye size={15} />}
+                onClick={() => handleTogglePublish(session)}>
+                {session.showResults ? dict.details.hide_results : dict.details.publish_results}
+              </ContextMenu.Item>
+            )}
+
+            <ContextMenu.Divider />
+
+            <ContextMenu.Item
+              icon={<FiTrash2 size={15} />}
+              destructive
+              onClick={() => setPendingAction({ type: "delete", session })}>
+              {dict.details.delete_action}
+            </ContextMenu.Item>
+          </>
         )}
-
-        {session.status === VOTING_STATUS.VOTING && (
-          <ContextMenu.Item onClick={() => confirm("finish", session)}>
-            {dict.details.finish_action}
-          </ContextMenu.Item>
-        )}
-
-        {session.status === VOTING_STATUS.FINISHED && (
-          <ContextMenu.Item
-            icon={session.showResults ? <FiEyeOff size={15} /> : <FiEye size={15} />}
-            onClick={() => togglePublish(session)}>
-            {session.showResults ? dict.details.hide_results : dict.details.publish_results}
-          </ContextMenu.Item>
-        )}
-
-        <ContextMenu.Divider />
-
-        <ContextMenu.Item
-          icon={<FiTrash2 size={15} />}
-          destructive
-          onClick={() => confirm("delete", session)}>
-          {dict.details.delete_action}
-        </ContextMenu.Item>
       </>
     ),
-    [confirm, dict, exportExcel, locale, togglePublish]
+    [dict, handleTogglePublish, locale, router, canWrite]
   );
 
   const filteredSessions = useMemo(() => {
@@ -119,11 +170,17 @@ export default function VotingSessionsTable({
 
       const { start, end } = filters.dateRange;
       let matchesDate = true;
-      if (start && session.startAt)
-        matchesDate = matchesDate && new Date(session.startAt) >= new Date(start);
+      if (start) {
+        const refStart = session.startAt ?? session.createdAt;
+        matchesDate = matchesDate && Boolean(refStart) && new Date(refStart) >= new Date(start);
+      }
 
-      if (end && session.endAt)
-        matchesDate = matchesDate && new Date(session.endAt) <= new Date(end);
+      if (end) {
+        const endBound = new Date(end);
+        endBound.setHours(23, 59, 59, 999);
+        const refEnd = session.endAt ?? session.startAt ?? session.createdAt;
+        matchesDate = matchesDate && Boolean(refEnd) && new Date(refEnd) <= endBound;
+      }
 
       return matchesType && matchesStatus && matchesDate;
     });
@@ -213,29 +270,6 @@ export default function VotingSessionsTable({
           </div>
         ),
       },
-      {
-        id: "actions",
-        header: "",
-        width: 48,
-        cell: (session) => (
-          <DropdownMenu align="end">
-            <DropdownMenu.Trigger>
-              <Button
-                type="button"
-                variant="ghost"
-                color="neutral"
-                size="icon"
-                aria-label={dict.table.actions}
-                onClick={(e) => e.stopPropagation()}>
-                <FiMoreVertical size={16} />
-              </Button>
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Content align="end" mobileTitle={dict.table.actions}>
-              {renderSessionMenuItems(session)}
-            </DropdownMenu.Content>
-          </DropdownMenu>
-        ),
-      },
     ],
     [
       dict,
@@ -246,7 +280,6 @@ export default function VotingSessionsTable({
       typeFilterRef,
       dateFilterRef,
       statusFilterRef,
-      renderSessionMenuItems,
     ]
   );
 
@@ -257,11 +290,28 @@ export default function VotingSessionsTable({
         columns={columns}
         getRowId={(session) => String(session.id)}
         onRowClick={onRowClick}
-        renderRowContextMenu={renderSessionMenuItems}
+        rowActions={renderSessionMenuItems}
+        actionsTitle={dict.table.actions}
         emptyMessage={dict.table.empty}
         responsive="cards"
       />
-      {dialog}
+      {pendingAction && (
+        <ConfirmDialog
+          open
+          title={dict.details[`${pendingAction.type}_action`]}
+          message={getVotingActionConfirmMessage(
+            pendingAction.type,
+            pendingAction.session,
+            dict.details,
+            locale
+          )}
+          confirmLabel={dict.details.confirm_yes}
+          cancelLabel={dict.details.confirm_cancel}
+          isDestructive={pendingAction.type === "delete"}
+          onConfirm={handleConfirmAction}
+          onCancel={() => setPendingAction(null)}
+        />
+      )}
     </>
   );
 }

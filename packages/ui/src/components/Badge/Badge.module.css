@@ -7,6 +7,7 @@
   padding-inline: 0.875rem;
   font-size: var(--ui-font-xs);
   font-weight: var(--ui-font-weight-bold);
+  font-variant-numeric: tabular-nums;
   border-radius: var(--ui-radius-full);
   white-space: nowrap;
   max-width: 100%;

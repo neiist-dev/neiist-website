@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useCallback } from "react";
+import { useState, useMemo, useCallback } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
@@ -16,7 +16,7 @@ import {
   DropdownMenu,
 } from "@neiist/ui";
 import { FaPlus, FaArrowUp, FaArrowDown } from "react-icons/fa";
-import { FiMoreVertical, FiTrash2, FiSliders, FiRotateCcw } from "react-icons/fi";
+import { FiTrash2, FiSliders, FiRotateCcw } from "react-icons/fi";
 import { UserRole, RoleItem, mapAccessLabelToUserRole } from "@/types/roles";
 import type { Dictionary } from "@/i18n/dictionaries";
 import type { Membership } from "@/types/memberships";
@@ -47,7 +47,8 @@ interface RolesTabProps {
   currentAcademicYear?: string;
   selectedYear?: string;
   memberships?: Membership[];
-  canManageRoles: boolean;
+  canWriteRoles: boolean;
+  canDeleteRoles: boolean;
   dict: Dictionary;
 }
 
@@ -55,7 +56,8 @@ export default function RolesTab({
   departments,
   initialRoles,
   initialRolePositions = {},
-  canManageRoles,
+  canWriteRoles,
+  canDeleteRoles,
   dict,
 }: RolesTabProps) {
   const router = useRouter();
@@ -98,43 +100,58 @@ export default function RolesTab({
 
   const moveHierarchy = useCallback(
     async (roleName: string, direction: "up" | "down") => {
-      const activeRoles = activeDepartmentRoles
-        .filter((role) => role.active)
-        .sort((a, b) => {
-          const posA = rolePositions[`${selectedDept}-${a.role_name}`] ?? 999;
-          const posB = rolePositions[`${selectedDept}-${b.role_name}`] ?? 999;
-          if (posA !== posB) return posA - posB;
-          return a.role_name.localeCompare(b.role_name);
-        });
+      const orderedActiveRoles = activeDepartmentRoles
+        .filter((role) => role.active && rolePositions[`${selectedDept}-${role.role_name}`] != null)
+        .sort(
+          (first, second) =>
+            rolePositions[`${selectedDept}-${first.role_name}`] -
+            rolePositions[`${selectedDept}-${second.role_name}`]
+        );
 
-      const currentIndex = activeRoles.findIndex((role) => role.role_name === roleName);
-      if (currentIndex === -1) return;
+      const orderedIndex = orderedActiveRoles.findIndex((role) => role.role_name === roleName);
+      const reorderedList = [...orderedActiveRoles];
 
-      const targetIndex = direction === "up" ? currentIndex - 1 : currentIndex + 1;
-      if (targetIndex < 0 || targetIndex >= activeRoles.length) return;
+      if (orderedIndex === -1) {
+        if (direction !== "up") return;
+        const unorderedRole = activeDepartmentRoles.find(
+          (role) => role.active && role.role_name === roleName
+        );
+        if (!unorderedRole) return;
+        reorderedList.push(unorderedRole);
+      } else if (direction === "up") {
+        if (orderedIndex === 0) return;
+        const [moved] = reorderedList.splice(orderedIndex, 1);
+        reorderedList.splice(orderedIndex - 1, 0, moved);
+      } else {
+        if (orderedIndex === orderedActiveRoles.length - 1) {
+          reorderedList.splice(orderedIndex, 1);
+        } else {
+          const [moved] = reorderedList.splice(orderedIndex, 1);
+          reorderedList.splice(orderedIndex + 1, 0, moved);
+        }
+      }
 
-      const targetRole = activeRoles[targetIndex];
+      const nextPositions: Record<string, number> = {};
+      for (const [key, pos] of Object.entries(rolePositions)) {
+        if (!key.startsWith(`${selectedDept}-`)) {
+          nextPositions[key] = pos;
+          continue;
+        }
+        const matchedRole = activeDepartmentRoles.find(
+          (role) => `${selectedDept}-${role.role_name}` === key
+        );
+        if (matchedRole && !matchedRole.active) nextPositions[key] = pos;
+      }
+      reorderedList.forEach((role, idx) => {
+        nextPositions[`${selectedDept}-${role.role_name}`] = idx + 1;
+      });
 
-      const currentPos = rolePositions[`${selectedDept}-${roleName}`] ?? currentIndex + 1;
-      const targetPos = rolePositions[`${selectedDept}-${targetRole.role_name}`] ?? targetIndex + 1;
-
-      const reorderedList = [...activeRoles];
-      const [moved] = reorderedList.splice(currentIndex, 1);
-      reorderedList.splice(targetIndex, 0, moved);
-
-      // Swap positions
-      const newPositions = {
-        ...rolePositions,
-        [`${selectedDept}-${roleName}`]: targetPos,
-        [`${selectedDept}-${targetRole.role_name}`]: currentPos,
-      };
-
-      setRolePositions(newPositions);
+      setRolePositions(nextPositions);
 
       try {
         await reorderRoleHierarchyAction({
           departmentName: selectedDept,
-          roles: reorderedList.map((r) => r.role_name),
+          roles: reorderedList.map((role) => role.role_name),
         });
       } catch (err: unknown) {
         Alert.error(err instanceof Error ? err.message : rDict.reorder_failed);
@@ -157,21 +174,21 @@ export default function RolesTab({
       if (permanent) {
         setAllRoles((prev) =>
           prev.filter(
-            (role) =>
+            (item) =>
               !(
-                role.role_name === role.role_name &&
-                (role.department_name || role.department) === selectedDept
+                item.role_name === role.role_name &&
+                (item.department_name || item.department) === selectedDept
               )
           )
         );
         Alert.success(rDict.role_deleted.replace("{role}", role.role_name));
       } else {
         setAllRoles((prev) =>
-          prev.map((role) =>
-            role.role_name === role.role_name &&
-            (role.department_name || role.department) === selectedDept
-              ? { ...role, active: false }
-              : role
+          prev.map((item) =>
+            item.role_name === role.role_name &&
+            (item.department_name || item.department) === selectedDept
+              ? { ...item, active: false }
+              : item
           )
         );
         Alert.success(rDict.role_deactivated.replace("{role}", role.role_name));
@@ -190,17 +207,21 @@ export default function RolesTab({
         width: 120,
         cell: (row) => {
           if (!row.active) return <span className={styles.rankBadge}>—</span>;
-          const pos = rolePositions[`${selectedDept}-${row.role_name}`] ?? "—";
-          const activeRoles = sortedAndFilteredRoles.filter((role) => role.active);
-          const index = activeRoles.findIndex((role) => role.role_name === row.role_name);
-          const isFirst = index === 0;
-          const isLast = index === activeRoles.length - 1;
+          const pos = rolePositions[`${selectedDept}-${row.role_name}`];
+          const orderedActiveRoles = sortedAndFilteredRoles.filter(
+            (role) => role.active && rolePositions[`${selectedDept}-${role.role_name}`] != null
+          );
+          const orderedIndex = orderedActiveRoles.findIndex(
+            (role) => role.role_name === row.role_name
+          );
+          const isFirst = orderedIndex === 0;
+          const isHidden = orderedIndex === -1;
           const isFiltered = search.trim() !== "";
 
           return (
-            <div className={styles.orderControls} onClick={(e) => e.stopPropagation()}>
-              <span className={styles.rankBadge}>#{pos}</span>
-              {canManageRoles && (
+            <div className={styles.orderControls} onClick={(event) => event.stopPropagation()}>
+              <span className={styles.rankBadge}>{pos != null ? `#${pos}` : "—"}</span>
+              {canWriteRoles && (
                 <>
                   <Button
                     variant="ghost"
@@ -216,7 +237,7 @@ export default function RolesTab({
                   <Button
                     variant="ghost"
                     size="sm"
-                    disabled={isLast || isFiltered}
+                    disabled={isHidden || isFiltered}
                     onClick={(event) => {
                       event.stopPropagation();
                       moveHierarchy(row.role_name, "down");
@@ -277,67 +298,57 @@ export default function RolesTab({
           </span>
         ),
       },
-      {
-        id: "actions",
-        header: "",
-        width: 50,
-        cell: (row) => (
-          <DropdownMenu>
-            <DropdownMenu.Trigger>
-              <button
-                type="button"
-                className={styles.actionBtn}
-                aria-label={rDict.options_aria}
-                onClick={(event) => event.stopPropagation()}>
-                <FiMoreVertical size={16} />
-              </button>
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Content align="end" mobileTitle={rDict.options_title}>
-              <DropdownMenu.Item
-                icon={<FiSliders size={14} />}
-                onClick={() => setPermsTargetRole(row)}>
-                {rDict.manage_permissions}
-              </DropdownMenu.Item>
-              {canManageRoles && row.active && (
-                <DropdownMenu.Item
-                  icon={<FiTrash2 size={14} />}
-                  destructive
-                  onClick={() => setPendingRemove({ role: row, permanent: false })}>
-                  {rDict.deactivate_role}
-                </DropdownMenu.Item>
-              )}
-              {canManageRoles && !row.active && (
-                <>
-                  <DropdownMenu.Item
-                    icon={<FiRotateCcw size={14} />}
-                    onClick={() => {
-                      Alert.info(rDict.reactivate_hint);
-                    }}>
-                    {rDict.reactivate_role}
-                  </DropdownMenu.Item>
-                  <DropdownMenu.Divider />
-                  <DropdownMenu.Item
-                    icon={<FiTrash2 size={14} />}
-                    destructive
-                    onClick={() => setPendingRemove({ role: row, permanent: true })}>
-                    {rDict.delete_role}
-                  </DropdownMenu.Item>
-                </>
-              )}
-            </DropdownMenu.Content>
-          </DropdownMenu>
-        ),
-      },
     ],
     [
       rolePositions,
       sortedAndFilteredRoles,
       selectedDept,
       search,
-      canManageRoles,
+      canWriteRoles,
       moveHierarchy,
       rDict,
     ]
+  );
+
+  const renderRoleActions = useCallback(
+    (row: RoleItem) => (
+      <>
+        <DropdownMenu.Item icon={<FiSliders size={14} />} onClick={() => setPermsTargetRole(row)}>
+          {rDict.manage_permissions}
+        </DropdownMenu.Item>
+        {canWriteRoles && row.active && (
+          <DropdownMenu.Item
+            icon={<FiTrash2 size={14} />}
+            destructive
+            onClick={() => setPendingRemove({ role: row, permanent: false })}>
+            {rDict.deactivate_role}
+          </DropdownMenu.Item>
+        )}
+        {!row.active && (canWriteRoles || canDeleteRoles) && (
+          <>
+            {canWriteRoles && (
+              <DropdownMenu.Item
+                icon={<FiRotateCcw size={14} />}
+                onClick={() => {
+                  Alert.info(rDict.reactivate_hint);
+                }}>
+                {rDict.reactivate_role}
+              </DropdownMenu.Item>
+            )}
+            {canWriteRoles && canDeleteRoles && <DropdownMenu.Divider />}
+            {canDeleteRoles && (
+              <DropdownMenu.Item
+                icon={<FiTrash2 size={14} />}
+                destructive
+                onClick={() => setPendingRemove({ role: row, permanent: true })}>
+                {rDict.delete_role}
+              </DropdownMenu.Item>
+            )}
+          </>
+        )}
+      </>
+    ),
+    [canWriteRoles, canDeleteRoles, rDict]
   );
 
   return (
@@ -372,7 +383,7 @@ export default function RolesTab({
           />
         </div>
 
-        {canManageRoles && (
+        {canWriteRoles && (
           <div className={styles.actionGroup}>
             <Button
               variant="solid"
@@ -391,6 +402,8 @@ export default function RolesTab({
         columns={columns}
         getRowId={(row) => `${selectedDept}-${row.role_name}`}
         onRowClick={(row) => setPermsTargetRole(row)}
+        rowActions={renderRoleActions}
+        actionsTitle={rDict.options_title}
         emptyMessage={rDict.empty_all}
       />
 
@@ -421,7 +434,7 @@ export default function RolesTab({
         <RolePermissionsModal
           role={permsTargetRole}
           departmentName={selectedDept}
-          canManage={canManageRoles}
+          canManage={canWriteRoles}
           onClose={() => setPermsTargetRole(null)}
           onSaved={(deptName, roleName, newPermissions, accessLabel) => {
             setAllRoles((prev) =>

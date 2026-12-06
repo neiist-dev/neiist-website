@@ -1,4 +1,3 @@
-import React from "react";
 import { Heading, Text } from "@neiist/ui";
 import styles from "./PageHeader.module.css";
 

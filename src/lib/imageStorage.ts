@@ -1,8 +1,9 @@
 import fs from "fs/promises";
 import path from "path";
 import crypto from "crypto";
+import sharp from "sharp";
 import { NextResponse } from "next/server";
-import { revalidateTag } from "next/cache";
+import { getUserNoCache, updateUser } from "@/lib/db/repositories/user.repository";
 
 const UPLOAD_ROOT = path.join(process.cwd(), "data");
 const DEFAULT_MAX_BYTES = 5 * 1024 * 1024;
@@ -21,8 +22,9 @@ export interface ImageStoreOptions {
   subDirectory: string;
   publicUrlPrefix: string;
   maxSizeBytes?: number;
-  onMutate?: () => void;
 }
+
+const sha256 = (buffer: Buffer) => crypto.createHash("sha256").update(buffer).digest("hex");
 
 const exists = (filePath: string) =>
   fs.access(filePath).then(
@@ -30,17 +32,28 @@ const exists = (filePath: string) =>
     () => false
   );
 
-/** Validate size and format, returns the raw bytes and extension. */
+/** Validate size/format and strip EXIF/GPS metadata via sharp. */
 async function parseImage(input: File | Buffer, maxSizeBytes: number) {
-  const buffer = input instanceof File ? Buffer.from(await input.arrayBuffer()) : input;
+  const rawBuffer = input instanceof File ? Buffer.from(await input.arrayBuffer()) : input;
 
-  if (buffer.length > maxSizeBytes)
+  if (rawBuffer.length > maxSizeBytes)
     throw new ImageUploadError(`The size limit is ${maxSizeBytes / 1024 / 1024}MB`);
 
-  const extension = detectExtension(buffer);
+  const extension = detectExtension(rawBuffer);
   if (!extension) throw new ImageUploadError("Only JPG, JPEG, PNG, WEBP image formats are allowed");
 
-  return { buffer, extension };
+  try {
+    const pipeline = sharp(rawBuffer).rotate();
+    const buffer =
+      extension === ".png"
+        ? await pipeline.png().toBuffer()
+        : extension === ".webp"
+          ? await pipeline.webp({ quality: 90 }).toBuffer()
+          : await pipeline.jpeg({ quality: 90 }).toBuffer();
+    return { buffer, extension };
+  } catch {
+    throw new ImageUploadError("Invalid or corrupted image file");
+  }
 }
 
 /**
@@ -125,14 +138,13 @@ export async function serveImage(
 /**
  * Creates an image storage manager.
  *
- * @param options - configuration options for directory, public URLs, size limits, and mutation hooks
+ * @param options - configuration options for directory, public URLs, and size limits
  * @returns store methods (`find`, `url`, `save`, `remove`, `serve`)
  */
 export function createImageStore({
   subDirectory,
   publicUrlPrefix,
   maxSizeBytes = DEFAULT_MAX_BYTES,
-  onMutate,
 }: ImageStoreOptions) {
   const dir = path.join(UPLOAD_ROOT, subDirectory);
 
@@ -152,19 +164,26 @@ export function createImageStore({
     await fs.mkdir(dir, { recursive: true });
 
     const existing = await find(id);
-    if (existing) await fs.rm(existing.fullPath, { force: true });
+    const hash = sha256(buffer);
+    if (existing?.ext === extension) {
+      const existingBuf = await fs.readFile(existing.fullPath).catch(() => null);
+      if (existingBuf && sha256(existingBuf) === hash) return { id, url: url(id), hash };
+    }
 
-    await fs.writeFile(path.join(dir, `${id}${extension}`), buffer);
-    onMutate?.();
+    const newPath = path.join(dir, `${id}${extension}`);
+    const tmpPath = `${newPath}.${crypto.randomUUID()}.tmp`;
+    await fs.writeFile(tmpPath, buffer);
+    await fs.rename(tmpPath, newPath);
 
-    return { id, url: url(id) };
+    if (existing && existing.fullPath !== newPath) await fs.rm(existing.fullPath, { force: true });
+
+    return { id, url: url(id), hash };
   }
 
   async function remove(idOrUrl: string): Promise<void> {
     const found = await find(idOrUrl);
     if (!found) return;
     await fs.rm(found.fullPath, { force: true });
-    onMutate?.();
   }
 
   const serve = (id: string, cacheControl?: string) => serveImage(subDirectory, id, cacheControl);
@@ -182,35 +201,100 @@ export const votingImages = createImageStore({
   publicUrlPrefix: "/api/voting/photo",
 });
 
-export const userPhotos = createImageStore({
+const USER_PHOTO_PREFIX = "/api/user/photo";
+const IMMUTABLE_CACHE = "public, max-age=31536000, immutable";
+
+const userPhotoFiles = createImageStore({
   subDirectory: "user_photos",
-  publicUrlPrefix: "/api/user/photo",
-  onMutate: () => revalidateTag("users", "max"),
+  publicUrlPrefix: USER_PHOTO_PREFIX,
 });
 
-export const fenixPhotos = createImageStore({
+const fenixPhotoFiles = createImageStore({
   subDirectory: "fenix_cache",
-  publicUrlPrefix: "/api/user/photo",
+  publicUrlPrefix: USER_PHOTO_PREFIX,
 });
+
+/** Finds the photo that is served for a user: custom upload first, then the Fenix cache. */
+async function resolveUserPhoto(userId: string) {
+  for (const store of [userPhotoFiles, fenixPhotoFiles]) {
+    const found = await store.find(userId);
+    if (found) return found;
+  }
+  return null;
+}
+
+async function syncUserPhoto(userId: string, nextPhoto: string | null): Promise<void> {
+  const existing = await getUserNoCache(userId);
+  if (!existing) return;
+  const changed = nextPhoto ? existing.photo !== nextPhoto : existing.photo.includes("?v=");
+  if (changed) await updateUser(userId, { photo: nextPhoto ?? "" });
+}
+
+export const userPhotos = {
+  ...userPhotoFiles,
+  async save(input: File | Buffer, userId: string) {
+    const result = await userPhotoFiles.save(input, userId);
+    const url = `${USER_PHOTO_PREFIX}/${result.id}?v=${result.hash}`;
+    await syncUserPhoto(result.id, url);
+    return { id: result.id, url };
+  },
+  async remove(idOrUrl: string) {
+    await userPhotoFiles.remove(idOrUrl);
+    const id = safeId(idOrUrl);
+    if (!id) return;
+    const fallback = await resolveUserPhoto(id);
+    const fallbackHash = fallback ? sha256(await fs.readFile(fallback.fullPath)) : null;
+    await syncUserPhoto(id, fallbackHash ? `${USER_PHOTO_PREFIX}/${id}?v=${fallbackHash}` : null);
+  },
+};
+
+export const fenixPhotos = {
+  ...fenixPhotoFiles,
+  async save(input: File | Buffer, userId: string) {
+    const result = await fenixPhotoFiles.save(input, userId);
+    const url = `${USER_PHOTO_PREFIX}/${result.id}?v=${result.hash}`;
+    if (!(await userPhotoFiles.find(result.id))) await syncUserPhoto(result.id, url);
+
+    return { id: result.id, url };
+  },
+  async remove(idOrUrl: string) {
+    await fenixPhotoFiles.remove(idOrUrl);
+    const id = safeId(idOrUrl);
+    if (!id || (await userPhotoFiles.find(id))) return;
+    await syncUserPhoto(id, null);
+  },
+};
 
 /**
- * Serves a user photo, fenix cache or custom photo if existent.
+ * Serves a user photo (custom upload first, then Fénix cache), or redirects to the default avatar.
  *
  * @param userId - user istid
- * @param cacheControl - cache-control header value, defaults to 1 hour with 1 day stale-while-revalidate
+ * @param version - optional `?v=` content hash; serves as immutable when it matches the current file
+ * @param cacheControl - cache-control header for unversioned or stale requests
  * @returns Next.js response with the image binary and headers
  */
 export async function serveUserPhoto(
   userId: string,
+  version?: string | null,
   cacheControl = "public, max-age=3600, stale-while-revalidate=86400"
 ): Promise<NextResponse> {
-  const custom = await userPhotos.find(userId);
-  if (custom) return userPhotos.serve(userId, cacheControl);
+  const resolved = await resolveUserPhoto(userId);
+  if (resolved) {
+    try {
+      const data = await fs.readFile(resolved.fullPath);
+      const isCurrent = Boolean(version && sha256(data) === version);
+      return new NextResponse(new Uint8Array(data), {
+        headers: {
+          "Content-Type": MIME_BY_EXTENSION[resolved.ext],
+          "Cache-Control": isCurrent ? IMMUTABLE_CACHE : cacheControl,
+        },
+      });
+    } catch {
+      return new NextResponse("Image not found", { status: 404 });
+    }
+  }
 
-  const fenix = await fenixPhotos.find(userId);
-  if (fenix) return fenixPhotos.serve(userId, cacheControl);
-
-  const base = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+  const base = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
   const response = NextResponse.redirect(new URL("/default_user.png", base), 307);
   response.headers.set("Cache-Control", cacheControl);
   return response;

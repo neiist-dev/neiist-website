@@ -1,5 +1,225 @@
 # neiist
 
+## [4.17.0](https://github.com/neiist-dev/neiist-website/compare/v4.16.1...v4.17.0) (2026-12-05)
+
+
+### Features
+
+* **db:** use pgcrypto and enforce signature on activity ticket ([2b7d6c9](https://github.com/neiist-dev/neiist-website/commit/2b7d6c9efa5c0cdeacda7141053c96088bf1c54b))
+* **ui:** add header actions slot to Modal and tabular-nums to Badge ([3256266](https://github.com/neiist-dev/neiist-website/commit/32562661223fafb9841b7eee3fa70f2738245908))
+
+
+### Bug Fixes
+
+* **activities:** enforce paid ticket guards, member auth, and sanitize excel ([46e972c](https://github.com/neiist-dev/neiist-website/commit/46e972cee26a40d6bf46a1efa7acdb639cfb9371))
+* **calendar:** secure ics calendar api, delete old google and m365 calendars ([3d6f013](https://github.com/neiist-dev/neiist-website/commit/3d6f013a11c815bbed1ea7b284b21d612876ca75))
+* **db:** drop p_allow_manual from check_in_activity ([b2086f7](https://github.com/neiist-dev/neiist-website/commit/b2086f78ae9dc057207ffb9d52b9e9a8020f81e8))
+* **dinner:** update dinner page to new activity format ([5d6a57d](https://github.com/neiist-dev/neiist-website/commit/5d6a57de643f3584e5bbc4170f657c9f453530b9))
+* **email:** use hosted png logo instead of inline svg ([86dc1f3](https://github.com/neiist-dev/neiist-website/commit/86dc1f33fdd0fa16693567fea9ad8615b072a6f0))
+* **email:** use inline svg logo in base email layout ([0acd636](https://github.com/neiist-dev/neiist-website/commit/0acd6366db1e5281015a562bf62d76cfc25ce9a1))
+* **events:** enforce login on ticket check-in, offline sync ([8300089](https://github.com/neiist-dev/neiist-website/commit/8300089d254b8aeff6ef9caa31c85e9d7c3d43a6))
+* harden CampusRunner scoring ([c44a891](https://github.com/neiist-dev/neiist-website/commit/c44a891e40d6447949e1eab963110b3862a7952b))
+* **pos:** add 10min checkout holds as on web checkout ([320c213](https://github.com/neiist-dev/neiist-website/commit/320c213e4d8cde279b47b4a69a10fdbb6985acbd))
+* **react:** new version does not need react import for types ([35dffad](https://github.com/neiist-dev/neiist-website/commit/35dffad1d78657fe4de186716c5587e6ae7cbc0d))
+* **ui:** remove react import as no longer needed by new react jsx ([08a5f48](https://github.com/neiist-dev/neiist-website/commit/08a5f48d631b9398696c9c9947173d7b9d91112c))
+* **user:** version user photo URLs by content hash  ([2a82833](https://github.com/neiist-dev/neiist-website/commit/2a82833bb67450eca75b2493120ec116dbd38f70))
+* **voting:** sessions respect GPDR, SSE and image upload security hardened ([298a384](https://github.com/neiist-dev/neiist-website/commit/298a384d61def1f4ed3137ffd7d8235d6b7c94f2))
+
+## [4.16.1](https://github.com/neiist-dev/neiist-website/compare/v4.16.0...v4.16.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **aoc:** block usage of neiist own code, placeholder ([015d062](https://github.com/neiist-dev/neiist-website/commit/015d062e281e37675b8af051f3b7639aeca6d11a))
+
+## [4.16.0](https://github.com/neiist-dev/neiist-website/compare/v4.15.0...v4.16.0) (2026-11-30)
+
+
+### Features
+
+* **aoc:** add scoreboard year selector (for admin or when event is not ongoing) ([fbf66ed](https://github.com/neiist-dev/neiist-website/commit/fbf66ed38a5cac09fff581105991eb2294eb6288))
+
+
+### Bug Fixes
+
+* **navbar:** follow css vars ([8da55dd](https://github.com/neiist-dev/neiist-website/commit/8da55ddb276962ed1a2e3bae05ef5e44c76196a8))
+* **shop:** labels on oders email resend button ([43157bc](https://github.com/neiist-dev/neiist-website/commit/43157bcfbdb18cde9fc47236e128c0c9c5c43715))
+* **shop:** save user phone from mbway payment as user phone on ([7128933](https://github.com/neiist-dev/neiist-website/commit/7128933cfc78b68cbd688716e8ea0725b7f2eb51))
+
+## [4.15.0](https://github.com/neiist-dev/neiist-website/compare/v4.14.0...v4.15.0) (2026-11-30)
+
+
+### Features
+
+* **advent-of-code:** new aoc page with leaderboard and signup ([#771](https://github.com/neiist-dev/neiist-website/issues/771)) ([d2871be](https://github.com/neiist-dev/neiist-website/commit/d2871be612aa9e012e881f2bd603e1627a67cd24))
+* **aoc:** job comsumer for aoc sync on redis ttl ([7f6344b](https://github.com/neiist-dev/neiist-website/commit/7f6344b29ec07c9d6abcaf2852966de8692325c5))
+
+
+### Bug Fixes
+
+* **shop:** increase online payment validation, order cancelation and ([39d0c0b](https://github.com/neiist-dev/neiist-website/commit/39d0c0b4d70dea7c47c773504cb8b0e9d17cab0e))
+
+## [4.14.0](https://github.com/neiist-dev/neiist-website/compare/v4.13.1...v4.14.0) (2026-11-29)
+
+
+### Features
+
+* **shop:** separated guest checkout permissions ([a3602c2](https://github.com/neiist-dev/neiist-website/commit/a3602c21ef1f7fa14656f76f17703f370f60f38a))
+* **ui:** add demo playground for required fields and fix demo card ([b23d3a3](https://github.com/neiist-dev/neiist-website/commit/b23d3a36844a594e73b0ebc55e938df73acb0a97))
+* **ui:** required indicator and validation on chanhe with error msg and ([82aadf3](https://github.com/neiist-dev/neiist-website/commit/82aadf38cbc22fb3271453606f14370c93846235))
+
+
+### Bug Fixes
+
+* enforce rbac permissions on role changes, about us ordering, same ([9390755](https://github.com/neiist-dev/neiist-website/commit/93907551b0ebdcce666692837ddb8fb7c982a0ef))
+* **shop:** user phone used on mbway synced to profile and correct save ([c334e22](https://github.com/neiist-dev/neiist-website/commit/c334e228634faeee409a7e4d7e4c7b7ec3630063))
+* use new ui lib required api to enforce required fields on froms ([7fd9659](https://github.com/neiist-dev/neiist-website/commit/7fd96593875ce6b5b00e1458ecc3b97f386f7e68))
+
+## [4.13.1](https://github.com/neiist-dev/neiist-website/compare/v4.13.0...v4.13.1) (2026-11-26)
+
+
+### Bug Fixes
+
+* logout clean all httpOnlyCookies, user profile remove alt_email and ([1cf1027](https://github.com/neiist-dev/neiist-website/commit/1cf1027e0b003d23977a8571570464ae34532370))
+* shop order enforece confirmation on all changes and other payment ([3c38101](https://github.com/neiist-dev/neiist-website/commit/3c38101718485275a6a61ccad26297004a6100ca))
+* **shop:** shop override with confirm dialog, and image deduplication ([f11d5b8](https://github.com/neiist-dev/neiist-website/commit/f11d5b8bb42f9450bc9273b6a24cd1001af8a472))
+
+## [4.13.0](https://github.com/neiist-dev/neiist-website/compare/v4.12.1...v4.13.0) (2026-11-24)
+
+
+### Features
+
+* **shop:** update checkout with accept term checkbox, terms and returns ([92a1158](https://github.com/neiist-dev/neiist-website/commit/92a1158046718754ae78b6bb215da54375265438))
+
+
+### Bug Fixes
+
+* **i18n:** small shop correction ([f6255c1](https://github.com/neiist-dev/neiist-website/commit/f6255c1d6ae38ca6caa4b8428062bb1dd7e8e524))
+
+## [4.12.1](https://github.com/neiist-dev/neiist-website/compare/v4.12.0...v4.12.1) (2026-11-24)
+
+
+### Bug Fixes
+
+* news page with sweats image ([c8baa45](https://github.com/neiist-dev/neiist-website/commit/c8baa454f42729394874cadea067a6a6ee0e29d8))
+* **ui:** colour picker re render loop ([baa2cf2](https://github.com/neiist-dev/neiist-website/commit/baa2cf240f131478230c8b399f3ac648c0967bac))
+
+## [4.12.0](https://github.com/neiist-dev/neiist-website/compare/v4.11.0...v4.12.0) (2026-11-24)
+
+
+### Features
+
+* **news:** add news page and partnes grid to home page ([9f365b1](https://github.com/neiist-dev/neiist-website/commit/9f365b178add459716092f5d0cef328486f18303))
+* **ui:** new TableToolbar and clean primitives for table construction ([a0e5584](https://github.com/neiist-dev/neiist-website/commit/a0e55840a0db08242cbde2ebb565e34f7502e685))
+
+
+### Bug Fixes
+
+* **calendar:** public o(1) calendar sync and private calendar read only ([c9c5b6a](https://github.com/neiist-dev/neiist-website/commit/c9c5b6a2fc3f18328c3eec50f40121a0c01cf28c))
+* imports and format on partnerships ([897066c](https://github.com/neiist-dev/neiist-website/commit/897066cbf6e216c2661b365e182358f22e964051))
+* **orders:** disable pickup deadline for cancelled orders ([4254df3](https://github.com/neiist-dev/neiist-website/commit/4254df3d97702b4d778be30daaf4c8d3719abf05))
+* **partnerships:** croped images and transparent logos ([a401149](https://github.com/neiist-dev/neiist-website/commit/a401149c802a92194d05b9253cf1e3c4f5cdf3e3))
+* **ui:** bento grid image sizes ([06c3dea](https://github.com/neiist-dev/neiist-website/commit/06c3deafcd14f8d9988a0e3809c19808174f9a6c))
+* **ui:** image agnostic ui support for image as react node ([ea736dd](https://github.com/neiist-dev/neiist-website/commit/ea736dd038df4a2376a6c73c8fa42589daab833d))
+* **ui:** mobile carousel touch drag and bento grid card imnage over ([c86ef69](https://github.com/neiist-dev/neiist-website/commit/c86ef693985563fe7bd0bc489ff9bd3922c1c645))
+
+## [4.11.0](https://github.com/neiist-dev/neiist-website/compare/v4.10.0...v4.11.0) (2026-11-19)
+
+
+### Features
+
+* **ui:** carousel whit no dependencies and simpler logic ([64f33ae](https://github.com/neiist-dev/neiist-website/commit/64f33ae6056193f85e8854c4ef3ccbde4728cf32))
+* **ui:** clean bento grid with reveal and swap modes animation to ([e387614](https://github.com/neiist-dev/neiist-website/commit/e387614804bce82581961fc78c9cb64e5594bf36))
+
+
+### Bug Fixes
+
+* lazy load one-terminal and some cache and pre render components ([494240c](https://github.com/neiist-dev/neiist-website/commit/494240cc14ca07f889eed9919c1374eda3c4c7af))
+* **orders:** show all payment references on orders details ([b220ee1](https://github.com/neiist-dev/neiist-website/commit/b220ee12a30f02f8f55ca987a20e104258b5cc04))
+
+## [4.10.0](https://github.com/neiist-dev/neiist-website/compare/v4.9.0...v4.10.0) (2026-11-18)
+
+
+### Features
+
+* **orders:** new edit oder modal instead of inline edit ([2f51191](https://github.com/neiist-dev/neiist-website/commit/2f5119129d0aab1e7fac88ec64cb6136037d92a5))
+
+
+### Bug Fixes
+
+* **auth:** do not catch nextjs internal error ([0887dab](https://github.com/neiist-dev/neiist-website/commit/0887dabcba990a550f757d0c3589207344293362))
+* **footer:** center copyright text ([c256016](https://github.com/neiist-dev/neiist-website/commit/c25601673381234e23837807f9b905222acd4ac2))
+* prevent redundant client-side auth fetches on mount ([b7528f3](https://github.com/neiist-dev/neiist-website/commit/b7528f3fd6f40777e6d5318d2f5cc01d94de511b))
+
+## [4.9.0](https://github.com/neiist-dev/neiist-website/compare/v4.8.0...v4.9.0) (2026-11-17)
+
+
+### Features
+
+* register ist user manualy from pos and add members ([0afe320](https://github.com/neiist-dev/neiist-website/commit/0afe320bcbed813f70ce7c11637abf78da8503ff))
+
+## [4.8.0](https://github.com/neiist-dev/neiist-website/compare/v4.7.0...v4.8.0) (2026-11-16)
+
+
+### Features
+
+* **calendar:** make google calendar available to all users ([88121b8](https://github.com/neiist-dev/neiist-website/commit/88121b8e3acae996f57c7ba00d95192e6a0cda7a))
+
+
+### Bug Fixes
+
+* **about-us:** enforce academic year filter ([b0c1dcd](https://github.com/neiist-dev/neiist-website/commit/b0c1dcd95c90e46721011629fcd7ae6d2693c03e))
+* **activities:** buttons horizontal overflow as no withd was set ([51eaf19](https://github.com/neiist-dev/neiist-website/commit/51eaf19c4ae7849d92bfab565c7fb8f90c3e2d24))
+* **email:** add reply to field ([f5228f9](https://github.com/neiist-dev/neiist-website/commit/f5228f909a4ec23b9c674bc44784eb16f055759a))
+* **pos:** mobile tpa bridge session force one per device, show correct ([3b1d16f](https://github.com/neiist-dev/neiist-website/commit/3b1d16fa75d177e90b84f05497368b3d457bd980))
+* **qrcode:** support 98 bytes max on the encoder ([fd00cee](https://github.com/neiist-dev/neiist-website/commit/fd00ceef1755bd8024904df0d4bd9ed07add584b))
+* **shop:** format payment refernces and action button on orders overlay ([6a29a55](https://github.com/neiist-dev/neiist-website/commit/6a29a558439ead96bd8f0eaeb21f0343c64dc909))
+* **ui:** confirm dialog ([22f4eb3](https://github.com/neiist-dev/neiist-website/commit/22f4eb308b90b820ea680046e091e7513b75d0af))
+
+## [4.7.0](https://github.com/neiist-dev/neiist-website/compare/v4.6.2...v4.7.0) (2026-11-15)
+
+
+### Features
+
+* **activities:** events/activities management Notion/DB independet ([e4f4ad3](https://github.com/neiist-dev/neiist-website/commit/e4f4ad30ef2973373c3ad9f906feca860efef5e1))
+* add terms of usage and a new legal component ([06cab95](https://github.com/neiist-dev/neiist-website/commit/06cab956914e74c8acb37c17f2099da76731e5a0))
+* **auth:** new RBAC permissions for new POS, SHOP and activities ([6f5caff](https://github.com/neiist-dev/neiist-website/commit/6f5caffa5fc6c4482a1acdbedb3cf06d6b90c4a9))
+* **db:** campus schedules, payments tables centralization, payment ([f7fe795](https://github.com/neiist-dev/neiist-website/commit/f7fe79513c1596ec03407242a3212f955aec5a3e))
+* **db:** update tables and functions for new image architeture ([53e5c2b](https://github.com/neiist-dev/neiist-website/commit/53e5c2b37f8c8a29419c34f500e307f694ef1a39))
+* **i18n:** update all dict for new pages and features accross shop, pos ([71267d7](https://github.com/neiist-dev/neiist-website/commit/71267d7c66858b47b687eadf155402ec39cc7aec))
+* **images:** unified image upload, and serving architecture ([2f32b56](https://github.com/neiist-dev/neiist-website/commit/2f32b56230d3e3f553ec65903aa6f5b901177d7b))
+* **legal:** update terms and conditios of use ([6b6aef4](https://github.com/neiist-dev/neiist-website/commit/6b6aef46e3342dfae63208e680323482d8b27ed1))
+* migrate M365 email, SharePoint storage, ([93ffe78](https://github.com/neiist-dev/neiist-website/commit/93ffe7875c5071e44c1392ba7d1e2a467aee4ae6))
+* **payment:** refactor checkout to use neiist/ui, mbway support and ([84ccf8d](https://github.com/neiist-dev/neiist-website/commit/84ccf8dab20939cbeac8a40071ebfd659e9e081a))
+* **payment:** reorganization of the api routes and types ([176f1c5](https://github.com/neiist-dev/neiist-website/commit/176f1c52cb9da391559942e0f3cc069f41c96937))
+* **payments:** add ifthenpay mbway support and SSE for payment ([621e33f](https://github.com/neiist-dev/neiist-website/commit/621e33f304e7473ff846ed8620dc6527a2f06b5d))
+* **payments:** sumup app with payment switch deep links as bridge to ([edddcb6](https://github.com/neiist-dev/neiist-website/commit/edddcb6451a405cd439f99c930f98108bb8c61da))
+* **pos:** pos system, checkout counter ([3861d29](https://github.com/neiist-dev/neiist-website/commit/3861d296a82b631cbb34525c81d1321ac7259bcc))
+* **redis:** setup dev env for redis container and redis shop struct ([1178dd8](https://github.com/neiist-dev/neiist-website/commit/1178dd8fea6f890e9afb1802d356a11fa536a9a8))
+* **shop:** inventory data table, preview stock drawer, and shared variant drilldown ([1562ef1](https://github.com/neiist-dev/neiist-website/commit/1562ef1b5764a4fc6f8ad3193ceb08de1af11a6f))
+* **shop:** product types, no special categories, campus schedules all ([f35ede3](https://github.com/neiist-dev/neiist-website/commit/f35ede38cbcf5b7c0246668e71e8fd904388ce50))
+* **shop:** redis TTL for checkout lifecycle, stock holds and mbway ([c7c9362](https://github.com/neiist-dev/neiist-website/commit/c7c9362480c6b20a6a121042835092a4cf70ef6b))
+* **ui:** add datatable filters and fix modal closing ([e05d424](https://github.com/neiist-dev/neiist-website/commit/e05d424723b8d15b5ab58d571ed318ff82c6abb4))
+* **ui:** add error to spinner ([0de2b24](https://github.com/neiist-dev/neiist-website/commit/0de2b24714dac142f6c176a910083407e51732f3))
+* **ui:** data table row actions menu, popover close guard, tab disable ([98fc788](https://github.com/neiist-dev/neiist-website/commit/98fc788a8c3c489f13749820c4a15ca230a3c38e))
+* **ui:** data table with checkmark also shows 3dot menu on touchscreen ([988b896](https://github.com/neiist-dev/neiist-website/commit/988b896508c0a7cf81e3207fd5d9dd8ff959fb5e))
+
+
+### Bug Fixes
+
+* add seo tags and also small lighthouse complience fixes a11y ([42e6d5e](https://github.com/neiist-dev/neiist-website/commit/42e6d5e577cd538199a7b8cc95fffd591af9deba))
+* block postinstall scripts for pnpm, npm and yarnv1 ([a74e731](https://github.com/neiist-dev/neiist-website/commit/a74e731f2b2944e6fa8420529ef9930670a5dec3))
+* correct json en pt format for privacy policy and terms of usage ([281efca](https://github.com/neiist-dev/neiist-website/commit/281efca4f5dd383c9d2364bd0584ef39de55c4e5))
+* **db:** update orders and remove in-person (reservation) as a payment ([dd0bad4](https://github.com/neiist-dev/neiist-website/commit/dd0bad47c359b8caadaf38b1a874bd4371f2d396))
+* **legal:** small correction to terms and contitions of use ([3125842](https://github.com/neiist-dev/neiist-website/commit/3125842d05c9cafb61d29b117a8f81ad363717bc))
+* **legal:** updated terms and conditions ([a4f8563](https://github.com/neiist-dev/neiist-website/commit/a4f85630a4ea9426024fd91c0f7273211c7ac348))
+* **permissions:** dev override and priority of parent urls (/voting vs ([8a62dae](https://github.com/neiist-dev/neiist-website/commit/8a62daefc0848bf91810aa76ad462d7854b6f95c))
+* **ui:** alert now fully respect dom hiearcky and mobile touch functions ([3e22857](https://github.com/neiist-dev/neiist-website/commit/3e22857e55cbb6573ae89bf214264f24602d19dd))
+* **ui:** color swatch now properly handles not being a button ([b73cd97](https://github.com/neiist-dev/neiist-website/commit/b73cd970baf6824a65c1f8cf600b99584748bc2c))
+* **ui:** scroll wheels with correct indexs to prevent execssieve renders ([f22b8ec](https://github.com/neiist-dev/neiist-website/commit/f22b8eca590f676b0616cb80068c2e2d0670e71c))
+* update dependencies and text on cloud announcements ([2fff7be](https://github.com/neiist-dev/neiist-website/commit/2fff7beb29feaf798e59dc5fb50191450b3e0221))
+* **user:** rebuild search index only when users cache changes ([#746](https://github.com/neiist-dev/neiist-website/issues/746)) ([4347fe5](https://github.com/neiist-dev/neiist-website/commit/4347fe5b776b849fa03d7405914a66d3228acaa2))
+
 ## [4.6.2](https://github.com/neiist-dev/neiist-website/compare/v4.6.1...v4.6.2) (2026-10-22)
 
 

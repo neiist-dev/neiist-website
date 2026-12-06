@@ -3,10 +3,10 @@
 import { useState, useMemo, useCallback, useRef, useEffect, ChangeEvent } from "react";
 import Image from "next/image";
 import { VotingType, VOTING_TYPES } from "@/types/voting";
-import { CalendarEvent } from "@/types/events";
+import { Activity } from "@/types/events";
 import { User } from "@/types/user";
 import { useRouter } from "next/navigation";
-import { createVotingSessionAction } from "@/lib/votingSystem";
+import { createVotingSessionAction } from "@/actions/admin/voting";
 import {
   MultiSelect,
   Select,
@@ -20,16 +20,16 @@ import {
   Tabs,
   Alert,
   type TabItem,
+  ColorfulText,
 } from "@neiist/ui";
-import ColorfulText from "@/components/ColorfulText";
 import { FiEdit3, FiClock, FiUsers, FiImage, FiTrash2, FiList } from "react-icons/fi";
 import { FaArrowLeft, FaPlus } from "react-icons/fa";
 import { pt, enGB } from "date-fns/locale";
-import styles from "@/styles/components/voting/admin/VotingSessionForm.module.css";
 import type { Dictionary } from "@/i18n/dictionaries";
+import styles from "@/styles/components/voting/admin/VotingSessionForm.module.css";
 
 interface VotingSessionFormProps {
-  activities: CalendarEvent[];
+  activities: Activity[];
   users: User[];
   dict: Dictionary["voting_management"]["form"];
   typesDict: Dictionary["voting_management"]["types"];
@@ -96,23 +96,20 @@ async function uploadVotingFiles(
 ): Promise<string[]> {
   if (!files || files.length === 0) return [];
 
-  return Promise.all(
-    files.map(async (file) => {
-      const fd = new FormData();
-      fd.append("files", file);
-      const res = await fetch("/api/voting/uploads", { method: "POST", body: fd });
-      if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(
-          errorData.error ? `${errorData.error} (${file.name})` : `${fallbackError}: ${file.name}`
-        );
-      }
-      const data = await res.json();
-      const path = data.paths?.[0];
-      if (!path) throw new Error(`${fallbackError}: ${file.name}`);
-      return path as string;
-    })
-  );
+  const fd = new FormData();
+  for (const file of files) {
+    fd.append("files", file);
+  }
+  const res = await fetch("/api/voting/uploads", { method: "POST", body: fd });
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}));
+    throw new Error(errorData.error || fallbackError);
+  }
+  const data = await res.json();
+  const paths: unknown = data.paths;
+  if (!Array.isArray(paths) || paths.length !== files.length) throw new Error(fallbackError);
+
+  return paths as string[];
 }
 
 export default function VotingSessionForm({
@@ -176,7 +173,7 @@ export default function VotingSessionForm({
   const activityOptions = useMemo(
     () =>
       activities.map((activity) => ({
-        label: `${activity.summary} (${activity.id.slice(0, 8)})`,
+        label: `${activity.title || "Sem título"} (${activity.id.slice(0, 8)})`,
         value: activity.id,
       })),
     [activities]
@@ -201,7 +198,15 @@ export default function VotingSessionForm({
       const id = activityOptions.find((option) => option.label === labels[0])?.value ?? "";
       const activity = activities.find((a) => a.id === id);
       if (!activity) {
-        set("selectedActivityId", id);
+        setForm((prev) => ({
+          ...prev,
+          selectedActivityId: "",
+          selectedNominees: [],
+          startDate: undefined,
+          startTime: "",
+          endDate: undefined,
+          endTime: "",
+        }));
         return;
       }
       let startDate: Date | undefined;
@@ -209,21 +214,20 @@ export default function VotingSessionForm({
       let endDate: Date | undefined;
       let endTime = "";
 
-      const start = activity.start.dateTime ?? activity.start.date;
-      const end = activity.end.dateTime ?? activity.end.date;
-      if (start) {
-        const s = new Date(start);
-        if (!isNaN(s.getTime())) {
-          startDate = s;
-          startTime = `${pad(s.getHours())}:${pad(s.getMinutes())}`;
-        }
+      const startDateObj = activity.start ? new Date(activity.start) : null;
+      const endDateObj = activity.end ? new Date(activity.end) : null;
+      const refDate = endDateObj ?? startDateObj;
+      const isFutureActivity = Boolean(
+        refDate && !isNaN(refDate.getTime()) && refDate.getTime() > Date.now()
+      );
+
+      if (isFutureActivity && startDateObj && !isNaN(startDateObj.getTime())) {
+        startDate = startDateObj;
+        startTime = `${pad(startDateObj.getHours())}:${pad(startDateObj.getMinutes())}`;
       }
-      if (end) {
-        const e = new Date(end);
-        if (!isNaN(e.getTime())) {
-          endDate = e;
-          endTime = `${pad(e.getHours())}:${pad(e.getMinutes())}`;
-        }
+      if (isFutureActivity && endDateObj && !isNaN(endDateObj.getTime())) {
+        endDate = endDateObj;
+        endTime = `${pad(endDateObj.getHours())}:${pad(endDateObj.getMinutes())}`;
       }
 
       setForm((prev) => ({
@@ -236,7 +240,7 @@ export default function VotingSessionForm({
         selectedNominees: activity.subscribers ?? [],
       }));
     },
-    [activities, activityOptions, set]
+    [activities, activityOptions]
   );
 
   const handleTypeChange = (newType: VotingType) => {
@@ -341,7 +345,8 @@ export default function VotingSessionForm({
     type !== VOTING_TYPES.CUSTOM ||
     (customOptions.length >= 2 &&
       customOptions.every((o) => o.name.trim().length > 0 && Boolean(o.file || o.previewUrl)));
-  const isActivityValid = type !== VOTING_TYPES.ACTIVITY || Boolean(selectedActivityId);
+  const isActivityValid =
+    type !== VOTING_TYPES.ACTIVITY || (Boolean(selectedActivityId) && selectedNominees.length > 0);
   const isUsersValid = type !== VOTING_TYPES.USERS || selectedNominees.length > 0;
   const isMaxChoicesValid = Number.isInteger(maxChoices) && maxChoices >= 1 && maxChoices <= 5;
   const isFormValid =
@@ -422,6 +427,7 @@ export default function VotingSessionForm({
                       onChange={(e) => updateCustomOption(index, { name: e.target.value })}
                       placeholder={dict.option_title_placeholder}
                       required
+                      requiredMessage={dict.field_required}
                     />
                   </Field>
 
@@ -561,7 +567,7 @@ export default function VotingSessionForm({
         let pathIdx = 0;
         const optionsMeta = validOptions.map((o) => {
           const mainPath = o.file ? paths[pathIdx++] : undefined;
-          const descPath = o.descFile ? paths[pathIdx++] : mainPath;
+          const descPath = o.descFile ? paths[pathIdx++] : undefined;
 
           return {
             id: o.id,
@@ -625,6 +631,7 @@ export default function VotingSessionForm({
               value={name}
               onChange={(e) => set("name", e.target.value)}
               required
+              requiredMessage={dict.field_required}
               placeholder={dict.title_placeholder}
             />
           </Field>

@@ -1,11 +1,19 @@
-import { google } from "googleapis";
-import type { NotionEvent } from "@/types/events";
+import { google, type calendar_v3 } from "googleapis";
+import type { Activity } from "@/types/events";
 import { getFirstAndLastName } from "@/utils/userUtils";
 import { getServiceAccount } from "@/lib/google/serviceAccount";
+import {
+  getEventLastEditedIso,
+  getValidEventUrl,
+  normalizeUserEmails,
+  shouldIncludeCalendarEvent,
+} from "@/utils/calendarUtils";
 
 const SCOPES = ["https://www.googleapis.com/auth/calendar"];
-const BATCH_SIZE = 50;
-const BATCH_DELAY_MS = 10;
+const BATCH_SIZE = 2;
+const BATCH_DELAY_MS = 500;
+const RETRY_DELAYS_MS = [500, 1500, 3500];
+export const PUBLIC_CALENDAR_MARKER = "neiist:public";
 
 let _calendarClient: ReturnType<typeof google.calendar> | null = null;
 
@@ -13,479 +21,305 @@ export function getCalendarClient(): ReturnType<typeof google.calendar> | null {
   if (!_calendarClient) {
     const serviceAccountKey = getServiceAccount("GOOGLE_SERVICE_ACCOUNT_KEY");
     if (!serviceAccountKey) return null;
-    const auth = new google.auth.GoogleAuth({ credentials: serviceAccountKey, scopes: SCOPES });
+    const auth = new google.auth.GoogleAuth({
+      credentials: serviceAccountKey,
+      scopes: SCOPES,
+    });
     _calendarClient = google.calendar({ version: "v3", auth });
   }
   return _calendarClient;
 }
 
-function isDateOnly(s?: string | null) {
-  return typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function isRateLimitError(error: unknown): boolean {
+  const err = error as { status?: number; code?: number; message?: string };
+  const status = err?.status ?? err?.code;
+  return status === 429 || (status === 403 && /rate.?limit/i.test(err?.message ?? ""));
 }
 
-function addDays(date: Date, days: number) {
-  const d = new Date(date);
-  d.setUTCDate(d.getUTCDate() + days);
-  d.setUTCHours(0, 0, 0, 0);
-  return d;
+async function withGoogleRetry<T>(fn: () => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fn();
+    } catch (error) {
+      if (!isRateLimitError(error) || attempt >= RETRY_DELAYS_MS.length) throw error;
+      await delay(RETRY_DELAYS_MS[attempt]);
+    }
+  }
 }
 
-function addHours(date: Date, hours: number) {
-  const d = new Date(date);
-  d.setTime(d.getTime() + hours * 60 * 60 * 1000);
-  return d;
+export async function listServiceAccountCalendars(): Promise<
+  calendar_v3.Schema$CalendarListEntry[]
+> {
+  const calendar = getCalendarClient();
+  if (!calendar) return [];
+
+  const items: calendar_v3.Schema$CalendarListEntry[] = [];
+  let pageToken: string | undefined;
+
+  while (true) {
+    const { data } = await withGoogleRetry(() =>
+      calendar.calendarList.list({ pageToken, maxResults: 250 })
+    );
+    if (data.items) items.push(...data.items);
+    if (!data.nextPageToken) break;
+    pageToken = data.nextPageToken;
+  }
+
+  return items;
 }
 
-function buildICalDatesFromNotion(
-  event: NotionEvent
-): { start: Date; end: Date; allDay: boolean } | null {
-  if (!event.date) return null;
+function buildGoogleCalendarDates(event: Activity) {
+  if (!event.start || !event.end) return null;
 
-  const startIsDateOnly = isDateOnly(event.date);
-  const endExists = !!event.end;
-  const endIsDateOnly = endExists && isDateOnly(event.end!);
-
-  if (startIsDateOnly && !endExists) {
-    const start = new Date(event.date + "T00:00:00Z");
-    const end = addDays(start, 1);
-    return { start, end, allDay: true };
-  }
-
-  if (startIsDateOnly && endIsDateOnly) {
-    const start = new Date(event.date + "T00:00:00Z");
-    const endDate = new Date(event.end! + "T00:00:00Z");
-    const end = addDays(endDate, 1);
-    return { start, end, allDay: true };
-  }
-
-  if (!startIsDateOnly && !endExists) {
-    const start = new Date(event.date);
-    const end = addHours(start, 1);
-    return { start, end, allDay: false };
-  }
-
-  if (!startIsDateOnly && endExists && !endIsDateOnly) {
-    const start = new Date(event.date);
-    const end = new Date(event.end!);
-    return { start, end, allDay: false };
-  }
-
-  return null;
-}
-
-function buildGoogleCalendarDates(event: NotionEvent) {
-  const dates = buildICalDatesFromNotion(event);
-  if (!dates) return null;
-
-  if (dates.allDay) {
-    const startDate = dates.start.toISOString().split("T")[0];
-    const endDate = dates.end.toISOString().split("T")[0];
+  if (event.allDay) {
     return {
-      start: { date: startDate },
-      end: { date: endDate },
+      start: { date: event.start.toISOString().split("T")[0] },
+      end: { date: event.end.toISOString().split("T")[0] },
     };
   }
 
   return {
-    start: { dateTime: dates.start.toISOString(), timeZone: "UTC" },
-    end: { dateTime: dates.end.toISOString(), timeZone: "UTC" },
+    start: { dateTime: event.start.toISOString(), timeZone: "UTC" },
+    end: { dateTime: event.end.toISOString(), timeZone: "UTC" },
   };
 }
 
-async function findCalendarByIstid(istid: string): Promise<string | null> {
-  const calendar = getCalendarClient();
-  if (!calendar) return null;
-
+async function ensurePublicReadAcl(
+  calendar: NonNullable<ReturnType<typeof getCalendarClient>>,
+  calendarId: string
+): Promise<void> {
   try {
-    const response = await calendar.calendarList.list();
-    const calendars = response.data.items || [];
-
-    const found = calendars.find(
-      (cal) => cal.summary?.startsWith(`NEIIST-`) && cal.description?.includes(`istid:${istid}`)
+    await withGoogleRetry(() =>
+      calendar.acl.insert({
+        calendarId,
+        requestBody: { role: "reader", scope: { type: "default" } },
+      })
     );
-
-    return found?.id || null;
   } catch (error) {
-    console.error("Error finding calendar:", error);
-    return null;
+    console.error(`Failed to ensure public read ACL on calendar ${calendarId}:`, error);
   }
 }
 
-export async function createUserCalendar(
-  userEmail: string,
-  istid: string,
-  userName: string,
-  alternativeEmail?: string
-): Promise<string | null> {
+async function getOrCreateCalendar(
+  marker: string,
+  summary: string,
+  description: string
+): Promise<{ calendarId: string; created: boolean } | null> {
   const calendar = getCalendarClient();
   if (!calendar) return null;
-  const displayName = getFirstAndLastName(userName);
 
-  const response = await calendar.calendars.insert({
-    requestBody: {
-      summary: `NEIIST-${displayName}`,
-      description: `NEIIST Calendar for ${userName} (istid:${istid})`,
-      timeZone: "Europe/Lisbon",
-    },
-  });
+  const calendars = await listServiceAccountCalendars();
+  const existing = calendars.find((cal) => cal.description?.includes(marker));
 
-  const calendarId = response.data.id!;
-
-  // Make calendar public with reader access
-  await calendar.acl.insert({
-    calendarId,
-    requestBody: {
-      role: "reader",
-      scope: { type: "default" },
-    },
-    sendNotifications: false,
-  });
-
-  // Share with user email as editor
-  await calendar.acl.insert({
-    calendarId,
-    requestBody: {
-      role: "writer",
-      scope: {
-        type: "user",
-        value: userEmail,
-      },
-    },
-    sendNotifications: true,
-  });
-
-  if (alternativeEmail && alternativeEmail !== userEmail) {
-    try {
-      await calendar.acl.insert({
-        calendarId,
-        requestBody: {
-          role: "writer",
-          scope: {
-            type: "user",
-            value: alternativeEmail,
-          },
-        },
-        sendNotifications: true,
-      });
-    } catch (error) {
-      console.error(`Failed to share calendar with alternative email ${alternativeEmail}:`, error);
-    }
+  if (existing?.id) {
+    await ensurePublicReadAcl(calendar, existing.id);
+    return { calendarId: existing.id, created: false };
   }
 
-  return calendarId;
+  const response = await withGoogleRetry(() =>
+    calendar.calendars.insert({
+      requestBody: { summary, description, timeZone: "Europe/Lisbon" },
+    })
+  );
+
+  const calendarId = response.data.id!;
+  await ensurePublicReadAcl(calendar, calendarId);
+  return { calendarId, created: true };
+}
+
+export async function getOrCreatePublicCalendar(): Promise<{
+  calendarId: string;
+  created: boolean;
+} | null> {
+  return getOrCreateCalendar(
+    PUBLIC_CALENDAR_MARKER,
+    "NEIIST",
+    `NEIIST Public Activities Calendar (${PUBLIC_CALENDAR_MARKER})`
+  );
+}
+
+export async function deleteGoogleCalendar(calendarId: string): Promise<void> {
+  const calendar = getCalendarClient();
+  if (!calendar || !calendarId) return;
+  await withGoogleRetry(() => calendar.calendars.delete({ calendarId }));
 }
 
 export async function getOrCreateUserCalendar(
-  userEmail: string,
   istid: string,
-  userName: string,
-  alternativeEmail?: string
+  userName: string
 ): Promise<string | null> {
-  const calendar = getCalendarClient();
-  if (!calendar) return null;
-
-  const existingCalendarId = await findCalendarByIstid(istid);
-  if (existingCalendarId) {
-    try {
-      // Ensure calendar is public
-      try {
-        await calendar.acl.update({
-          calendarId: existingCalendarId,
-          ruleId: "default",
-          requestBody: {
-            role: "reader",
-            scope: { type: "default" },
-          },
-        });
-      } catch (error) {
-        const err = error as { code?: number };
-        if (err?.code === 404) {
-          await calendar.acl.insert({
-            calendarId: existingCalendarId,
-            requestBody: {
-              role: "reader",
-              scope: { type: "default" },
-            },
-            sendNotifications: false,
-          });
-        }
-      }
-
-      // Update user email to writer if needed
-      const aclList = await calendar.acl.list({ calendarId: existingCalendarId });
-      const userRule = aclList.data.items?.find(
-        (rule) => rule.scope?.type === "user" && rule.scope?.value === userEmail
-      );
-
-      if (userRule && userRule.role !== "writer") {
-        await calendar.acl.update({
-          calendarId: existingCalendarId,
-          ruleId: userRule.id!,
-          requestBody: {
-            role: "writer",
-            scope: {
-              type: "user",
-              value: userEmail,
-            },
-          },
-        });
-      } else if (!userRule) {
-        await calendar.acl.insert({
-          calendarId: existingCalendarId,
-          requestBody: {
-            role: "writer",
-            scope: {
-              type: "user",
-              value: userEmail,
-            },
-          },
-          sendNotifications: true,
-        });
-      }
-
-      if (alternativeEmail && alternativeEmail !== userEmail) {
-        const hasAltEmailAccess = aclList.data.items?.some(
-          (rule) => rule.scope?.type === "user" && rule.scope?.value === alternativeEmail
-        );
-
-        if (!hasAltEmailAccess) {
-          await calendar.acl.insert({
-            calendarId: existingCalendarId,
-            requestBody: {
-              role: "writer",
-              scope: {
-                type: "user",
-                value: alternativeEmail,
-              },
-            },
-            sendNotifications: true,
-          });
-        } else {
-          const altRule = aclList.data.items?.find(
-            (rule) => rule.scope?.type === "user" && rule.scope?.value === alternativeEmail
-          );
-          if (altRule && altRule.role !== "writer") {
-            await calendar.acl.update({
-              calendarId: existingCalendarId,
-              ruleId: altRule.id!,
-              requestBody: {
-                role: "writer",
-                scope: {
-                  type: "user",
-                  value: alternativeEmail,
-                },
-              },
-            });
-          }
-        }
-      }
-    } catch (error) {
-      console.error("Error updating calendar ACL:", error);
-    }
-
-    return existingCalendarId;
-  }
-
-  return await createUserCalendar(userEmail, istid, userName, alternativeEmail);
+  const result = await getOrCreateCalendar(
+    `istid:${istid}`,
+    `NEIIST-${getFirstAndLastName(userName)}`,
+    `NEIIST Calendar for ${userName} (istid:${istid})`
+  );
+  return result?.calendarId ?? null;
 }
 
-async function getExistingCalendarEvents(calendarId: string): Promise<Map<string, string>> {
-  const calendar = getCalendarClient();
+async function getExistingCalendarEvents(
+  calendar: NonNullable<ReturnType<typeof getCalendarClient>>,
+  calendarId: string
+): Promise<Map<string, string>> {
   const eventMap = new Map<string, string>();
-  if (!calendar) return eventMap;
+  let pageToken: string | undefined;
 
-  try {
-    const response = await calendar.events.list({
-      calendarId,
-      maxResults: 2500,
-      singleEvents: true,
-    });
+  while (true) {
+    const { data } = await withGoogleRetry(() =>
+      calendar.events.list({
+        calendarId,
+        maxResults: 2500,
+        singleEvents: true,
+        showDeleted: false,
+        pageToken,
+      })
+    );
 
-    const events = response.data.items || [];
-
-    for (const event of events) {
-      if (event.id && event.extendedProperties?.private?.notionLastEdited) {
-        eventMap.set(event.id, event.extendedProperties.private.notionLastEdited);
-      }
+    for (const event of data.items || []) {
+      if (!event.id) continue;
+      const lastEdited =
+        event.extendedProperties?.private?.notionLastEdited ||
+        event.extendedProperties?.private?.lastEdited ||
+        event.updated ||
+        "";
+      eventMap.set(event.id, lastEdited);
     }
-  } catch (error) {
-    console.error("Error fetching existing events:", error);
+
+    if (!data.nextPageToken) break;
+    pageToken = data.nextPageToken;
   }
 
   return eventMap;
 }
 
-function delay(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-export async function syncEventToCalendar(
+async function upsertCalendarEvent(
+  calendar: NonNullable<ReturnType<typeof getCalendarClient>>,
   calendarId: string,
-  event: NotionEvent,
-  userEmail: string,
-  existingEventIds?: Set<string>,
-  alternativeEmail?: string
+  event: Activity,
+  exists: boolean
 ) {
-  const calendar = getCalendarClient();
-  if (!calendar) return;
-
-  const userEmails = [userEmail, ...(alternativeEmail ? [alternativeEmail] : [])];
-  const shouldInclude =
-    event.date &&
-    (event.type !== "Meeting" ||
-      (event.type === "Meeting" && event.attendees.some((email) => userEmails.includes(email))));
-
-  const googleEventId = event.id.replace(/-/g, "").substring(0, 64);
-
-  if (!shouldInclude) {
-    if (existingEventIds?.has(googleEventId)) {
-      try {
-        await deleteEventFromCalendar(calendarId, event.id);
-      } catch {
-        // Event doesn't exist, that's fine
-      }
-    }
-    return;
-  }
-
   const dates = buildGoogleCalendarDates(event);
   if (!dates) return;
 
-  const googleEvent = {
+  const googleEventId = event.id.replace(/-/g, "").substring(0, 64);
+  const validUrl = getValidEventUrl(event);
+  const lastEditedIso = getEventLastEditedIso(event);
+
+  const requestBody = {
     id: googleEventId,
     summary: event.title,
     description: [
-      event.url,
+      event.description?.trim() || "",
+      validUrl,
       event.attendees.length ? `Attendees: ${event.attendees.join(", ")}` : "",
     ]
       .filter(Boolean)
       .join("\n"),
     location: event.location.length ? event.location.join(", ") : undefined,
     ...dates,
-    source: {
-      title: "Notion",
-      url: event.url,
-    },
+    ...(validUrl
+      ? {
+          source: {
+            title: event.sourceType === "notion" ? "Notion" : "NEIIST",
+            url: validUrl,
+          },
+        }
+      : {}),
     extendedProperties: {
-      private: {
-        notionLastEdited: event.lastEditedTime || new Date().toISOString(),
-      },
+      private: { notionLastEdited: lastEditedIso, lastEdited: lastEditedIso },
     },
   };
 
-  if (existingEventIds?.has(googleEventId)) {
-    try {
-      await calendar.events.update({
+  const update = () =>
+    withGoogleRetry(() =>
+      calendar.events.update({
         calendarId,
         eventId: googleEventId,
-        requestBody: googleEvent,
-      });
-    } catch (error) {
-      console.error(`Error updating event ${googleEventId}:`, error);
-    }
-  } else {
-    try {
-      await calendar.events.insert({
-        calendarId,
-        requestBody: googleEvent,
-      });
-    } catch (error) {
-      console.error(`Error inserting event ${googleEventId}:`, error);
+        requestBody,
+      })
+    );
+  const insert = () => withGoogleRetry(() => calendar.events.insert({ calendarId, requestBody }));
+
+  try {
+    await (exists ? update() : insert());
+  } catch (error: unknown) {
+    const status =
+      (error as { status?: number; code?: number })?.status ?? (error as { code?: number })?.code;
+    if (exists && status === 404) {
+      await insert().catch((err) =>
+        console.error(`Error inserting event after 404 ${googleEventId}:`, err)
+      );
+    } else if (!exists && status === 409) {
+      await update().catch((err) =>
+        console.error(`Error updating event after 409 ${googleEventId}:`, err)
+      );
+    } else {
+      console.error(`Error syncing event ${googleEventId}:`, error);
     }
   }
 }
 
-export async function syncEventsToCalendarBatched(
+async function deleteCalendarEvent(
+  calendar: NonNullable<ReturnType<typeof getCalendarClient>>,
   calendarId: string,
-  events: NotionEvent[],
-  userEmail: string,
-  alternativeEmail?: string
+  eventId: string
 ) {
-  const existingEvents = await getExistingCalendarEvents(calendarId);
-  const existingEventIds = new Set(existingEvents.keys());
-
-  let synced = 0;
-  for (let i = 0; i < events.length; i += BATCH_SIZE) {
-    const batch = events.slice(i, i + BATCH_SIZE);
-    await Promise.all(
-      batch.map((event) =>
-        syncEventToCalendar(calendarId, event, userEmail, existingEventIds, alternativeEmail)
-      )
-    );
-    synced += batch.length;
-    if (i + BATCH_SIZE < events.length) {
-      await delay(BATCH_DELAY_MS);
-    }
+  const googleEventId = eventId.replace(/-/g, "").substring(0, 64);
+  try {
+    await withGoogleRetry(() => calendar.events.delete({ calendarId, eventId: googleEventId }));
+  } catch {
+    // Event doesn't exist or already deleted
   }
-  return synced;
 }
 
 export async function syncAllEventsToCalendar(
   calendarId: string,
-  events: NotionEvent[],
-  userEmail: string,
-  alternativeEmail?: string
+  events: Activity[],
+  userEmails?: string[]
 ) {
-  const existingEvents = await getExistingCalendarEvents(calendarId);
+  const calendar = getCalendarClient();
+  if (!calendar) return { updated: 0, deleted: 0, unchanged: events.length };
 
-  const eventsToUpdate: NotionEvent[] = [];
-  const eventsToDelete: string[] = [];
-  const existingEventIds = new Set(existingEvents.keys());
-
-  const userEmails = [userEmail, ...(alternativeEmail ? [alternativeEmail] : [])];
+  const existingEvents = await getExistingCalendarEvents(calendar, calendarId);
+  const userEmailSet = userEmails ? normalizeUserEmails(userEmails) : undefined;
+  const staleEventIds = new Set(existingEvents.keys());
+  const eventsToUpdate: Activity[] = [];
 
   for (const event of events) {
-    const shouldInclude =
-      event.date &&
-      (event.type !== "Meeting" ||
-        (event.type === "Meeting" && event.attendees.some((email) => userEmails.includes(email))));
+    if (!shouldIncludeCalendarEvent(event, userEmailSet)) continue;
 
     const googleEventId = event.id.replace(/-/g, "").substring(0, 64);
-
-    if (!shouldInclude) {
-      if (existingEventIds.has(googleEventId)) {
-        eventsToDelete.push(googleEventId);
-      }
-      continue;
-    }
-
     const existingLastEdited = existingEvents.get(googleEventId);
 
-    if (!existingLastEdited || new Date(event.lastEditedTime) > new Date(existingLastEdited)) {
+    if (
+      !existingLastEdited ||
+      (event.lastEditedTime &&
+        new Date(event.lastEditedTime).getTime() > new Date(existingLastEdited).getTime())
+    ) {
       eventsToUpdate.push(event);
     }
 
-    existingEventIds.delete(googleEventId);
+    staleEventIds.delete(googleEventId);
   }
 
-  for (const eventId of existingEventIds) {
-    eventsToDelete.push(eventId);
-  }
+  const eventsToDelete = Array.from(staleEventIds);
 
   for (let i = 0; i < eventsToUpdate.length; i += BATCH_SIZE) {
     const batch = eventsToUpdate.slice(i, i + BATCH_SIZE);
     await Promise.all(
-      batch.map((event) =>
-        syncEventToCalendar(
-          calendarId,
-          event,
-          userEmail,
-          new Set(existingEvents.keys()),
-          alternativeEmail
-        )
-      )
+      batch.map((event) => {
+        const googleEventId = event.id.replace(/-/g, "").substring(0, 64);
+        return upsertCalendarEvent(calendar, calendarId, event, existingEvents.has(googleEventId));
+      })
     );
-    if (i + BATCH_SIZE < eventsToUpdate.length) {
-      await delay(BATCH_DELAY_MS);
-    }
+    if (i + BATCH_SIZE < eventsToUpdate.length) await delay(BATCH_DELAY_MS);
   }
 
   for (let i = 0; i < eventsToDelete.length; i += BATCH_SIZE) {
     const batch = eventsToDelete.slice(i, i + BATCH_SIZE);
-    await Promise.all(batch.map((eventId) => deleteEventFromCalendar(calendarId, eventId)));
-    if (i + BATCH_SIZE < eventsToDelete.length) {
-      await delay(BATCH_DELAY_MS);
-    }
+    await Promise.all(batch.map((eventId) => deleteCalendarEvent(calendar, calendarId, eventId)));
+    if (i + BATCH_SIZE < eventsToDelete.length) await delay(BATCH_DELAY_MS);
   }
 
   return {
@@ -495,28 +329,7 @@ export async function syncAllEventsToCalendar(
   };
 }
 
-export async function deleteEventFromCalendar(calendarId: string, eventId: string) {
-  const calendar = getCalendarClient();
-  if (!calendar) return;
-
-  const googleEventId = eventId.replace(/-/g, "").substring(0, 64);
-
-  try {
-    await calendar.events.delete({
-      calendarId,
-      eventId: googleEventId,
-    });
-  } catch {
-    // Event doesn't exist or already deleted
-  }
-}
-
 export async function getAddCalendarLink(calendarId: string | null | undefined) {
   if (!calendarId) return "";
   return `https://calendar.google.com/calendar/u/0?cid=${encodeURIComponent(calendarId)}&mode=WEEK`;
-}
-
-export async function getCalendarWebLink(calendarId: string | null | undefined) {
-  if (!calendarId) return "";
-  return `https://calendar.google.com/calendar/embed?src=${encodeURIComponent(calendarId)}`;
 }

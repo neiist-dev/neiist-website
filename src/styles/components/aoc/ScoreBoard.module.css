@@ -1,0 +1,33 @@
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-inline-size: 0;
+  min-height: 55vh;
+  padding-block-end: 4rem;
+  scroll-margin-top: 5rem;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.section .rank {
+  color: var(--aoc-accent, #00cc00);
+}
+
+.star {
+  color: #ffd93b;
+  vertical-align: middle;
+}
+
+.stars {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+}

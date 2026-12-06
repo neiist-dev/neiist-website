@@ -38,5 +38,9 @@ export function isValidEmail(email: string): boolean {
  * Validates phone number format.
  */
 export function isValidPhone(phone: string): boolean {
-  return typeof phone === "string" && /^[+]?[1-9]\d{0,15}$/.test(phone.replace(/[\s\-()]/g, ""));
+  if (typeof phone !== "string") return false;
+  const trimmed = phone.trim();
+  if (!/^\+?[0-9\s\-()]{7,20}$/.test(trimmed)) return false;
+  const digits = trimmed.replace(/\D/g, "");
+  return digits.length >= 7 && digits.length <= 15;
 }
