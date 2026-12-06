@@ -29,7 +29,7 @@ export async function POST(request: Request) {
     const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
 
     await addEmailVerification(istid, alternativeEmail, token, expiresAt);
-    const verifyUrl = `${process.env.NEXT_PUBLIC_BASE_URL}/api/user/verify-email/confirm?token=${token}`;
+    const verifyUrl = `${process.env.NEXT_PUBLIC_BASE_URL}/email-confirmation?token=${encodeURIComponent(token)}`;
     const sent = await sendEmail({
       to: alternativeEmail,
       subject: "Verifique o seu email alternativo",

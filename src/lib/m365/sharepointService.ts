@@ -182,7 +182,6 @@ export async function uploadUserCV(
   username: string,
   buffer: Buffer
 ): Promise<{ fileId: string; link?: string }> {
-  await removeUserCV(username);
   return uploadFileToSharePoint({
     folderPath: getCvFolderPath(),
     fileName: `${username}.pdf`,
@@ -217,6 +216,11 @@ export async function deleteOldestSweatsSubmission(
   if (!submissions.length) return;
   const oldestFile = submissions[submissions.length - 1];
   if (oldestFile?.id) await deleteDriveItem(oldestFile.id);
+}
+
+export async function removeUserSweatsSubmissions(username: string): Promise<void> {
+  const submissions = await getUserSweatsSubmissions(username);
+  await Promise.all(submissions.map((item) => (item.id ? deleteDriveItem(item.id) : false)));
 }
 
 export async function uploadSweatsSubmission(

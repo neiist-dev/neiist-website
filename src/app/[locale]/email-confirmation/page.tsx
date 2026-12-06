@@ -1,7 +1,8 @@
-import Link from "next/link";
-import styles from "@/styles/pages/EmailConfirmation.module.css";
+import { Suspense } from "react";
+import EmailConfirmation from "@/components/EmailConfirmation";
 import { getDictionary } from "@/i18n/dictionaries";
 import { defaultLocale, isValidLocale, LocaleParams, locales } from "@/i18n/i18n-config";
+import GlobalLoading from "@/app/loading";
 
 export function generateStaticParams() {
   return locales.map((locale) => ({ locale }));
@@ -13,20 +14,8 @@ export default async function EmailConfirmationSuccess({ params }: { params: Loc
   const dict = getDictionary(locale).email_confirmation;
 
   return (
-    <div className={styles.container}>
-      <div className={styles.card}>
-        <h2 className={styles.title}>{dict.title}</h2>
-        <div className={styles.icon}>✔️</div>
-        <p className={styles.text}>
-          {dict.message_p1}
-          <br />
-          {dict.message_p2}{" "}
-          <Link href={`/${locale}/profile`} className={styles.link}>
-            {dict.profile_link}
-          </Link>
-          .
-        </p>
-      </div>
-    </div>
+    <Suspense fallback={<GlobalLoading />}>
+      <EmailConfirmation locale={locale} dict={dict} />
+    </Suspense>
   );
 }

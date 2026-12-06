@@ -7,6 +7,9 @@ import { fenixPhotos, userPhotos } from "@/lib/imageStorage";
 import { hasPermission } from "@/lib/security/permissions";
 import { sendEmail } from "@/lib/email";
 import { getAccountDeletionTemplate } from "@/lib/email/templates/auth";
+import { removeUserCV, removeUserSweatsSubmissions } from "@/lib/m365/sharepointService";
+import { deleteOutlookSyncedEvents } from "@/lib/m365/calendar";
+import { isM365Configured } from "@/lib/m365/graph";
 
 export async function deleteUserAction(
   istid: string
@@ -23,11 +26,21 @@ export async function deleteUserAction(
   const existingUser = isSelf ? currentUser : await getUser(istid);
   if (!existingUser) throw new Error("Target user not found");
 
+  const outlookEmailToCleanup =
+    existingUser.neiistEmail && existingUser.outlookCalendarSync ? existingUser.neiistEmail : null;
+
   const { success, was_member: isMember } = await deleteUser(istid);
   if (!success) throw new Error("Failed to delete user in database");
 
   await fenixPhotos.remove(istid);
   if (!isMember) await userPhotos.remove(istid);
+
+  if (isM365Configured())
+    await Promise.allSettled([
+      removeUserCV(istid),
+      removeUserSweatsSubmissions(istid),
+      outlookEmailToCleanup ? deleteOutlookSyncedEvents(outlookEmailToCleanup) : null,
+    ]);
 
   try {
     await sendEmail({

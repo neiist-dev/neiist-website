@@ -30,6 +30,19 @@ export type UserProfile = Pick<
   "istid" | "name" | "email" | "alternativeEmail" | "neiistEmail" | "phone" | "courses" | "photo"
 >;
 
+export function toUserProfile(user: User): UserProfile {
+  return {
+    istid: user.istid,
+    name: user.name,
+    email: user.email,
+    alternativeEmail: user.alternativeEmail,
+    neiistEmail: user.neiistEmail,
+    phone: user.phone,
+    courses: user.courses,
+    photo: user.photo,
+  };
+}
+
 export interface dbUser {
   istid: string;
   name: string;

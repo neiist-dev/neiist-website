@@ -290,6 +290,16 @@
   display: block;
 }
 
+.memberNote {
+  margin-block-start: 0.5rem;
+}
+
+.memberHint {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--light-foreground-colour);
+}
+
 .error {
   margin: 2rem auto;
   padding: 0.8rem 1.2rem;

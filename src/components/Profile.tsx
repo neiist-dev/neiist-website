@@ -18,6 +18,7 @@ import {
 import { RiContactsBook3Line } from "react-icons/ri";
 import { IoOpenOutline } from "react-icons/io5";
 import { getFirstAndLastName, logout } from "@/utils/userUtils";
+import { useUser } from "@/context/UserContext";
 import { deleteUserAction } from "@/actions/admin/user";
 import { Alert, ConfirmDialog, ColorfulText, ToggleSwitch } from "@neiist/ui";
 import type { Dictionary } from "@/i18n/dictionaries";
@@ -32,6 +33,7 @@ interface ProfileClientProps {
 }
 
 export default function ProfileClient({ initialUser, initialHasCV, dict }: ProfileClientProps) {
+  const { setUser: setContextUser } = useUser();
   const [user, setUser] = useState<User>(initialUser);
   const [hasCV, setHasCV] = useState<boolean>(initialHasCV);
   const [cvLoading, setCvLoading] = useState<boolean>(false);
@@ -79,12 +81,16 @@ export default function ProfileClient({ initialUser, initialHasCV, dict }: Profi
     }
   };
 
+  const resetDrafts = (target: User) => {
+    setAltEmailDraft(target?.alternativeEmail ?? "");
+    setPhoneDraft(target?.phone ?? "");
+    setPreferredDraft(target?.preferredContactMethod ?? "email");
+    setGithubDraft(target?.github ?? "");
+    setLinkedinDraft(target?.linkedin ?? "");
+  };
+
   useEffect(() => {
-    setAltEmailDraft(user?.alternativeEmail ?? "");
-    setPhoneDraft(user?.phone ?? "");
-    setPreferredDraft(user?.preferredContactMethod ?? "email");
-    setGithubDraft(user?.github ?? "");
-    setLinkedinDraft(user?.linkedin ?? "");
+    resetDrafts(user);
     setCalendarData(null);
   }, [user]);
 
@@ -132,7 +138,7 @@ export default function ProfileClient({ initialUser, initialHasCV, dict }: Profi
           const data = await res.json().catch(() => ({}));
           throw new Error(data.error || dict.errors.verify_email);
         }
-        Alert.success(dict.change_success);
+        Alert.success(dict.verify_email_sent);
       } else {
         const res = await fetch(`/api/user/update/${user.istid}`, {
           method: "PUT",
@@ -144,14 +150,17 @@ export default function ProfileClient({ initialUser, initialHasCV, dict }: Profi
           const data = await res.json().catch(() => ({}));
           throw new Error(data.error || dict.errors.update);
         }
+        Alert.success(dict.change_success);
       }
 
       const userRes = await fetch("/api/auth/userdata");
       if (userRes.ok) {
         const updated = await userRes.json();
         setUser(updated);
+        setContextUser(updated);
       }
     } catch (e) {
+      resetDrafts(user);
       Alert.error(e instanceof Error ? e.message : dict.errors.update_profile);
     } finally {
       setPendingChange(null);
@@ -498,7 +507,7 @@ export default function ProfileClient({ initialUser, initialHasCV, dict }: Profi
                 <div className={styles.tooltip}>
                   <p>{dict.delete_account.tooltip}</p>
                   {isMember && (
-                    <p style={{ marginTop: "0.5rem" }}>
+                    <p className={styles.memberNote}>
                       <strong>{dict.delete_account.member_note_title}</strong>{" "}
                       {dict.delete_account.member_note_text}
                     </p>
@@ -511,10 +520,13 @@ export default function ProfileClient({ initialUser, initialHasCV, dict }: Profi
                 type="button"
                 className={styles.dangerButton}
                 onClick={() => setShowDeleteConfirm(true)}
-                disabled={deleteLoading}>
+                disabled={deleteLoading || isMember}>
                 <FiTrash2 />{" "}
                 {deleteLoading ? dict.delete_account.deleting : dict.delete_account.button}
               </button>
+              {isMember && (
+                <p className={styles.memberHint}>{dict.delete_account.active_member_hint}</p>
+              )}
             </div>
           </div>
         </div>
@@ -540,6 +552,7 @@ export default function ProfileClient({ initialUser, initialHasCV, dict }: Profi
         onCancel={() => {
           setShowConfirmDialog(false);
           setPendingChange(null);
+          if (user) resetDrafts(user);
         }}
       />
       <ConfirmDialog

@@ -5,7 +5,7 @@ import { hasPermission } from "@/lib/security/permissions";
 import { searchUsers } from "@/lib/search/userSearch";
 import { createUser, getUserNoCache } from "@/lib/db/repositories/user.repository";
 import { IST_ID_REGEX, EMAIL_REGEX } from "@/utils/userUtils";
-import type { UserProfile } from "@/types/user";
+import { toUserProfile } from "@/types/user";
 
 export async function GET(request: NextRequest) {
   const auth = await verifyPermission(
@@ -16,24 +16,20 @@ export async function GET(request: NextRequest) {
 
   try {
     const searchParams = request.nextUrl.searchParams;
+    const canReadFullUsers = hasPermission(auth.user, "users:read");
     const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10) || 1);
-    const limit = Math.min(100, Math.max(1, parseInt(searchParams.get("limit") || "50", 10) || 50));
+    const requestedLimit = parseInt(searchParams.get("limit") || "50", 10) || 50;
+    const maxLimit = canReadFullUsers ? 100 : 20;
+    const limit = Math.min(maxLimit, Math.max(1, requestedLimit));
     const rawSearch = searchParams.get("search")?.trim() || "";
 
+    if (!canReadFullUsers && rawSearch.length < 2)
+      return NextResponse.json({ users: [], total: 0, page: 1, totalPages: 0 });
+
     const result = await searchUsers(rawSearch, page, limit);
-    if (!hasPermission(auth.user, "users:read")) {
-      const users: UserProfile[] = result.users.map((u) => ({
-        istid: u.istid,
-        name: u.name,
-        email: u.email,
-        alternativeEmail: u.alternativeEmail,
-        neiistEmail: u.neiistEmail,
-        phone: u.phone,
-        courses: u.courses,
-        photo: u.photo,
-      }));
-      return NextResponse.json({ ...result, users });
-    }
+    if (!canReadFullUsers)
+      return NextResponse.json({ ...result, users: result.users.map(toUserProfile) });
+
     return NextResponse.json(result);
   } catch (error) {
     return handleApiError(error);
@@ -63,7 +59,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Valid name and email are required" }, { status: 400 });
 
     const existing = await getUserNoCache(istid);
-    if (existing) return NextResponse.json({ user: existing, existed: true }, { status: 200 });
+    if (existing) {
+      const user = hasPermission(auth.user, "users:read") ? existing : toUserProfile(existing);
+      return NextResponse.json({ user, existed: true }, { status: 200 });
+    }
 
     const created = await createUser({ istid, name, email, phone: null, courses: [] });
     if (!created) return NextResponse.json({ error: "Failed to create user" }, { status: 500 });

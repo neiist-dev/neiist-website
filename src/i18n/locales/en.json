@@ -814,6 +814,7 @@
     "confirm_remove_field": "Do you want to remove the contact method {field}?",
     "confirm_change_field": "Do you want to save the change for {field} to \"{value}\"?",
     "change_success": "Changed successfully.",
+    "verify_email_sent": "Verification email sent. Check your inbox to confirm.",
     "cv_upload_success": "CV uploaded successfully.",
     "cv_remove_success": "CV removed successfully.",
     "errors": {
@@ -863,7 +864,7 @@
       "calendarTooltipMember": "Includes all NEIIST events and your meetings. Works with any Google account via link, or syncs directly with your (@neiist.pt) Outlook calendar.",
       "calendarTooltipPublic": "Subscribes to the NEIIST Calendar on your Google Calendar.",
       "cvbank": "CV Bank",
-      "cvbankTooltip": "Information about the CV Bank."
+      "cvbankTooltip": "Upload your PDF CV (max 10 MB) to share it with partner companies at NEIIST events."
     },
     "buttons": {
       "open_in_google": "Open in Google Calendar",
@@ -878,6 +879,7 @@
       "tooltip": "You can permanently delete your account and personal data from the NEIIST platform (GDPR).",
       "member_note_title": "Note for members:",
       "member_note_text": "In accordance with our Privacy Policy, your official name and photo will remain archived in the team's historical record.",
+      "active_member_hint": "Accounts with an active mandate cannot be deleted directly; conclude your mandate in team management first.",
       "button": "Delete Account",
       "deleting": "Deleting...",
       "confirm_member": "Are you sure you want to delete your account? Your personal data will be erased, except your official name and photo which will remain in the team historical archive in accordance with our Privacy Policy (Art. 17(3)(d) GDPR). This action cannot be undone.",
@@ -1563,7 +1565,12 @@
     "title": "Alternative Email Verified!",
     "message_p1": "Your alternative email has been successfully verified.",
     "message_p2": "You may close this page or return to your",
-    "profile_link": "profile"
+    "profile_link": "profile",
+    "confirm_title": "Confirm Alternative Email",
+    "confirm_prompt": "Click the button below to confirm and save your alternative email.",
+    "confirm_button": "Confirm Email",
+    "confirming": "Confirming...",
+    "error_invalid": "This confirmation link is invalid or has expired."
   },
   "privacy_policy_page": {
     "title": "Privacy Policy",
@@ -1680,6 +1687,10 @@
           {
             "label": "SumUp",
             "text": "online payment processing, under SumUp's DPA. NEIIST does not collect, process, or store credit card numbers, debit card details, or any sensitive banking information. Payment data is entered directly and securely into SumUp's platform, and NEIIST receives only a transaction receipt, confirmation, and reference code that the payment was successful."
+          },
+          {
+            "label": "Ifthenpay (MB WAY)",
+            "text": "MB WAY payment processing. The phone number used for the payment request is sent to Ifthenpay to trigger the MB WAY app prompt, and NEIIST receives only the request identifier and payment status confirmation."
           },
           {
             "label": "Notion",

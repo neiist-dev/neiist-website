@@ -1,7 +1,7 @@
 import { User, dbUser, mapdbUserToUser } from "@/types/user";
 
 import { db_query } from "@/lib/db/connection";
-import { cacheTag, revalidateTag } from "next/cache";
+import { cacheLife, cacheTag, revalidateTag } from "next/cache";
 import { getUserMemberships, getAllDepartmentRoles } from "./team.repository";
 import { compareMandatePower } from "@/utils/membershipSortUtils";
 import { isValidPhone } from "@/utils/apiValidationUtils";
@@ -113,8 +113,6 @@ export const addEmailVerification = async (
 export const getEmailVerification = async (
   token: string
 ): Promise<{ istid: string; email: string; expires_at: string } | null> => {
-  "use cache";
-  cacheTag("email_verifications");
   const {
     rows: [row],
   } = await db_query<{ istid: string; email: string; expires_at: string }>(
@@ -133,6 +131,7 @@ export const getEmailVerificationByUser = async (
   istid: string
 ): Promise<{ email: string; expires_at: string } | null> => {
   "use cache";
+  cacheLife("minutes");
   cacheTag("email_verifications");
   const {
     rows: [row],
@@ -140,7 +139,8 @@ export const getEmailVerificationByUser = async (
     "SELECT * FROM neiist.get_email_verification_by_user($1)",
     [istid]
   );
-  return row ?? null;
+  if (!row || new Date(row.expires_at) <= new Date()) return null;
+  return row;
 };
 
 export const deleteUser = async (

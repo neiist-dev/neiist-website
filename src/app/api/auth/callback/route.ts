@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import crypto from "crypto";
 import { cookies } from "next/headers";
 import { FenixOAuthTokenResponse } from "@/types/fenix";
 import { getSafeReturnUrl } from "@/lib/security/urlUtils";
@@ -9,19 +10,29 @@ export async function GET(req: NextRequest) {
   const returnedState = req.nextUrl.searchParams.get("state");
   const cookieStore = await cookies();
   const expectedState = cookieStore.get("fenix_oauth_state")?.value;
-
-  if (!returnedState || !expectedState || returnedState !== expectedState)
-    return NextResponse.json({ error: "Invalid OAuth State" }, { status: 400 });
+  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
 
   const clearedStateCookie = { name: "fenix_oauth_state", value: "", path: "/", maxAge: 0 };
   const clearedRedirectCookie = { name: "post_login_redirect", value: "", path: "/", maxAge: 0 };
 
-  if (!authCode) {
-    const res = NextResponse.json({ error: "No Auth Code Provided" }, { status: 400 });
+  const errorRedirect = () => {
+    const res = NextResponse.redirect(new URL("/unauthorized", baseUrl));
     res.cookies.set(clearedStateCookie);
     res.cookies.set(clearedRedirectCookie);
     return res;
-  }
+  };
+
+  const stateBuf = returnedState ? Buffer.from(returnedState) : null;
+  const expectedBuf = expectedState ? Buffer.from(expectedState) : null;
+  if (
+    !stateBuf ||
+    !expectedBuf ||
+    stateBuf.length !== expectedBuf.length ||
+    !crypto.timingSafeEqual(stateBuf, expectedBuf)
+  )
+    return errorRedirect();
+
+  if (!authCode) return errorRedirect();
 
   try {
     const body = new URLSearchParams({
@@ -38,34 +49,18 @@ export async function GET(req: NextRequest) {
       body,
     });
 
-    if (!r.ok) {
-      const res = NextResponse.json({ error: "Failed to Retrieve Access Token" }, { status: 500 });
-      res.cookies.set(clearedStateCookie);
-      res.cookies.set(clearedRedirectCookie);
-      return res;
-    }
+    if (!r.ok) return errorRedirect();
 
     const data: FenixOAuthTokenResponse = await r.json();
     const { access_token } = data;
 
-    if (!access_token) {
-      const res = NextResponse.json({ error: "Access Token Missing" }, { status: 500 });
-      res.cookies.set(clearedStateCookie);
-      res.cookies.set(clearedRedirectCookie);
-      return res;
-    }
+    if (!access_token) return errorRedirect();
 
     const sessionResult = await syncFenixUserAndCreateSession(access_token);
-    if (!sessionResult) {
-      const res = NextResponse.json({ error: "Failed to Synchronize Fénix User" }, { status: 500 });
-      res.cookies.set(clearedStateCookie);
-      res.cookies.set(clearedRedirectCookie);
-      return res;
-    }
+    if (!sessionResult) return errorRedirect();
 
     const postLogin = cookieStore.get("post_login_redirect")?.value;
     const safeDestination = getSafeReturnUrl(postLogin, "/");
-    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
     const redirectUrl = new URL(safeDestination, baseUrl);
 
     const response = NextResponse.redirect(redirectUrl);
@@ -75,9 +70,6 @@ export async function GET(req: NextRequest) {
     return response;
   } catch (error) {
     console.error("Error in Callback:", error);
-    const res = NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
-    res.cookies.set(clearedStateCookie);
-    res.cookies.set(clearedRedirectCookie);
-    return res;
+    return errorRedirect();
   }
 }
