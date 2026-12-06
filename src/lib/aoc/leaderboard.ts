@@ -218,5 +218,7 @@ export function getAocSignupState(activity: Activity | null): AocSignupState {
   const now = new Date();
   if (activity.signupDeadline && now > new Date(activity.signupDeadline)) return "closed";
   if (activity.end && now > new Date(activity.end)) return "closed";
+  if (activity.maxAttendees !== null && activity.attendees.length >= activity.maxAttendees)
+    return "closed";
   return "open";
 }

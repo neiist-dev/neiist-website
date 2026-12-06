@@ -51,32 +51,40 @@ export const getAvailableAocYears = async (): Promise<number[]> => {
   return rows.map((row) => Number(row.year));
 };
 
-export const linkAocAccount = async (
+export const signUpAoc = async (
   userIstid: string,
   aocId: number,
-  year: number
-): Promise<void> => {
+  year: number,
+  activityId: string
+): Promise<{ ticket_code: string; qr_signature: string | null }> => {
   try {
-    await db_query(`SELECT neiist.link_aoc_account($1, $2::INTEGER, $3::SMALLINT)`, [
+    const { rows } = await db_query<{
+      ticket_code: string;
+      qr_signature: string | null;
+    }>(`SELECT * FROM neiist.sign_up_aoc($1, $2::INTEGER, $3::SMALLINT, $4)`, [
       userIstid,
       aocId,
       year,
+      activityId,
     ]);
+
+    revalidateTag("aoc", "max");
+    revalidateTag(`aoc-user-${userIstid}`, "max");
+    revalidateTag("activities", "max");
+
+    return rows[0];
   } catch (err) {
     const message = err instanceof Error ? err.message : "";
     const code = (err as { code?: string; status?: number })?.code;
     const status = (err as { status?: number })?.status;
-    if (message.includes("AOC_USER_ALREADY_LINKED")) {
+    if (message.includes("AOC_USER_ALREADY_LINKED"))
       throw new DatabaseError("This account is already signed up for Advent of Code.", 409);
-    }
+
     if (message.includes("AOC_ACCOUNT_CONFLICT") || code === "23505" || status === 409)
       throw new DatabaseError("This Advent of Code ID is already linked to another account.", 409);
 
     throw err;
   }
-
-  revalidateTag("aoc", "max");
-  revalidateTag(`aoc-user-${userIstid}`, "max");
 };
 
 export const getUserAocAccount = async (

@@ -2,8 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getActiveAocActivity, getAocSignupState, getCurrentAocYear } from "@/lib/aoc/leaderboard";
-import { linkAocAccount } from "@/lib/db/repositories/aoc.repository";
-import { signUpToEvent } from "@/lib/db/repositories/event.repository";
+import { signUpAoc } from "@/lib/db/repositories/aoc.repository";
 import { handleApiError } from "@/utils/apiErrorUtils";
 
 export async function POST(req: NextRequest) {
@@ -32,11 +31,10 @@ export async function POST(req: NextRequest) {
         { status: 403 }
       );
 
-    await linkAocAccount(auth.user.istid, aocId, year);
+    await signUpAoc(auth.user.istid, aocId, year, activity.id);
 
-    await signUpToEvent(activity.id, auth.user.istid, undefined, { aoc_id: aocId });
-    revalidatePath("/activities");
-    revalidatePath("/my-tickets");
+    revalidatePath("/[locale]/activities", "page");
+    revalidatePath("/[locale]/my-tickets", "page");
     revalidatePath("/[locale]/aoc", "page");
 
     return NextResponse.json({
