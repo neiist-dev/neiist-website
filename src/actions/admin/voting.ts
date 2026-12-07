@@ -40,10 +40,14 @@ function optionalString(value: FormDataEntryValue | null): string | undefined {
 
 function parseNomineeIds(raw: string | undefined): string[] {
   if (!raw) return [];
-  return raw
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
+  return Array.from(
+    new Set(
+      raw
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+    )
+  );
 }
 
 type RawOption = {
