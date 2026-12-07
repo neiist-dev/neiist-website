@@ -161,6 +161,13 @@ export function ModalRoot({
 
   useEffect(() => {
     const dialog = internalDialogRef.current;
+    return () => {
+      if (dialog?.open) dialog.close();
+    };
+  }, [mounted, isVisible]);
+
+  useEffect(() => {
+    const dialog = internalDialogRef.current;
     if (!dialog) return;
 
     const handleCancel = (e: Event) => {
