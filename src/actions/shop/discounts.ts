@@ -1,5 +1,6 @@
 "use server";
 
+import { randomInt } from "node:crypto";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { requirePermission } from "@/lib/auth";
 import {
@@ -21,7 +22,7 @@ const generateCode = (): string => {
   const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
   let result = "";
   for (let i = 0; i < 6; i++) {
-    result += chars.charAt(Math.floor(Math.random() * chars.length));
+    result += chars.charAt(randomInt(0, chars.length));
   }
   return result;
 };
@@ -39,6 +40,9 @@ function assertValidBulkPayload(payload: DiscountBulkGenerateInput): void {
 
   if (!Number.isFinite(payload.discount_value) || payload.discount_value < 0)
     throw new Error("Invalid discount value.");
+
+  if (payload.discount_type === "percentage" && payload.discount_value > 100)
+    throw new Error("Percentage discount cannot exceed 100%.");
 
   if (payload.max_uses != null && (!Number.isInteger(payload.max_uses) || payload.max_uses <= 0))
     throw new Error("Max uses must be a positive integer.");
@@ -62,19 +66,27 @@ export async function createDiscountBulkAction(
   let failedCount = 0;
 
   for (const recipient of payload.recipients) {
+    const cleanIstid = typeof recipient.istid === "string" ? recipient.istid.trim() : "";
     let created: DiscountCode | null = null;
     for (let attempt = 0; attempt < 5; attempt++) {
-      created = await addDiscountCode({
-        code: generateCode(),
-        discount_type: payload.discount_type,
-        discount_value: payload.discount_value,
-        valid_product_ids: payload.valid_product_ids ?? null,
-        valid_istids: recipient.istid ? [recipient.istid] : [],
-        max_uses: payload.max_uses ?? 1,
-        expires_at: payload.expires_at ?? null,
-        active: payload.active ?? true,
-      } as DiscountCodeInput);
-      if (created) break;
+      try {
+        created = await addDiscountCode({
+          code: generateCode(),
+          discount_type: payload.discount_type,
+          discount_value: payload.discount_value,
+          valid_product_ids: payload.valid_product_ids ?? null,
+          valid_istids: cleanIstid ? [cleanIstid] : [],
+          max_uses: payload.max_uses ?? 1,
+          expires_at: payload.expires_at ?? null,
+          active: payload.active ?? true,
+        } as DiscountCodeInput);
+        if (created) break;
+      } catch (err) {
+        const code = (err as { code?: string })?.code;
+        const status = (err as { status?: number })?.status;
+        if (code === "23505" || status === 409) continue;
+        throw err;
+      }
     }
 
     if (!created) {
@@ -120,6 +132,20 @@ export async function updateDiscountAction(
   updates: DiscountCodeUpdateInput
 ): Promise<DiscountCode> {
   await requirePermission("shop:write");
+
+  if (
+    updates.discount_value != null &&
+    (!Number.isFinite(updates.discount_value) || updates.discount_value < 0)
+  ) {
+    throw new Error("Invalid discount value.");
+  }
+  if (
+    updates.discount_type === "percentage" &&
+    updates.discount_value != null &&
+    updates.discount_value > 100
+  ) {
+    throw new Error("Percentage discount cannot exceed 100%.");
+  }
 
   const updated = await updateDiscountCode(id, updates);
   if (!updated) throw new Error("Falha ao atualizar código de desconto");

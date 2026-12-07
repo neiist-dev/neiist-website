@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { getDictionary } from "@/i18n/dictionaries";
 import { defaultLocale, isValidLocale } from "@/i18n/i18n-config";
 import {
@@ -6,7 +7,6 @@ import {
 } from "@/lib/db/repositories/event.repository";
 import {
   createOrder,
-  getOrderByNumber,
   getOrderByNumberNoCache,
   getProductNoCache,
   settleOrdersBatch,
@@ -24,6 +24,7 @@ import {
 } from "@/lib/redis/sessions";
 import { getRedisClient } from "@/lib/redis/client";
 import { enqueueStreamJob, scheduleDelayedJob } from "@/lib/redis/queue";
+import { RELEASE_LOCK_LUA } from "@/lib/redis/scripts";
 import type { CheckoutSessionData, EventHookJob } from "@/types/redis";
 import type {
   BuildOrderPaymentParams,
@@ -380,18 +381,54 @@ export async function finalizePaidOrders({
   }
 
   const redis = getRedisClient();
-  const lockKey = `order:settle:lock:${orderNumbers[0]}`;
-  const lockAcquired = await redis.set(lockKey, "1", "EX", 60, "NX");
-  if (!lockAcquired) {
-    const settled = (await Promise.all(orderNumbers.map((num) => getOrderByNumber(num)))).filter(
-      (ord): ord is Order => ord !== null
+  const sortedOrderNumbers = Array.from(new Set(orderNumbers)).sort();
+  const lockToken = randomUUID();
+  const acquiredLocks: string[] = [];
+
+  const releaseAllLocks = async () => {
+    await Promise.all(
+      acquiredLocks.map((key) => redis.eval(RELEASE_LOCK_LUA, 1, key, lockToken).catch(() => {}))
     );
-    return { success: true, orders: settled, alreadyProcessed: true };
+  };
+
+  for (const num of sortedOrderNumbers) {
+    const key = `order:settle:lock:${num}`;
+    const ok = await redis.set(key, lockToken, "EX", 60, "NX");
+    if (!ok) {
+      await releaseAllLocks();
+      // Wait briefly for the concurrent settlement to commit in Postgres
+      let settled: Order[] = [];
+      for (let i = 0; i < 33; i++) {
+        await new Promise((r) => setTimeout(r, 150));
+        const fetched = (
+          await Promise.all(sortedOrderNumbers.map((n) => getOrderByNumberNoCache(n)))
+        ).filter((ord): ord is Order => ord !== null);
+        if (
+          fetched.length === sortedOrderNumbers.length &&
+          fetched.every((ord) => isSettledOrderStatus(ord.status))
+        ) {
+          settled = fetched;
+          break;
+        }
+      }
+      if (settled.length === sortedOrderNumbers.length)
+        return { success: true, orders: settled, alreadyProcessed: true };
+
+      return {
+        success: false,
+        error: "Concurrent payment settlement in progress",
+        statusCode: 409,
+      };
+    }
+    acquiredLocks.push(key);
   }
 
   try {
-    if (orderNumbers.length === 1 && !(await getOrderByNumber(orderNumbers[0]))) {
-      const session = await getCheckoutSession(orderNumbers[0]);
+    if (
+      sortedOrderNumbers.length === 1 &&
+      !(await getOrderByNumberNoCache(sortedOrderNumbers[0]))
+    ) {
+      const session = await getCheckoutSession(sortedOrderNumbers[0]);
       if (session) {
         const promoted = await promoteRedisCheckoutSession(
           session,
@@ -408,21 +445,23 @@ export async function finalizePaidOrders({
             statusCode: 500,
           };
 
-        return { success: true, orders: [promoted], alreadyProcessed: false };
+        if (isSettledOrderStatus(promoted.status))
+          return { success: true, orders: [promoted], alreadyProcessed: false };
+        // If concurrent /reserve/confirm created a pending order, fall through to settleOrdersBatch
       }
     }
 
     // Inspect existing orders to detect already-settled items
     const existingOrders: Order[] = [];
-    for (const num of orderNumbers) {
-      const ord = await getOrderByNumber(num);
-      if (!ord) {
+    for (const num of sortedOrderNumbers) {
+      const ord = await getOrderByNumberNoCache(num);
+      if (!ord)
         return {
           success: false,
           error: `Order ${num} not found`,
           statusCode: 404,
         };
-      }
+
       existingOrders.push(ord);
     }
 
@@ -459,10 +498,10 @@ export async function finalizePaidOrders({
     return {
       success: true,
       orders: [...alreadySettled, ...updatedOrders],
-      alreadyProcessed: alreadySettled.length > 0 && unsettled.length === 0,
+      alreadyProcessed: false,
     };
   } finally {
-    await redis.del(lockKey).catch(() => {});
+    await releaseAllLocks();
   }
 }
 

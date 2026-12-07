@@ -96,6 +96,7 @@ interface OrdersTableProps {
   basePath: string;
   isArchive?: boolean;
   canEdit?: boolean;
+  canDeliver?: boolean;
   canDelete?: boolean;
 }
 
@@ -114,6 +115,7 @@ export default function OrdersTable({
   basePath,
   isArchive = false,
   canEdit = false,
+  canDeliver = false,
   canDelete = false,
 }: OrdersTableProps) {
   const router = useRouter();
@@ -309,12 +311,15 @@ export default function OrdersTable({
             {dict.edit_order}
           </DropdownMenu.Item>
         )}
-        <DropdownMenu.Item
-          icon={<FiMail size={14} />}
-          onClick={() => handleOpenEmailModal([order])}>
-          Enviar Email
-        </DropdownMenu.Item>
-        {order.status !== "cancelled" &&
+        {canEdit && (
+          <DropdownMenu.Item
+            icon={<FiMail size={14} />}
+            onClick={() => handleOpenEmailModal([order])}>
+            Enviar Email
+          </DropdownMenu.Item>
+        )}
+        {canEdit &&
+          order.status !== "cancelled" &&
           (order.pickup_deadline ? (
             <>
               <DropdownMenu.Item
@@ -335,15 +340,15 @@ export default function OrdersTable({
               {dict.set_pickup_deadline || "Definir Prazo"}
             </DropdownMenu.Item>
           ))}
-        <DropdownMenu.Divider />
-        {order.status === "paid" && !isTicketOrder(order) && (
+        {(canEdit || canDeliver) && <DropdownMenu.Divider />}
+        {canEdit && order.status === "paid" && !isTicketOrder(order) && (
           <DropdownMenu.Item
             icon={<FiPackage size={14} />}
             onClick={() => handleSingleStatusChange(order.order_number, "ready")}>
             {dict.mark_ready}
           </DropdownMenu.Item>
         )}
-        {order.status === "ready" && !isTicketOrder(order) && (
+        {(canDeliver || canEdit) && order.status === "ready" && !isTicketOrder(order) && (
           <DropdownMenu.Item
             icon={<FiTruck size={14} />}
             onClick={() => handleSingleStatusChange(order.order_number, "delivered")}>
@@ -364,7 +369,7 @@ export default function OrdersTable({
           )}
       </>
     ),
-    [dict, handleRowClick, canEdit, canDelete, handleClearSinglePickupDeadline]
+    [dict, handleRowClick, canEdit, canDeliver, canDelete, handleClearSinglePickupDeadline]
   );
 
   const selectedOrdersList = useMemo(
@@ -729,16 +734,18 @@ export default function OrdersTable({
             clearLabel: "Limpar",
             actions: (
               <>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  color="primary"
-                  onClick={handleBulkEmail}
-                  disabled={bulkLoading}
-                  title={dict.send_email_selected}>
-                  <FiMail /> {dict.send_email}
-                </Button>
-                {!hasCancelledSelected && (
+                {canEdit && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    color="primary"
+                    onClick={handleBulkEmail}
+                    disabled={bulkLoading}
+                    title={dict.send_email_selected}>
+                    <FiMail /> {dict.send_email}
+                  </Button>
+                )}
+                {canEdit && !hasCancelledSelected && (
                   <Button
                     size="sm"
                     variant="outline"
@@ -749,40 +756,46 @@ export default function OrdersTable({
                     <FiClock /> {dict.set_pickup_deadline}
                   </Button>
                 )}
-                <DropdownMenu align="end">
-                  <DropdownMenu.Trigger>
-                    <Button size="sm" variant="solid" color="primary" disabled={bulkLoading}>
-                      {bulkLoading ? dict.processing : "Alterar Estado..."} <FiChevronDown />
-                    </Button>
-                  </DropdownMenu.Trigger>
-                  <DropdownMenu.Content align="end" mobileTitle="Alterar Estado">
-                    <DropdownMenu.Item
-                      icon={<FiPackage size={14} />}
-                      onClick={() => handleBulkStatusChange("ready")}>
-                      {dict.mark_ready}
-                    </DropdownMenu.Item>
-                    <DropdownMenu.Item
-                      icon={<FiTruck size={14} />}
-                      onClick={() => handleBulkStatusChange("delivered")}>
-                      {dict.mark_delivered}
-                    </DropdownMenu.Item>
-                    {selectedOrdersList.every((order) =>
-                      canTransitionOrderStatus(order.status, "cancelled")
-                    ) &&
-                      (canDelete ||
-                        (canEdit && selectedOrdersList.every((o) => o.status === "pending"))) && (
-                        <>
-                          <DropdownMenu.Divider />
-                          <DropdownMenu.Item
-                            destructive
-                            icon={<FiXCircle size={14} />}
-                            onClick={() => handleBulkStatusChange("cancelled")}>
-                            {dict.cancel_orders}
-                          </DropdownMenu.Item>
-                        </>
+                {(canEdit || canDeliver || canDelete) && (
+                  <DropdownMenu align="end">
+                    <DropdownMenu.Trigger>
+                      <Button size="sm" variant="solid" color="primary" disabled={bulkLoading}>
+                        {bulkLoading ? dict.processing : "Alterar Estado..."} <FiChevronDown />
+                      </Button>
+                    </DropdownMenu.Trigger>
+                    <DropdownMenu.Content align="end" mobileTitle="Alterar Estado">
+                      {canEdit && (
+                        <DropdownMenu.Item
+                          icon={<FiPackage size={14} />}
+                          onClick={() => handleBulkStatusChange("ready")}>
+                          {dict.mark_ready}
+                        </DropdownMenu.Item>
                       )}
-                  </DropdownMenu.Content>
-                </DropdownMenu>
+                      {(canDeliver || canEdit) && (
+                        <DropdownMenu.Item
+                          icon={<FiTruck size={14} />}
+                          onClick={() => handleBulkStatusChange("delivered")}>
+                          {dict.mark_delivered}
+                        </DropdownMenu.Item>
+                      )}
+                      {selectedOrdersList.every((order) =>
+                        canTransitionOrderStatus(order.status, "cancelled")
+                      ) &&
+                        (canDelete ||
+                          (canEdit && selectedOrdersList.every((o) => o.status === "pending"))) && (
+                          <>
+                            {(canEdit || canDeliver) && <DropdownMenu.Divider />}
+                            <DropdownMenu.Item
+                              destructive
+                              icon={<FiXCircle size={14} />}
+                              onClick={() => handleBulkStatusChange("cancelled")}>
+                              {dict.cancel_orders}
+                            </DropdownMenu.Item>
+                          </>
+                        )}
+                    </DropdownMenu.Content>
+                  </DropdownMenu>
+                )}
               </>
             ),
           }}

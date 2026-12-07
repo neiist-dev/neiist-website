@@ -31,14 +31,6 @@ export interface SaveProductInput {
   event_id?: string | null;
   event_hook?: string | null;
   images?: string[];
-  group_image_uploads?: Record<
-    string,
-    {
-      existing: string[];
-      price_modifier: number;
-      stock_quantity: number;
-    }
-  >;
   variants?: ProductVariantInput[];
   variantsToDelete?: number[];
 }
@@ -77,38 +69,8 @@ export async function createProductAction(data: SaveProductInput): Promise<Produ
 
   if (!newProduct) throw new Error("Falha ao criar artigo na base de dados");
 
-  const groupImagePaths: Record<string, string[]> = {};
-  for (const [key, group] of Object.entries(data.group_image_uploads ?? {})) {
-    groupImagePaths[key] = group?.existing || [];
-  }
-
-  if (Array.isArray(data.variants) && data.variants.length > 0) {
-    const processedVariants = [];
-    for (const variant of data.variants) {
-      let variantImages: string[] = variant.images || [];
-
-      if (variantImages.length === 0) {
-        for (const [optType, optVal] of Object.entries(variant.options || {})) {
-          const key = `${optType}::${optVal}`;
-          if (groupImagePaths[key]?.length > 0) {
-            variantImages = groupImagePaths[key];
-            break;
-          }
-        }
-      }
-
-      processedVariants.push({
-        sku: variant.sku ?? null,
-        images: variantImages,
-        price_modifier: variant.price_modifier ?? 0,
-        stock_quantity: variant.stock_quantity ?? null,
-        active: variant.active ?? true,
-        options: variant.options ?? {},
-      });
-    }
-
-    await syncProductVariants(newProduct.id, processedVariants);
-  }
+  if (Array.isArray(data.variants) && data.variants.length > 0)
+    await syncProductVariants(newProduct.id, data.variants);
 
   revalidateProductCaches(newProduct.id);
 
@@ -119,6 +81,7 @@ export async function createProductAction(data: SaveProductInput): Promise<Produ
 export async function updateProductAction(id: number, data: SaveProductInput): Promise<Product> {
   await requirePermission("shop:write");
 
+  const existing = data.active === undefined ? await getProductNoCache(id) : null;
   const updated = await updateProduct(id, {
     name: data.name,
     description: data.description,
@@ -131,7 +94,7 @@ export async function updateProductAction(id: number, data: SaveProductInput): P
     order_deadline: data.order_deadline,
     estimated_delivery: data.estimated_delivery,
     size_guide: data.size_guide,
-    active: data.active ?? true,
+    active: data.active ?? existing?.active ?? true,
     product_type: data.product_type,
     channels: data.channels,
     event_id: data.event_id || null,
