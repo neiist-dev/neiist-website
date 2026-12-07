@@ -112,20 +112,21 @@ export default function CheckoutForm({
     return () => window.removeEventListener("cartUpdated", load);
   }, []);
 
+  const [applePayResult, setApplePayResult] = useState<
+    { status: "success"; orderNumber: string } | { status: "error"; message: string } | null
+  >(null);
+
   const { hold, apiItems, remainingSeconds, isAcquiring, syncSession, clearHold } = useCheckoutHold(
     {
       cart,
       cartLoaded,
       isCompleted: isCheckoutCompleted,
+      pauseExpiry: orderNumber !== null || applePayResult !== null || loading,
       expiredMessage: dict.hold_expired,
       reserveErrorMessage: dict.error_checkout_create,
       basePath,
     }
   );
-
-  const [applePayResult, setApplePayResult] = useState<
-    { status: "success"; orderNumber: string } | { status: "error"; message: string } | null
-  >(null);
 
   const handleHoldEnded = useCallback(() => {
     setIsCheckoutCompleted(true);
@@ -153,6 +154,7 @@ export default function CheckoutForm({
   const cartTotal = calculateCartSubtotal(cart);
   const discountAmount = appliedDiscount?.discount_amount ?? 0;
   const total = Math.max(subtractMoney(cartTotal, discountAmount), 0);
+  const isFreeOrder = total === 0;
   const subtotal = fromCents(Math.round(toCents(cartTotal) / 1.23)); // Price without IVA
   const taxes = subtractMoney(cartTotal, subtotal); // IVA amount (23% of subtotal)
   const hasTickets = cart.some((item) => item.product.product_type === "event_ticket");
@@ -232,7 +234,7 @@ export default function CheckoutForm({
       return;
     }
 
-    if (!selectedChoice) {
+    if (!isFreeOrder && !selectedChoice) {
       Alert.error(dict.error_no_payment);
       return;
     }
@@ -244,16 +246,18 @@ export default function CheckoutForm({
     setLoading(true);
     try {
       const effectivePhone = phone.trim() || user.phone || "";
-      if (selectedChoice === "mbway" && !effectivePhone) {
+      if (!isFreeOrder && selectedChoice === "mbway" && !effectivePhone) {
         Alert.error(paymentsDict.phone_required);
         setLoading(false);
         return;
       }
 
       const synced = await syncSession(
-        buildReserveFields(selectedChoice === RESERVATION ? undefined : selectedChoice)
+        buildReserveFields(
+          isFreeOrder || selectedChoice === RESERVATION ? undefined : (selectedChoice ?? undefined)
+        )
       );
-      if (selectedChoice === RESERVATION) {
+      if (isFreeOrder || selectedChoice === RESERVATION) {
         await switchToReservation(synced.orderNumber);
       } else {
         setSubmittedPaymentMethod(selectedChoice);
@@ -339,6 +343,7 @@ export default function CheckoutForm({
           body: JSON.stringify({
             checkoutId,
             validationUrl: event.validationURL,
+            orderNumber: createdOrderNumber,
           }),
         });
         if (!merchantRes.ok) throw new Error(dict.error_applepay_validation);
@@ -434,10 +439,11 @@ export default function CheckoutForm({
         ]
       : []),
   ];
-  const isSelectedPaymentAllowed = payment !== null;
-  const isMbWayMissingPhone = payment === "mbway" && !phone.trim();
+  const isSelectedPaymentAllowed = isFreeOrder || payment !== null;
+  const isMbWayMissingPhone = !isFreeOrder && payment === "mbway" && !phone.trim();
   const hasSelectedPayMethod = payment !== null && payment !== "apple-pay";
-  const isApplePayAllowed = applePayAvailable && ONLINE_PAYMENT_METHODS.includes("apple-pay");
+  const isApplePayAllowed =
+    !isFreeOrder && applePayAvailable && ONLINE_PAYMENT_METHODS.includes("apple-pay");
   const showApplePay = isApplePayAllowed && !hasSelectedPayMethod;
 
   const deliveryMap = new Map<number, { id: number; name: string; estimate: string }>();
@@ -499,31 +505,35 @@ export default function CheckoutForm({
           </RadioGroup>
         </Stack>
 
-        <Divider />
+        {!isFreeOrder && (
+          <>
+            <Divider />
 
-        <Stack direction="column" gap="md">
-          <Heading level={5}>{dict.section_payment}</Heading>
-          <RadioGroup
-            name="payment"
-            direction="row"
-            value={payment ?? ""}
-            onChange={(val) => {
-              const next = val as CheckoutChoice;
-              setPayment(next);
-              if (next === "mbway" && !phone.trim()) Alert.warning(paymentsDict.phone_required);
-            }}>
-            {paymentOptions.map((opt) => (
-              <Radio
-                key={opt.id}
-                value={opt.id}
-                label={opt.label}
-                onClick={() => {
-                  if (payment === opt.id) setPayment(null);
-                }}
-              />
-            ))}
-          </RadioGroup>
-        </Stack>
+            <Stack direction="column" gap="md">
+              <Heading level={5}>{dict.section_payment}</Heading>
+              <RadioGroup
+                name="payment"
+                direction="row"
+                value={payment ?? ""}
+                onChange={(val) => {
+                  const next = val as CheckoutChoice;
+                  setPayment(next);
+                  if (next === "mbway" && !phone.trim()) Alert.warning(paymentsDict.phone_required);
+                }}>
+                {paymentOptions.map((opt) => (
+                  <Radio
+                    key={opt.id}
+                    value={opt.id}
+                    label={opt.label}
+                    onClick={() => {
+                      if (payment === opt.id) setPayment(null);
+                    }}
+                  />
+                ))}
+              </RadioGroup>
+            </Stack>
+          </>
+        )}
 
         <Divider />
 
@@ -588,7 +598,7 @@ export default function CheckoutForm({
             disabled={isAcquiring || !termsAccepted || isMbWayMissingPhone}>
             {loading
               ? dict.processing
-              : payment === RESERVATION
+              : !isFreeOrder && payment === RESERVATION
                 ? dict.submit_reservation
                 : dict.submit}
           </Button>

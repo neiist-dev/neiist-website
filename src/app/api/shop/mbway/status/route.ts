@@ -1,10 +1,15 @@
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { getAuthenticatedUser } from "@/lib/auth";
+import { getOrderByNumber } from "@/lib/db/repositories/shop.repository";
 import {
   checkMbWayStatus,
   getMbWayCachedRequest,
   handleMbWayStatusUpdate,
 } from "@/lib/payments/ifthenpay";
 import { paymentBroadcaster } from "@/lib/payments/broadcaster";
+import { getCheckoutSession } from "@/lib/redis/sessions";
+import { canAccessCheckoutSession } from "@/lib/shop/checkout";
+import { hasPermission } from "@/lib/security/permissions";
 import { MBWAY_STATUS } from "@/types/shop/ifthenpay";
 import type { PaymentEventPayload } from "@/types/shop/payment";
 
@@ -18,15 +23,30 @@ const TERMINAL_STATUS_CODES = new Set<string>([
 ]);
 
 export async function GET(req: NextRequest) {
+  const auth = await getAuthenticatedUser();
+  if (!auth?.user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+
   const { searchParams } = new URL(req.url);
   const requestId = searchParams.get("requestId");
   const orderNumber = searchParams.get("orderNumber");
+  if (!requestId)
+    return NextResponse.json({ error: "Missing requestId parameter" }, { status: 400 });
 
-  if (!requestId) {
-    return new Response(JSON.stringify({ error: "Missing requestId parameter" }), {
-      status: 400,
-      headers: { "Content-Type": "application/json" },
-    });
+  if (!hasPermission(auth.user, "pos:access") && !hasPermission(auth.user, "orders:read")) {
+    const cached = await getMbWayCachedRequest(requestId);
+    const targetOrderNumbers = cached?.orderNumbers?.length
+      ? cached.orderNumbers
+      : [cached?.orderNumber || orderNumber].filter((n): n is string => Boolean(n));
+    if (targetOrderNumbers.length === 0)
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
+    for (const num of targetOrderNumbers) {
+      const [session, order] = await Promise.all([getCheckoutSession(num), getOrderByNumber(num)]);
+      const allowed = session
+        ? canAccessCheckoutSession(session, auth.user)
+        : order?.user_istid === auth.user.istid;
+      if (!allowed) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
   }
 
   const encoder = new TextEncoder();

@@ -482,7 +482,10 @@ CREATE TABLE neiist.discount_codes (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   CONSTRAINT chk_discount_codes_max_uses CHECK (max_uses IS NULL OR max_uses > 0),
-  CONSTRAINT chk_discount_codes_current_uses CHECK (current_uses >= 0)
+  CONSTRAINT chk_discount_codes_current_uses CHECK (current_uses >= 0),
+  CONSTRAINT chk_discount_codes_pct_cap CHECK (
+    discount_type <> 'percentage'::neiist.discount_type_enum OR discount_value <= 100
+  )
 );
 
 -- PRODUCTS
@@ -577,6 +580,10 @@ CREATE TABLE neiist.pos_shifts (
 
 CREATE UNIQUE INDEX idx_pos_shifts_user_single_open 
 ON neiist.pos_shifts(opened_by) 
+WHERE status = 'open';
+
+CREATE UNIQUE INDEX idx_pos_shifts_station_single_open
+ON neiist.pos_shifts(station_id)
 WHERE status = 'open';
 
 -- CAMPUS SCHEDULE SLOTS
@@ -688,6 +695,12 @@ CREATE TABLE neiist.payments (
     method <> 'other'::neiist.payment_method_enum OR NULLIF(BTRIM(reference), '') IS NOT NULL
   )
 );
+
+CREATE UNIQUE INDEX idx_payments_provider_reference_unique
+ON neiist.payments(method, reference)
+WHERE reference IS NOT NULL
+  AND reference <> ''
+  AND method IN ('sumup-online', 'sumup-tpa', 'mbway');
 
 -- ORDER PAYMENTS
 CREATE TABLE neiist.order_payments (
@@ -2681,6 +2694,9 @@ BEGIN
   END IF;
   v_type := (p_data->>'discount_type')::neiist.discount_type_enum;
   v_val := ROUND(COALESCE((p_data->>'discount_value')::NUMERIC, 0.00), 2);
+  IF v_type = 'percentage'::neiist.discount_type_enum AND v_val > 100 THEN
+    RAISE EXCEPTION 'Percentage discount cannot exceed 100';
+  END IF;
 
   IF p_data ? 'valid_product_ids' AND p_data->'valid_product_ids' IS NOT NULL AND jsonb_typeof(p_data->'valid_product_ids') = 'array' THEN
     SELECT array_agg(elem::INTEGER) INTO v_products
@@ -3120,6 +3136,10 @@ BEGIN
     END IF;
   END IF;
 
+  IF p_order->'items' IS NULL OR jsonb_typeof(p_order->'items') <> 'array' OR jsonb_array_length(p_order->'items') = 0 THEN
+    RAISE EXCEPTION 'Order must contain at least one item' USING ERRCODE = '22023';
+  END IF;
+
   INSERT INTO neiist.orders (
     order_number, user_istid, customer_name, customer_email, customer_phone,
     nif, campus, notes, discount_code, discount_amount, total_amount,
@@ -3291,6 +3311,9 @@ BEGIN
   IF v_pay IS NOT NULL THEN
     IF v_total_amount = 0 AND v_pay_method NOT IN ('cash'::neiist.payment_method_enum, 'other'::neiist.payment_method_enum) THEN
       RAISE EXCEPTION 'Zero-amount payment is only allowed for cash or other payment methods';
+    END IF;
+    IF v_total_amount = 0 AND v_pay_received_by IS NULL AND v_pay_verified_by IS NULL THEN
+      v_pay_verified_by := CASE WHEN v_discount_code IS NOT NULL THEN 'discount' ELSE 'system' END;
     END IF;
     INSERT INTO neiist.payments (
       method, status, reference, paid_at, received_by, verified_by, shift_id
@@ -4214,6 +4237,10 @@ BEGIN
     RAISE EXCEPTION 'User % already has an open shift', p_opened_by;
   END IF;
 
+  IF EXISTS (SELECT 1 FROM neiist.pos_shifts WHERE station_id = p_station_id AND status = 'open') THEN
+    RAISE EXCEPTION 'Station % already has an open shift', p_station_id;
+  END IF;
+
   INSERT INTO neiist.pos_shifts (
     station_id,
     opened_by,
@@ -4261,7 +4288,8 @@ $$;
 
 CREATE OR REPLACE FUNCTION neiist.assert_item_transition(
   p_old neiist.shop_order_status_enum,
-  p_new neiist.shop_order_status_enum
+  p_new neiist.shop_order_status_enum,
+  p_allow_override BOOLEAN DEFAULT FALSE
 ) RETURNS VOID LANGUAGE plpgsql AS $$
 BEGIN
   IF p_old = p_new THEN
@@ -4276,8 +4304,17 @@ BEGIN
     RAISE EXCEPTION 'Cannot transition delivered item to %', p_new USING ERRCODE = '22023';
   END IF;
 
-  IF p_old = 'ready'::neiist.shop_order_status_enum AND p_new NOT IN ('delivered'::neiist.shop_order_status_enum, 'cancelled'::neiist.shop_order_status_enum) THEN
-    RAISE EXCEPTION 'Invalid transition from ready to %', p_new USING ERRCODE = '22023';
+  IF p_old = 'pending'::neiist.shop_order_status_enum AND p_new IN ('ready'::neiist.shop_order_status_enum, 'delivered'::neiist.shop_order_status_enum) THEN
+    RAISE EXCEPTION 'Cannot transition unpaid pending item to %', p_new USING ERRCODE = '22023';
+  END IF;
+
+  IF p_old = 'ready'::neiist.shop_order_status_enum THEN
+    IF p_new = 'pending'::neiist.shop_order_status_enum THEN
+      RAISE EXCEPTION 'Invalid transition from ready to %', p_new USING ERRCODE = '22023';
+    END IF;
+    IF p_new = 'paid'::neiist.shop_order_status_enum AND NOT COALESCE(p_allow_override, FALSE) THEN
+      RAISE EXCEPTION 'Invalid transition from ready to %', p_new USING ERRCODE = '22023';
+    END IF;
   END IF;
 
   IF p_old = 'paid'::neiist.shop_order_status_enum AND p_new = 'pending'::neiist.shop_order_status_enum THEN
@@ -4289,7 +4326,8 @@ $$;
 CREATE OR REPLACE FUNCTION neiist.set_order_items_status(
   p_item_ids INT[],
   p_status neiist.shop_order_status_enum,
-  p_user_istid TEXT DEFAULT NULL
+  p_user_istid TEXT DEFAULT NULL,
+  p_allow_override BOOLEAN DEFAULT FALSE
 ) RETURNS TABLE (
   order_number TEXT
 ) LANGUAGE plpgsql SECURITY DEFINER AS $$
@@ -4302,9 +4340,9 @@ BEGIN
   END IF;
 
   FOR r IN (
-    SELECT id, status FROM neiist.order_items WHERE id = ANY(p_item_ids)
+    SELECT id, status FROM neiist.order_items WHERE id = ANY(p_item_ids) ORDER BY id FOR UPDATE
   ) LOOP
-    PERFORM neiist.assert_item_transition(r.status, p_status);
+    PERFORM neiist.assert_item_transition(r.status, p_status, p_allow_override);
   END LOOP;
 
   UPDATE neiist.order_items

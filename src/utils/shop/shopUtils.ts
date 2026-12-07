@@ -279,7 +279,7 @@ export function isProductDeadlinePassed(
   product?: { stock_type?: string; order_deadline?: string | null } | null,
   nowMs: number = Date.now()
 ): boolean {
-  if (!product?.order_deadline || product.stock_type !== "on_demand") return false;
+  if (!product?.order_deadline || product.stock_type === "limited") return false;
   return new Date(product.order_deadline).getTime() < nowMs;
 }
 

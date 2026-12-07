@@ -73,7 +73,44 @@ export async function POST(req: NextRequest) {
     const stockOverride =
       channel === "pos" && hasPermission(user, "orders:override") && body.stock_override === true;
     const defaultTtl = channel === "pos" ? POS_HOLD_TTL_SECONDS : CHECKOUT_HOLD_TTL_SECONDS;
-    const discountCode = typeof body.discount_code === "string" ? body.discount_code.trim() : "";
+    const requestedOrderNumber =
+      typeof body.orderNumber === "string" ? body.orderNumber.trim() : "";
+
+    let existing: CheckoutSessionData | null = null;
+    let remainingSeconds = 0;
+
+    if (requestedOrderNumber) {
+      const found = await getCheckoutSession(requestedOrderNumber);
+      if (found) {
+        if (!canAccessCheckoutSession(found, user))
+          return NextResponse.json(
+            { error: "Sem permissão para esta encomenda." },
+            { status: 403 }
+          );
+
+        const left = getRemainingSessionSeconds(found);
+        const sameItems = getItemsSignature(found.items) === getItemsSignature(itemsInput);
+        if (found.order_source === channel && left > 0 && sameItems) {
+          existing = found;
+          remainingSeconds = left;
+        } else {
+          await discardCheckoutSession(requestedOrderNumber);
+        }
+      }
+
+      if (!existing && body.requireExisting === true)
+        return NextResponse.json(
+          { error: "A sessão de checkout expirou. Volta ao carrinho." },
+          { status: 410 }
+        );
+    }
+
+    const discountCode =
+      body.discount_code !== undefined
+        ? typeof body.discount_code === "string"
+          ? body.discount_code.trim()
+          : ""
+        : (existing?.discount_code ?? "");
 
     const pricing = await validateAndPriceCartItems(itemsInput, {
       channel,
@@ -116,39 +153,6 @@ export async function POST(req: NextRequest) {
     }
 
     const finalTotal = pricing.finalAmount;
-    const requestedOrderNumber =
-      typeof body.orderNumber === "string" ? body.orderNumber.trim() : "";
-
-    let existing: CheckoutSessionData | null = null;
-    let remainingSeconds = 0;
-
-    if (requestedOrderNumber) {
-      const found = await getCheckoutSession(requestedOrderNumber);
-      if (found) {
-        if (!canAccessCheckoutSession(found, user))
-          return NextResponse.json(
-            { error: "Sem permissão para esta encomenda." },
-            { status: 403 }
-          );
-
-        const left = getRemainingSessionSeconds(found);
-        const sameItems = getItemsSignature(found.items) === getItemsSignature(itemsInput);
-        if (found.order_source === channel && left > 0 && sameItems) {
-          existing = found;
-          remainingSeconds = left;
-        } else {
-          await discardCheckoutSession(requestedOrderNumber);
-        }
-      }
-
-      if (!existing && body.requireExisting === true) {
-        return NextResponse.json(
-          { error: "A sessão de checkout expirou. Volta ao carrinho." },
-          { status: 410 }
-        );
-      }
-    }
-
     const now = Date.now();
     const orderNumber = existing ? existing.order_number : await generateOrderNumber();
     const expiresAt = existing
@@ -206,8 +210,9 @@ export async function POST(req: NextRequest) {
       customerNif: pick("customer_nif", existing?.customer_nif),
       campus: pick("campus", existing?.campus),
       notes: pick("notes", existing?.notes),
-      discountCode:
-        body.discount_code !== undefined ? discountCode || null : (existing?.discount_code ?? null),
+      discountCode: discountCode || null,
+      reference: existing?.reference,
+      attempt: existing?.attempt,
       shiftId: channel === "pos" ? pick("shift_id", existing?.shift_id) : undefined,
       stockOverride,
       createdBy: channel === "pos" ? user.istid : undefined,

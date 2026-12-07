@@ -132,6 +132,8 @@ export interface BuildCheckoutSessionOptions {
   campus?: string | null;
   notes?: string | null;
   discountCode?: string | null;
+  reference?: string;
+  attempt?: number;
   shiftId?: string | null;
   cartId?: string | null;
   stockOverride?: boolean;
@@ -161,4 +163,5 @@ export interface SumUpReaderCachedTx {
   orderNumbers: string[];
   shiftId: string | null;
   operatorIstid: string;
+  expectedAmountCents?: number;
 }

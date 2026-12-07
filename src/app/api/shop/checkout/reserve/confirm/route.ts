@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getCheckoutSession } from "@/lib/redis/sessions";
 import { hasAcceptedWebTerms } from "@/lib/shop/checkout";
-import { promoteRedisCheckoutSessionToReservation } from "@/lib/shop/orders";
+import { finalizePaidOrders, promoteRedisCheckoutSessionToReservation } from "@/lib/shop/orders";
 import { handleApiError } from "@/utils/apiErrorUtils";
 
 export async function POST(req: NextRequest) {
@@ -31,6 +31,29 @@ export async function POST(req: NextRequest) {
         { error: "Tens de aceitar os Termos e Condições antes de finalizar a encomenda." },
         { status: 400 }
       );
+
+    if (checkoutSession.order_source === "web" && Number(checkoutSession.total_amount) === 0) {
+      const settled = await finalizePaidOrders({
+        orderNumbers: [orderNumber],
+        paymentReference: checkoutSession.discount_code || orderNumber,
+        paymentMethod: "other",
+        receivedBy: null,
+        verifiedBy: null,
+      });
+      if (!settled.success)
+        return NextResponse.json(
+          { error: settled.error || "Não foi possível confirmar a encomenda gratuita." },
+          { status: settled.statusCode || 500 }
+        );
+
+      if (!settled.orders[0])
+        return NextResponse.json(
+          { error: "Não foi possível confirmar a encomenda gratuita." },
+          { status: 500 }
+        );
+
+      return NextResponse.json({ orderNumber: settled.orders[0].order_number });
+    }
 
     const order = await promoteRedisCheckoutSessionToReservation(checkoutSession);
     if (!order)

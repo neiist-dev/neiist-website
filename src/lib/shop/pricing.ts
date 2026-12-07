@@ -1,8 +1,9 @@
-import { getProduct, validateDiscountCode } from "@/lib/db/repositories/shop.repository";
+import { getProductNoCache, validateDiscountCode } from "@/lib/db/repositories/shop.repository";
 import type { StockRequestItem } from "@/types/redis";
 import type { OrderSource } from "@/types/shop/order";
 import type { Product, ProductChannel, ValidateProductRulesOptions } from "@/types/shop/product";
 import { addMoney, lineTotalMoney, subtractMoney } from "@/utils/shop/moneyUtils";
+import { isProductDeadlinePassed, isProductUpcoming } from "@/utils/shop/shopUtils";
 
 /**
  * Validates channel, stock-type, and product-type mixing/ticket rules across all shop channels.
@@ -72,13 +73,30 @@ export async function validateAndPriceCartItems(
     return { isValid: false, error: "O carrinho está vazio." };
 
   const productIds = Array.from(new Set(itemsInput.map((it) => it.product_id)));
-  const fetchedProducts = await Promise.all(productIds.map((id) => getProduct(id)));
+  const fetchedProducts = await Promise.all(productIds.map((id) => getProductNoCache(id)));
 
   if (fetchedProducts.some((p) => p == null))
     return { isValid: false, error: "Produto inválido no pedido." };
 
   const products = fetchedProducts as Product[];
   const productsMap = new Map<number, Product>(products.map((p) => [p.id, p]));
+
+  for (const it of itemsInput) {
+    const qty = it.quantity ?? 1;
+    if (!Number.isInteger(qty) || qty <= 0)
+      return { isValid: false, error: "Quantidade inválida no pedido." };
+
+    const prod = productsMap.get(it.product_id)!;
+    if (!prod.active || isProductUpcoming(prod) || isProductDeadlinePassed(prod))
+      return { isValid: false, error: `O produto "${prod.name}" não está disponível.` };
+
+    if ((prod.variants?.length ?? 0) > 0) {
+      const variant = prod.variants?.find((v) => v.id === it.variant_id);
+      if (!variant?.active) return { isValid: false, error: "Variante inválida ou inativa." };
+    } else if (it.variant_id != null) {
+      return { isValid: false, error: "Variante inválida para este produto." };
+    }
+  }
 
   const ruleError = validateProductRules(products, itemsInput, channel, {
     orderUserIstid: userIstid,
