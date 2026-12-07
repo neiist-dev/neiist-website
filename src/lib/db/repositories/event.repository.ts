@@ -126,19 +126,12 @@ export const signUpToEventNoCache = async (
   eventId: string,
   istid: string,
   orderNumber?: string,
-  formResponses?: Record<string, unknown>,
-  qrSignature?: string
-): Promise<{ ticket_code: string; qr_signature: string | null }> => {
-  const { rows } = await db_query<{
-    ticket_code: string;
-    qr_signature: string | null;
-  }>("SELECT * FROM neiist.sign_up_to_activity($1, $2, $3, $4, $5)", [
-    eventId,
-    istid,
-    orderNumber ?? null,
-    formResponses ? JSON.stringify(formResponses) : null,
-    qrSignature ?? null,
-  ]);
+  formResponses?: Record<string, unknown>
+): Promise<{ ticket_code: string }> => {
+  const { rows } = await db_query<{ ticket_code: string }>(
+    "SELECT * FROM neiist.sign_up_to_activity($1, $2, $3, $4)",
+    [eventId, istid, orderNumber ?? null, formResponses ? JSON.stringify(formResponses) : null]
+  );
   return rows[0];
 };
 
@@ -146,16 +139,9 @@ export const signUpToEvent = async (
   eventId: string,
   istid: string,
   orderNumber?: string,
-  formResponses?: Record<string, unknown>,
-  qrSignature?: string
-): Promise<{ ticket_code: string; qr_signature: string | null }> => {
-  const result = await signUpToEventNoCache(
-    eventId,
-    istid,
-    orderNumber,
-    formResponses,
-    qrSignature
-  );
+  formResponses?: Record<string, unknown>
+): Promise<{ ticket_code: string }> => {
+  const result = await signUpToEventNoCache(eventId, istid, orderNumber, formResponses);
   revalidateTag("activities", "max");
   return result;
 };
@@ -296,10 +282,20 @@ export const markEventAttendanceBatch = async (
     const raw = item.ticketCodeOrIstid?.trim();
     if (!raw) continue;
 
-    const checkedInAtIso =
-      item.checkedInAt !== undefined && item.checkedInAt !== null
-        ? new Date(item.checkedInAt).toISOString()
-        : null;
+    let checkedInAtIso: string | null = null;
+    if (item.checkedInAt !== undefined && item.checkedInAt !== null) {
+      const parsedDate = new Date(item.checkedInAt);
+      if (Number.isNaN(parsedDate.getTime())) {
+        results.push({
+          ticketCodeOrIstid: raw,
+          success: false,
+          alreadyCheckedIn: false,
+          error: "Invalid checkedInAt timestamp",
+        });
+        continue;
+      }
+      checkedInAtIso = parsedDate.toISOString();
+    }
 
     const { rows } = await db_query<{
       ticket_input: string;

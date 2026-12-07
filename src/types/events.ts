@@ -65,7 +65,6 @@ export interface Activity {
 
 export interface Ticket {
   ticket_code: string;
-  qr_signature: string | null;
   order_number: string | null;
   is_paid: boolean;
   form_responses: Record<string, unknown> | null;

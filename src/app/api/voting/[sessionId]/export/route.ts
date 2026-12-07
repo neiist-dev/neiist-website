@@ -18,9 +18,8 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
 
   const { sessionId: rawSessionId } = await params;
   const sessionId = parseInt(rawSessionId, 10);
-  if (isNaN(sessionId)) {
+  if (isNaN(sessionId))
     return NextResponse.json({ error: "ID de sessão inválido" }, { status: 400 });
-  }
 
   const [session, results] = await Promise.all([
     getVotingSessionById(sessionId),

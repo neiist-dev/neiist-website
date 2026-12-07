@@ -376,6 +376,8 @@ function getDeadLetterKey(job: JobPayload, streamId: string): string {
 
   if ("istid" in job) return `${job.type}:${job.istid}`;
 
+  if (job.type === "voting_boundary") return `voting_boundary:${job.session_id}:${job.boundary}`;
+
   return `${job.type}:${streamId}`;
 }
 

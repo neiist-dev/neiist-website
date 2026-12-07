@@ -56,17 +56,12 @@ export const signUpAoc = async (
   aocId: number,
   year: number,
   activityId: string
-): Promise<{ ticket_code: string; qr_signature: string | null }> => {
+): Promise<{ ticket_code: string }> => {
   try {
-    const { rows } = await db_query<{
-      ticket_code: string;
-      qr_signature: string | null;
-    }>(`SELECT * FROM neiist.sign_up_aoc($1, $2::INTEGER, $3::SMALLINT, $4)`, [
-      userIstid,
-      aocId,
-      year,
-      activityId,
-    ]);
+    const { rows } = await db_query<{ ticket_code: string }>(
+      `SELECT * FROM neiist.sign_up_aoc($1, $2::INTEGER, $3::SMALLINT, $4)`,
+      [userIstid, aocId, year, activityId]
+    );
 
     revalidateTag("aoc", "max");
     revalidateTag(`aoc-user-${userIstid}`, "max");
