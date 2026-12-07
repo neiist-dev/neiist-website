@@ -7,7 +7,7 @@ import { verifyPermission } from "@/lib/auth";
 const SUMUP_MERCHANT_CODE = process.env.SUMUP_MERCHANT_CODE;
 
 export async function GET() {
-  const auth = await verifyPermission(["pos:access", "shop:write"], { match: "any" });
+  const auth = await verifyPermission(["pos:access", "pos:manage", "shop:write"], { match: "any" });
   if (auth.error) return auth.error;
 
   const credentialError = validateSumUpCredentials();
@@ -28,7 +28,7 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const auth = await verifyPermission("shop:write");
+  const auth = await verifyPermission(["pos:manage", "shop:write"], { match: "any" });
   if (auth.error) return auth.error;
 
   const credentialError = validateSumUpCredentials();

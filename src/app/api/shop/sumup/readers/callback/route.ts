@@ -1,15 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   validateSumUpCredentials,
-  withSumUp,
   sumupErrorResponse,
   getSumUpReaderTx,
+  verifyAndSettleSumUpReaderTx,
 } from "@/lib/payments/sumup";
 import { paymentBroadcaster } from "@/lib/payments/broadcaster";
 import type { SumUpReaderCallbackPayload } from "@/types/shop/sumup";
-import { finalizePaidOrders } from "@/lib/shop/orders";
-
-const SUMUP_MERCHANT_CODE = process.env.SUMUP_MERCHANT_CODE;
 
 function emitReaderStatus(
   status: "PAID" | "FAILED",
@@ -47,30 +44,13 @@ export async function POST(req: NextRequest) {
     const primaryOrderNumber = cachedTx.orderNumbers[0];
 
     if (status === "successful") {
-      let paymentReference = clientTransactionId;
-      try {
-        const transaction = await withSumUp((client) =>
-          client.transactions.get(SUMUP_MERCHANT_CODE!, {
-            client_transaction_id: clientTransactionId,
-          })
-        );
-        if (transaction?.status !== "SUCCESSFUL")
-          return sumupErrorResponse("Payment transaction is not successful", 400);
-        if (transaction?.transaction_code) paymentReference = transaction.transaction_code;
-      } catch (error) {
-        console.error("Reader callback could not verify transaction with SumUp", error);
-        return sumupErrorResponse("Failed to verify transaction with SumUp", 502);
-      }
-
-      const result = await finalizePaidOrders({
-        orderNumbers: cachedTx.orderNumbers,
-        paymentReference,
-        receivedBy: cachedTx.operatorIstid ?? null,
+      const outcome = await verifyAndSettleSumUpReaderTx({
+        clientTransactionId,
         verifiedBy: "sumup-reader-webhook",
-        paymentMethod: "sumup-tpa",
-        shiftId: cachedTx.shiftId ?? null,
       });
-      if (!result.success) return sumupErrorResponse(result.error, result.statusCode);
+      if (outcome.status === "error") return sumupErrorResponse(outcome.error, outcome.statusCode);
+      if (outcome.status !== "paid")
+        return sumupErrorResponse("Payment transaction is not successful", 400);
 
       emitReaderStatus("PAID", primaryOrderNumber, clientTransactionId);
     } else if (status === "failed" || status === "cancelled") {

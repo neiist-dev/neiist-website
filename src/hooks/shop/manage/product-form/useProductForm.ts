@@ -354,27 +354,6 @@ export function useProductForm({
         });
       }
 
-      const groupUploadsEntries: [
-        string,
-        {
-          existing: string[];
-          price_modifier: number;
-          stock_quantity: number;
-        },
-      ][] = [];
-
-      for (const [key, slot] of Object.entries(groupImages)) {
-        const newGroupPaths = await uploadOnce(slot.newFiles.map((f) => f.file));
-        groupUploadsEntries.push([
-          key,
-          {
-            existing: [...slot.existing, ...newGroupPaths],
-            price_modifier: slot.price_modifier || 0,
-            stock_quantity: 0,
-          },
-        ]);
-      }
-
       const payload: SaveProductInput = {
         name: form.name.trim(),
         description: form.description.trim(),
@@ -392,7 +371,6 @@ export function useProductForm({
               : Number(form.stock_quantity) || 0
             : null,
         images: finalGlobalImages,
-        group_image_uploads: Object.fromEntries(groupUploadsEntries),
         variants: variantsPayload,
         variantsToDelete,
         order_start: form.order_start?.toISOString() ?? null,

@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import {
   validateSumUpCredentials,
-  getReaderTransactionStatus,
+  verifyAndSettleSumUpReaderTx,
   sumupErrorResponse,
 } from "@/lib/payments/sumup";
 import { paymentBroadcaster } from "@/lib/payments/broadcaster";
@@ -133,50 +133,34 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ read
           }
         }
 
-        try {
-          const tx = await getReaderTransactionStatus(clientTransactionId);
+        const outcome = await verifyAndSettleSumUpReaderTx({
+          clientTransactionId,
+          orderNumber,
+          operatorIstid: auth.user.istid,
+          verifiedBy: "sumup-reader-poll",
+        });
 
-          const status = String(
-            (tx as { status?: string; simple_status?: string }).status ||
-              (tx as { simple_status?: string }).simple_status ||
-              "PENDING"
-          ).toUpperCase();
-          const txId =
-            (tx as { transaction_code?: string; id?: string }).transaction_code ||
-            (tx as { id?: string }).id ||
-            clientTransactionId;
-
-          if (status === "SUCCESSFUL" || status === "PAID") {
-            sendEvent("paid", {
-              status: "PAID",
-              id: txId,
-              orderNumber: orderNumber || undefined,
-              transaction: tx,
-            });
-            safeClose();
-            return true;
-          }
-
-          if (status === "FAILED" || status === "CANCELLED") {
-            sendEvent("failed", {
-              status: "FAILED",
-              id: txId,
-            });
-            safeClose();
-            return true;
-          }
-
-          sendEvent("pending", {
-            status: "PENDING",
-            elapsed: Math.round((Date.now() - startTime) / 1000),
+        if (outcome.status === "paid") {
+          sendEvent("paid", {
+            status: "PAID",
+            id: outcome.id,
+            orderNumber: outcome.orderNumber || orderNumber || undefined,
+            transaction: outcome.transaction,
           });
-        } catch {
-          // Transaction not yet available on SumUp servers
-          sendEvent("pending", {
-            status: "PENDING",
-            elapsed: Math.round((Date.now() - startTime) / 1000),
-          });
+          safeClose();
+          return true;
         }
+
+        if (outcome.status === "failed") {
+          sendEvent("failed", { status: "FAILED", id: outcome.id });
+          safeClose();
+          return true;
+        }
+
+        sendEvent("pending", {
+          status: "PENDING",
+          elapsed: Math.round((Date.now() - startTime) / 1000),
+        });
         return false;
       };
 

@@ -147,6 +147,7 @@ export async function POST(
       orderNumbers: target.orderNumbers,
       shiftId,
       operatorIstid: auth.user.istid,
+      expectedAmountCents: Math.round(totalAmount * 100),
     });
 
   if (redisSession)
@@ -178,9 +179,8 @@ export async function DELETE(
   const { readerId } = await params;
   if (!readerId) return sumupErrorResponse("readerId is required", 400);
 
-  if (ENABLE_SUMUP_MOBILE_BRIDGE && cancelRelayJobForSession(readerId, auth.user.istid)) {
+  if (ENABLE_SUMUP_MOBILE_BRIDGE && cancelRelayJobForSession(readerId, auth.user.istid))
     return NextResponse.json({ success: true });
-  }
 
   try {
     await withSumUp((client) => client.readers.terminateCheckout(SUMUP_MERCHANT_CODE!, readerId));

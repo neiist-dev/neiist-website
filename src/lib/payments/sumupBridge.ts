@@ -370,8 +370,17 @@ export async function verifyAndRedeemSumUpBridgeTx(params: {
     return { ok: false, error: "SumUp transaction amount mismatch." };
   }
 
-  if (tx.foreign_transaction_id && tx.foreign_transaction_id !== params.state.jobId) {
+  if (!tx.foreign_transaction_id || tx.foreign_transaction_id !== params.state.jobId) {
     return { ok: false, error: "SumUp foreign transaction id mismatch." };
+  }
+
+  const txTime = Date.parse(String(tx.timestamp ?? ""));
+  if (
+    Number.isNaN(txTime) ||
+    Date.now() - txTime > BRIDGE_JOB_TTL_MS ||
+    txTime < params.state.exp - BRIDGE_STATE_TTL_MS - 60_000
+  ) {
+    return { ok: false, error: "SumUp transaction timestamp is stale or invalid." };
   }
 
   const verifiedTxCode = String(tx.transaction_code || cleanTxCode).trim();

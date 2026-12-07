@@ -127,7 +127,7 @@ export default function LivePos({
       shift_id: session.activeShift.id,
       station_id: session.selectedStationId,
       payment_method: data.method,
-      stock_override: canOverride,
+      stock_override: false,
       payment: {
         method: data.method,
         status: data.paymentStatus,
@@ -247,6 +247,10 @@ export default function LivePos({
         cartId={cartId}
         canOverride={canOverride}
         onConfirm={handleConfirmPayment}
+        onFinish={() => {
+          clearCart();
+          setIsPaymentModalOpen(false);
+        }}
         dict={dict.payment}
         paymentsDict={paymentsDict}
       />

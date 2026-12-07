@@ -7,7 +7,7 @@ import type {
   VerifyAndSettleSumUpResult,
 } from "@/types/shop/sumup";
 import { getOrderByNumber } from "@/lib/db/repositories/shop.repository";
-import { finalizePaidOrder } from "@/lib/shop/orders";
+import { finalizePaidOrder, finalizePaidOrders } from "@/lib/shop/orders";
 import { getCheckoutSession } from "@/lib/redis/sessions";
 import { getRedisClient } from "@/lib/redis/client";
 import type { SumUpReaderCachedTx } from "@/types/redis";
@@ -333,5 +333,68 @@ export async function verifyAndSettleSumUpCheckout({
     reference,
     alreadyProcessed: result.alreadyProcessed ?? false,
     orderNumber: target.order_number,
+  };
+}
+
+export async function verifyAndSettleSumUpReaderTx({
+  clientTransactionId,
+  orderNumber,
+  operatorIstid,
+  verifiedBy,
+}: {
+  clientTransactionId: string;
+  orderNumber?: string | null;
+  operatorIstid?: string | null;
+  verifiedBy: string;
+}) {
+  const cachedTx = await getSumUpReaderTx(clientTransactionId);
+  const tx = await getReaderTransactionStatus(clientTransactionId).catch(() => null);
+  if (!tx)
+    return {
+      status: "error" as const,
+      error: "Failed to verify transaction with SumUp",
+      statusCode: 502,
+    };
+
+  const txStatus = String(tx.status || tx.simple_status || "PENDING").toUpperCase();
+  const txId = tx.transaction_code || tx.id || clientTransactionId;
+
+  if (txStatus === "FAILED" || txStatus === "CANCELLED")
+    return { status: "failed" as const, id: txId };
+
+  if (txStatus !== "SUCCESSFUL" && txStatus !== "PAID") return { status: "pending" as const };
+
+  const orderNumbers = cachedTx?.orderNumbers?.length
+    ? cachedTx.orderNumbers
+    : orderNumber
+      ? [orderNumber]
+      : [];
+
+  if (
+    (tx.currency && tx.currency.toUpperCase() !== "EUR") ||
+    (cachedTx?.expectedAmountCents !== undefined &&
+      tx.amount != null &&
+      Math.round(Number(tx.amount) * 100) !== cachedTx.expectedAmountCents) ||
+    orderNumbers.length === 0
+  ) {
+    return { status: "error" as const, error: "Payment validation mismatch", statusCode: 400 };
+  }
+
+  const settled = await finalizePaidOrders({
+    orderNumbers,
+    paymentReference: txId,
+    receivedBy: cachedTx?.operatorIstid ?? operatorIstid ?? null,
+    verifiedBy,
+    paymentMethod: "sumup-tpa",
+    shiftId: cachedTx?.shiftId ?? null,
+  });
+  if (!settled.success)
+    return { status: "error" as const, error: settled.error, statusCode: settled.statusCode };
+
+  return {
+    status: "paid" as const,
+    id: txId,
+    orderNumber: settled.orders[0]?.order_number || orderNumbers[0],
+    transaction: tx,
   };
 }

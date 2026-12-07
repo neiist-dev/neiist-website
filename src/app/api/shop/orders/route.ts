@@ -305,6 +305,12 @@ async function executeOrderCreation(params: {
   const customerPhone = typeof body.customer_phone === "string" ? body.customer_phone.trim() : "";
   const stockOverride = canOverride && body.stock_override === true;
 
+  if (isPos && (paymentMethod === "sumup-tpa" || paymentMethod === "mbway"))
+    throw new DatabaseError(
+      "Electronic payments are settled exclusively via provider confirmation.",
+      400
+    );
+
   if (orderSource === "pos" && typeof body.order_number === "string" && body.order_number.trim()) {
     const redisSession = await getCheckoutSession(body.order_number.trim());
     if (redisSession?.order_source === "pos") {
@@ -329,6 +335,11 @@ async function executeOrderCreation(params: {
     }
   }
 
+  const orderNumber =
+    isPos && typeof body.order_number === "string" && body.order_number.trim()
+      ? body.order_number.trim()
+      : await generateOrderNumber();
+
   const orderItemsInput: CreateOrderItemInput[] = (body.items || []).map((it) => ({
     product_id: it.product_id,
     variant_id: it.variant_id ?? null,
@@ -348,11 +359,6 @@ async function executeOrderCreation(params: {
         reference: body.payment?.reference ?? body.payment_reference,
       })
     : undefined;
-
-  const orderNumber =
-    isPos && typeof body.order_number === "string" && body.order_number.trim()
-      ? body.order_number.trim()
-      : await generateOrderNumber();
 
   const orderInput: CreateOrderInput = {
     order_number: orderNumber,
