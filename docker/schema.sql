@@ -171,7 +171,6 @@ CREATE TYPE neiist.activity_ticket_record AS (
   event_all_day BOOLEAN,
   event_custom_icon TEXT,
   ticket_code TEXT,
-  qr_signature TEXT,
   order_number TEXT,
   is_paid BOOLEAN,
   form_responses JSONB,
@@ -644,7 +643,6 @@ CREATE TABLE neiist.activities_sign_up (
   user_istid VARCHAR(10) NOT NULL REFERENCES neiist.users(istid),
   order_number TEXT REFERENCES neiist.orders(order_number) ON UPDATE CASCADE ON DELETE SET NULL,
   ticket_code TEXT UNIQUE,
-  qr_signature TEXT,
   form_responses JSONB DEFAULT NULL,
   checked_in_at TIMESTAMPTZ DEFAULT NULL,
   checked_in_by VARCHAR(10) REFERENCES neiist.users(istid) ON DELETE SET NULL,
@@ -2008,12 +2006,10 @@ CREATE OR REPLACE FUNCTION neiist.sign_up_to_activity(
   p_event_id TEXT,
   p_user_istid VARCHAR(10),
   p_order_number TEXT DEFAULT NULL,
-  p_form_responses JSONB DEFAULT NULL,
-  p_qr_signature TEXT DEFAULT NULL
+  p_form_responses JSONB DEFAULT NULL
 )
 RETURNS TABLE (
-  ticket_code TEXT,
-  qr_signature TEXT
+  ticket_code TEXT
 ) AS $$
 DECLARE
   v_signup_enabled BOOLEAN;
@@ -2023,7 +2019,6 @@ DECLARE
   v_current_count INTEGER;
   v_existing_order TEXT;
   v_ticket_code TEXT;
-  v_qr_signature TEXT;
 BEGIN
   SELECT signup_enabled, signup_deadline, max_attendees, "end"
   INTO v_signup_enabled, v_signup_deadline, v_max_attendees, v_end
@@ -2039,8 +2034,8 @@ BEGIN
     RAISE EXCEPTION 'User % does not exist', p_user_istid;
   END IF;
 
-  SELECT es.order_number, es.ticket_code, es.qr_signature
-  INTO v_existing_order, v_ticket_code, v_qr_signature
+  SELECT es.order_number, es.ticket_code
+  INTO v_existing_order, v_ticket_code
   FROM neiist.activities_sign_up es
   WHERE es.event_id = p_event_id AND es.user_istid = p_user_istid;
 
@@ -2050,10 +2045,10 @@ BEGIN
       SET order_number = p_order_number,
           form_responses = COALESCE(p_form_responses, form_responses)
       WHERE event_id = p_event_id AND user_istid = p_user_istid;
-      RETURN QUERY SELECT v_ticket_code, v_qr_signature;
+      RETURN QUERY SELECT v_ticket_code;
       RETURN;
     ELSIF v_existing_order = p_order_number OR (v_existing_order IS NULL AND p_order_number IS NULL) THEN
-      RETURN QUERY SELECT v_ticket_code, v_qr_signature;
+      RETURN QUERY SELECT v_ticket_code;
       RETURN;
     ELSE
       RAISE EXCEPTION 'User % is already registered for event % under order %',
@@ -2089,17 +2084,16 @@ BEGIN
     v_ticket_code := UPPER(ENCODE(gen_random_bytes(3), 'hex'));
     EXIT WHEN NOT EXISTS (SELECT 1 FROM neiist.activities_sign_up es WHERE es.ticket_code = v_ticket_code);
   END LOOP;
-  v_qr_signature := p_qr_signature;
 
   INSERT INTO neiist.activities_sign_up (
-    event_id, user_istid, order_number, ticket_code, qr_signature,
+    event_id, user_istid, order_number, ticket_code,
     form_responses, signed_up_at
   ) VALUES (
-    p_event_id, p_user_istid, p_order_number, v_ticket_code, v_qr_signature,
+    p_event_id, p_user_istid, p_order_number, v_ticket_code,
     p_form_responses, NOW()
   );
 
-  RETURN QUERY SELECT v_ticket_code, v_qr_signature;
+  RETURN QUERY SELECT v_ticket_code;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
@@ -2234,7 +2228,6 @@ BEGIN
     a.all_day AS event_all_day,
     a.custom_icon AS event_custom_icon,
     es.ticket_code,
-    es.qr_signature,
     es.order_number,
     (es.order_number IS NOT NULL) AS is_paid,
     es.form_responses,
@@ -2264,7 +2257,6 @@ RETURNS TABLE (
   photo TEXT,
   signed_up_at TIMESTAMPTZ,
   ticket_code TEXT,
-  qr_signature TEXT,
   order_number TEXT,
   form_responses JSONB,
   checked_in_at TIMESTAMPTZ,
@@ -2283,7 +2275,6 @@ BEGIN
     u.photo,
     es.signed_up_at,
     es.ticket_code,
-    es.qr_signature,
     es.order_number,
     es.form_responses,
     es.checked_in_at,
@@ -3577,6 +3568,7 @@ BEGIN
   UPDATE neiist.voting_sessions
   SET status = 'voting',
     start_at = LEAST(COALESCE(start_at, NOW()), NOW()),
+    end_at = CASE WHEN end_at IS NOT NULL AND end_at <= NOW() THEN NULL ELSE end_at END,
     updated_at = NOW()
   WHERE id = p_session_id;
 END;
@@ -4400,6 +4392,9 @@ BEGIN
   WHERE order_number = p_order_number
     AND status <> 'cancelled';
 
+  DELETE FROM neiist.activities_sign_up
+  WHERE order_number = p_order_number;
+
   UPDATE neiist.payments p
   SET status = 'failed'
   FROM neiist.order_payments op
@@ -4697,8 +4692,7 @@ CREATE OR REPLACE FUNCTION neiist.sign_up_aoc(
   p_year SMALLINT,
   p_event_id TEXT
 ) RETURNS TABLE (
-  ticket_code TEXT,
-  qr_signature TEXT
+  ticket_code TEXT
 ) LANGUAGE plpgsql SECURITY DEFINER AS $$
 BEGIN
   PERFORM neiist.link_aoc_account(p_user_istid, p_aoc_id, p_year);
@@ -4707,8 +4701,7 @@ BEGIN
       p_event_id,
       p_user_istid,
       NULL,
-      jsonb_build_object('aoc_id', p_aoc_id),
-      NULL
+      jsonb_build_object('aoc_id', p_aoc_id)
     );
 END;
 $$;
