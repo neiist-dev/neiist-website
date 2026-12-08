@@ -6,6 +6,10 @@ import { useRouter } from "next/navigation";
 import { FiClock } from "react-icons/fi";
 import PaymentOverlay from "@/components/shop/PaymentOverlay";
 import CheckoutPaymentModal from "@/components/shop/checkout/CheckoutPaymentModal";
+import ActivitySignupFields, {
+  useActivitySignupFields,
+} from "@/components/activities/ActivitySignupFields";
+import { validateFormResponses } from "@/utils/calendarUtils";
 import {
   Accordion,
   Alert,
@@ -160,6 +164,14 @@ export default function CheckoutForm({
   const hasTickets = cart.some((item) => item.product.product_type === "event_ticket");
   const hasMerchandise = cart.some((item) => item.product.product_type !== "event_ticket");
   const isMixedInvalid = hasTickets && hasMerchandise;
+  const postCheckoutSection = hasTickets ? "my-tickets" : "my-orders";
+  const postCheckoutLabel = hasTickets
+    ? checkoutOverlayDict.view_my_tickets
+    : checkoutOverlayDict.view_my_orders;
+  const ticketEventId =
+    cart.find((item) => item.product.product_type === "event_ticket")?.product.event_id ?? null;
+
+  const { signupFields, formResponses, setFormResponse } = useActivitySignupFields(ticketEventId);
 
   const buildReserveFields = (paymentMethod?: PaymentMethod) => ({
     payment_method: paymentMethod,
@@ -170,6 +182,7 @@ export default function CheckoutForm({
     campus,
     notes: notes || undefined,
     discount_code: appliedDiscount?.code ?? undefined,
+    form_responses: signupFields.length > 0 ? formResponses : undefined,
     terms_accepted: termsAccepted,
     locale: locale === "en" ? "en" : "pt",
   });
@@ -243,6 +256,11 @@ export default function CheckoutForm({
       Alert.error(dict.error_terms_required);
       return;
     }
+    const validation = validateFormResponses(signupFields, formResponses);
+    if (!validation.valid) {
+      Alert.error(validation.error);
+      return;
+    }
     setLoading(true);
     try {
       const effectivePhone = phone.trim() || user.phone || "";
@@ -278,6 +296,11 @@ export default function CheckoutForm({
 
     if (!termsAccepted) {
       Alert.error(dict.error_terms_required);
+      return;
+    }
+    const validation = validateFormResponses(signupFields, formResponses);
+    if (!validation.valid) {
+      Alert.error(validation.error);
       return;
     }
 
@@ -537,6 +560,18 @@ export default function CheckoutForm({
 
         <Divider />
 
+        {signupFields.length > 0 && (
+          <>
+            <ActivitySignupFields
+              fields={signupFields}
+              values={formResponses}
+              onChange={setFormResponse}
+              disabled={loading}
+            />
+            <Divider />
+          </>
+        )}
+
         <Stack direction="column" gap="md">
           <Heading level={5}>{dict.section_notes}</Heading>
           <Textarea
@@ -598,9 +633,13 @@ export default function CheckoutForm({
             disabled={isAcquiring || !termsAccepted || isMbWayMissingPhone}>
             {loading
               ? dict.processing
-              : !isFreeOrder && payment === RESERVATION
-                ? dict.submit_reservation
-                : dict.submit}
+              : isFreeOrder
+                ? hasTickets
+                  ? dict.submit_free_ticket
+                  : dict.submit_free
+                : payment === RESERVATION
+                  ? dict.submit_reservation
+                  : dict.submit}
           </Button>
         )}
 
@@ -761,10 +800,10 @@ export default function CheckoutForm({
           subtitle={checkoutOverlayDict.order_processed}
           showCloseButton={false}
           primaryAction={{
-            label: checkoutOverlayDict.view_my_orders,
+            label: postCheckoutLabel,
             onClick: () =>
               router.push(
-                `${basePath || ""}/my-orders?orderId=${encodeURIComponent(applePayResult.orderNumber)}`
+                `${basePath || ""}/${postCheckoutSection}?orderId=${encodeURIComponent(applePayResult.orderNumber)}`
               ),
           }}
         />
@@ -807,6 +846,7 @@ export default function CheckoutForm({
               paymentsDict={paymentsDict}
               onCancel={handleCancelOverlay}
               onHoldEnded={handleHoldEnded}
+              isTicketOrder={hasTickets}
               basePath={basePath}
             />
           )}

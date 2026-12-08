@@ -98,6 +98,7 @@ function CalendarToolbar(toolbarProps: {
 interface CalendarProps {
   events: Activity[];
   signedUpEventIds: string[];
+  ticketOrdersByEventId?: Record<string, string>;
   initialSelectedEventId?: string;
   dict: Dictionary["activities"];
   currentLocale: Locale;
@@ -134,6 +135,7 @@ function mapToBigCalendarEvent(activity: Activity): ReactBigCalendarEvent {
 export default function Calendar({
   events,
   signedUpEventIds,
+  ticketOrdersByEventId,
   initialSelectedEventId,
   dict,
   currentLocale,
@@ -278,14 +280,7 @@ export default function Calendar({
           event={selectedEvent}
           onClose={() => setSelectedEvent(null)}
           isSignedUp={signUps.has(selectedEvent.id)}
-          onSignUpChange={(eventId: string, signedUp: boolean) => {
-            setSignUps((prev) => {
-              const newSet = new Set(prev);
-              if (signedUp) newSet.add(eventId);
-              else newSet.delete(eventId);
-              return newSet;
-            });
-          }}
+          orderNumber={ticketOrdersByEventId?.[selectedEvent.id]}
           onUpdate={(updatedEvent?: Activity) => handleEventUpdate(updatedEvent ?? selectedEvent)}
           dict={dict.details}
           locale={currentLocale}

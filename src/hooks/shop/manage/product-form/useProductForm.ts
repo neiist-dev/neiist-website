@@ -139,7 +139,7 @@ export function useProductForm({
   categories: initialCategories,
   dict,
 }: {
-  product?: Product;
+  product?: Partial<Product>;
   isEdit?: boolean;
   backHref?: string;
   categories: Category[];

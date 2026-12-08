@@ -19,6 +19,7 @@ import PosDeskHeader from "./PosDeskHeader";
 import PosCustomerSection from "./PosCustomerSection";
 import PosCatalogGrid from "./PosCatalogGrid";
 import PosCartSidebar from "./PosCartSidebar";
+import ActivitySignupFields from "@/components/activities/ActivitySignupFields";
 import { usePosSession } from "@/hooks/shop/pos/usePosSession";
 import { usePosVariantSelector } from "@/hooks/shop/pos/usePosVariantSelector";
 import { usePosCheckout } from "@/hooks/shop/pos/usePosCheckout";
@@ -121,6 +122,9 @@ export default function PosDesk({
     handleSelectUser,
     pendingOverride,
     setPendingOverride,
+    signupFields,
+    formResponses,
+    setFormResponse,
   } = usePosCheckout({
     products,
     initialPendingOrder,
@@ -243,6 +247,16 @@ export default function PosDesk({
           isChargeDisabled={!customer && !pendingOrderNumber}
           isCharging={isAcquiringHold}
           chargeDisabledReason={dict.alerts.customer_required}
+          footerSlot={
+            signupFields.length > 0 ? (
+              <ActivitySignupFields
+                fields={signupFields}
+                values={formResponses}
+                onChange={setFormResponse}
+                disabled={isAcquiringHold}
+              />
+            ) : undefined
+          }
           dict={dict.cart}
         />
       </div>

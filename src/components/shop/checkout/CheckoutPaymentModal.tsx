@@ -37,6 +37,7 @@ interface Props {
   paymentsDict: Dictionary["payments"];
   onCancel?: () => void;
   onHoldEnded?: () => void;
+  isTicketOrder?: boolean;
   basePath?: string;
 }
 
@@ -53,9 +54,11 @@ export default function CheckoutPaymentModal({
   paymentsDict,
   onCancel,
   onHoldEnded,
+  isTicketOrder = false,
   basePath,
 }: Props) {
   const router = useRouter();
+  const targetSection = isTicketOrder ? "my-tickets" : "my-orders";
   const sumUpLocale = locale?.toLowerCase().startsWith("en") ? "en-US" : "pt-PT";
 
   const isOnlinePayment = Boolean(
@@ -147,9 +150,9 @@ export default function CheckoutPaymentModal({
       closeMbWaySse();
       onHoldEnded?.();
       clearClientCart();
-      router.push(path ?? `${basePath || ""}/my-orders`);
+      router.push(path ?? `${basePath || ""}/${targetSection}`);
     },
-    [router, basePath, closeMbWaySse, onHoldEnded]
+    [router, basePath, targetSection, closeMbWaySse, onHoldEnded]
   );
 
   const checkPaymentStatus = useCallback(
@@ -447,10 +450,10 @@ export default function CheckoutPaymentModal({
     const targetOrder = orderNumber || "";
     finalizeAndNavigate(
       targetOrder
-        ? `${basePath || ""}/my-orders?orderId=${encodeURIComponent(targetOrder)}`
-        : `${basePath || ""}/my-orders`
+        ? `${basePath || ""}/${targetSection}?orderId=${encodeURIComponent(targetOrder)}`
+        : `${basePath || ""}/${targetSection}`
     );
-  }, [orderNumber, finalizeAndNavigate, basePath]);
+  }, [orderNumber, finalizeAndNavigate, basePath, targetSection]);
 
   if (!isOnlinePayment) {
     if (!order) {
@@ -543,7 +546,7 @@ export default function CheckoutPaymentModal({
         subtitle={dict.order_processed}
         showCloseButton={false}
         primaryAction={{
-          label: dict.view_my_orders,
+          label: isTicketOrder ? dict.view_my_tickets : dict.view_my_orders,
           onClick: handleViewOrders,
         }}
       />

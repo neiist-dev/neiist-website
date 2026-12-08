@@ -18,7 +18,7 @@ import { ImagesSection } from "./product-form/ImagesSection";
 import { Activity } from "@/types/events";
 
 export interface ProductFormProps {
-  product?: Product;
+  product?: Partial<Product>;
   isEdit?: boolean;
   onBackAction?: () => void;
   backHref?: string;
@@ -62,6 +62,11 @@ export default function ProductForm({
     categories,
     dict,
   });
+
+  const linkedEvent =
+    form.product_type === "event_ticket" && form.event_id
+      ? events?.find((ev) => ev.id === form.event_id)
+      : undefined;
 
   return (
     <div className={styles.container}>
@@ -112,6 +117,7 @@ export default function ProductForm({
               productType={form.product_type}
               channels={form.channels}
               uploading={uploading}
+              linkedEvent={linkedEvent}
               onUpdate={updateForm}
               dict={dict}
             />

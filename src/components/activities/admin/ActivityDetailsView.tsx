@@ -38,7 +38,7 @@ import EmailComposerModal from "@/components/general/EmailComposerModal";
 import { sendEventParticipantsEmailAction } from "@/actions/activities";
 import type { Activity, Ticket } from "@/types/events";
 import type { Dictionary } from "@/i18n/dictionaries";
-import { resolveFormResponses } from "@/utils/exportUtils";
+import { resolveFormResponses } from "@/utils/calendarUtils";
 import styles from "@/styles/components/activities/admin/ActivityDetailsView.module.css";
 
 function renderEventIcon(iconName?: string) {

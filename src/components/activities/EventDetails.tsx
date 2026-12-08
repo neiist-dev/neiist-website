@@ -7,7 +7,7 @@ import { MdAccessTime } from "react-icons/md";
 import { formatEventDateTime } from "@/utils/calendarUtils";
 import { getEventIcon } from "@/components/activities/EventIcons";
 import Linkify from "linkify-react";
-import { Alert, Modal, Button, Badge, Input, Select, Checkbox } from "@neiist/ui";
+import { Alert, Modal, Button, Badge } from "@neiist/ui";
 import { useUser } from "@/context/UserContext";
 import type { Activity } from "@/types/events";
 import styles from "@/styles/components/activities/EventDetails.module.css";
@@ -22,7 +22,7 @@ interface EventDetailsProps {
   event: Activity;
   onClose: () => void;
   isSignedUp: boolean;
-  onSignUpChange: (_eventId: string, _signedUp: boolean) => void;
+  orderNumber?: string | null;
   onUpdate?: (_updatedEvent?: Activity) => void;
   dict: Dictionary["activities"]["details"];
   locale?: string;
@@ -32,7 +32,7 @@ export default function EventDetails({
   event,
   onClose,
   isSignedUp,
-  onSignUpChange,
+  orderNumber,
   dict,
   locale = "pt",
 }: EventDetailsProps) {
@@ -40,10 +40,6 @@ export default function EventDetails({
   const { user } = useUser();
   const currentIstid = user?.istid ?? undefined;
 
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [signedUp, setSignedUp] = useState(isSignedUp);
-  const [isFormOpen, setIsFormOpen] = useState(false);
-  const [formResponses, setFormResponses] = useState<Record<string, unknown>>({});
   const [currentTimestamp] = useState(() => Date.now());
 
   const act = event;
@@ -57,9 +53,7 @@ export default function EventDetails({
   const maxAttendees = act.maxAttendees;
   const ticketProductId = act.ticketProductId;
   const ticketPrice = act.ticketPrice;
-  const isPaidTicket = Boolean(ticketProductId);
   const isAdventOfCode = act.type === "Advent of Code";
-  const parsedSignupFields = act.signupFields ?? [];
 
   const maxAttendeesNum = maxAttendees ? Number(maxAttendees) : Infinity;
   const isDeadlinePassed = Boolean(
@@ -68,8 +62,6 @@ export default function EventDetails({
   const isEventEnded = Boolean(event.end && currentTimestamp > new Date(event.end).getTime());
   const isFull = maxAttendeesNum < Infinity && subscriberCount >= maxAttendeesNum;
   const canSignUp = signupEnabled && !isDeadlinePassed && !isEventEnded && !isFull;
-
-  useEffect(() => setSignedUp(isSignedUp), [isSignedUp]);
 
   useEffect(() => {
     return () => {
@@ -94,131 +86,6 @@ export default function EventDetails({
     const url = `${window.location.origin}/${locale}/activities?eventId=${event.id}`;
     navigator.clipboard.writeText(url);
     Alert.success(dict.link_copied);
-  };
-
-  const handleFieldChange = (fieldId: string, value: unknown) => {
-    setFormResponses((prev) => ({ ...prev, [fieldId]: value }));
-  };
-
-  const submitSignUp = async (responses?: Record<string, unknown>) => {
-    if (!currentIstid) {
-      Alert.warning(dict.please_login);
-      return;
-    }
-
-    if (parsedSignupFields.length > 0) {
-      for (const field of parsedSignupFields) {
-        if (field.required) {
-          const val = responses ? responses[field.id] : formResponses[field.id];
-          if (
-            val === undefined ||
-            val === null ||
-            val === "" ||
-            (field.type === "checkbox" && !val)
-          ) {
-            Alert.error(`Por favor preenche o campo obrigatório: ${field.label}`);
-            return;
-          }
-        }
-      }
-    }
-
-    setIsProcessing(true);
-    const alertId = Alert.loading(dict.signing_up);
-    try {
-      const res = await fetch("/api/calendar/sign-up", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({
-          eventId: event.id,
-          signUp: true,
-          formResponses: responses ?? formResponses,
-        }),
-      });
-
-      if (res.status === 401) {
-        window.location.reload();
-        return;
-      }
-
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.error || dict.errors.sign_up);
-      }
-
-      const data = await res.json();
-      setSignedUp(data.signedUp);
-      setIsFormOpen(false);
-      onSignUpChange(event.id, data.signedUp);
-      router.refresh();
-      Alert.success(dict.signed_up);
-    } catch (error) {
-      Alert.error(error instanceof Error ? error.message : dict.errors.update_signup);
-    } finally {
-      Alert.dismiss(alertId);
-      setIsProcessing(false);
-    }
-  };
-
-  const handleSignUpClick = () => {
-    if (isAdventOfCode) {
-      handleClose();
-      router.push(`/${locale}/aoc`);
-      return;
-    }
-
-    if (!currentIstid) {
-      Alert.warning(dict.please_login);
-      return;
-    }
-
-    if (parsedSignupFields.length > 0) {
-      setIsFormOpen(true);
-      return;
-    }
-
-    submitSignUp();
-  };
-
-  const handleCancelSignUp = async () => {
-    if (isPaidTicket) {
-      Alert.warning(dict.labels.contact_coordinators_for_refund);
-      return;
-    }
-    if (isAdventOfCode) return;
-
-    setIsProcessing(true);
-    const alertId = Alert.loading(dict.cancelling_signup);
-    try {
-      const res = await fetch("/api/calendar/sign-up", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ eventId: event.id, signUp: false }),
-      });
-
-      if (res.status === 401) {
-        window.location.reload();
-        return;
-      }
-
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.error || dict.errors.update_signup);
-      }
-
-      const data = await res.json();
-      setSignedUp(data.signedUp);
-      onSignUpChange(event.id, data.signedUp);
-      router.refresh();
-      Alert.success(dict.signup_cancelled);
-    } catch (error) {
-      Alert.error(error instanceof Error ? error.message : dict.errors.update_signup);
-    } finally {
-      Alert.dismiss(alertId);
-      setIsProcessing(false);
-    }
   };
 
   const remainingSpots =
@@ -300,93 +167,11 @@ export default function EventDetails({
             </Linkify>
           </div>
         )}
-
-        {isFormOpen && (
-          <div className={styles.dynamicFormContainer}>
-            <h4 className={styles.dynamicFormTitle}>{dict.labels.fill_signup_form}</h4>
-            {parsedSignupFields.map((field) => (
-              <div key={field.id} className={styles.dynamicFormField}>
-                {field.type === "text" && (
-                  <Input
-                    label={`${field.label}${field.required ? " *" : ""}`}
-                    placeholder={field.placeholder || ""}
-                    value={String(formResponses[field.id] ?? "")}
-                    onChange={(e) => handleFieldChange(field.id, e.target.value)}
-                    disabled={isProcessing}
-                  />
-                )}
-                {field.type === "select" && (
-                  <Select
-                    label={`${field.label}${field.required ? " *" : ""}`}
-                    options={(field.options || []).map((opt: string) => ({
-                      label: opt,
-                      value: opt,
-                    }))}
-                    value={String(formResponses[field.id] ?? "")}
-                    onChange={(val) => handleFieldChange(field.id, val)}
-                    disabled={isProcessing}
-                  />
-                )}
-                {field.type === "checkbox" && (
-                  <Checkbox
-                    label={`${field.label}${field.required ? " *" : ""}`}
-                    checked={Boolean(formResponses[field.id])}
-                    onChange={(e) => handleFieldChange(field.id, e.target.checked)}
-                    disabled={isProcessing}
-                  />
-                )}
-              </div>
-            ))}
-
-            <div className={styles.dynamicFormActions}>
-              <Button
-                variant="ghost"
-                type="button"
-                onClick={() => setIsFormOpen(false)}
-                disabled={isProcessing}>
-                Voltar
-              </Button>
-              <Button
-                variant="solid"
-                color="primary"
-                onClick={() => submitSignUp()}
-                loading={isProcessing}
-                disabled={isProcessing}>
-                {isProcessing ? dict.processing : dict.labels.submit_form}
-              </Button>
-            </div>
-          </div>
-        )}
       </Modal.Body>
 
-      {!isFormOpen && (signedUp || canSignUp) && (
+      {(isSignedUp || canSignUp) && (
         <Modal.Footer className={styles.modalFooter}>
-          {signedUp ? (
-            <div className={styles.signedUpActions}>
-              <Button
-                variant="solid"
-                color="primary"
-                fullWidth
-                size="lg"
-                onClick={() => {
-                  handleClose();
-                  router.push(`/${locale}/activities/${event.id}/ticket`);
-                }}>
-                {dict.buttons.view_ticket}
-              </Button>
-              {!isPaidTicket && !isAdventOfCode && !isEventEnded && (
-                <Button
-                  variant="outline"
-                  color="danger"
-                  fullWidth
-                  onClick={handleCancelSignUp}
-                  loading={isProcessing}
-                  disabled={isProcessing}>
-                  {isProcessing ? dict.processing : dict.buttons.cancel_signup}
-                </Button>
-              )}
-            </div>
-          ) : ticketProductId && canSignUp ? (
+          {isSignedUp ? (
             <Button
               variant="solid"
               color="primary"
@@ -394,23 +179,43 @@ export default function EventDetails({
               size="lg"
               onClick={() => {
                 handleClose();
-                router.push(`/${locale}/shop/${ticketProductId}`);
+                router.push(
+                  isAdventOfCode
+                    ? `/${locale}/aoc`
+                    : orderNumber
+                      ? `/${locale}/my-tickets?orderId=${encodeURIComponent(orderNumber)}`
+                      : `/${locale}/activities/${event.id}/ticket`
+                );
               }}>
-              {dict.buttons.buy_ticket} {ticketPrice ? `(${ticketPrice}€)` : ""}
+              {dict.buttons.view_ticket}
             </Button>
-          ) : canSignUp ? (
+          ) : isAdventOfCode ? (
             <Button
               variant="solid"
               color="primary"
               fullWidth
               size="lg"
-              onClick={handleSignUpClick}
-              loading={isProcessing}
-              disabled={isProcessing || (!isAdventOfCode && !currentIstid)}>
-              {isProcessing
-                ? dict.processing
-                : !isAdventOfCode && !currentIstid
-                  ? dict.please_login
+              onClick={() => {
+                handleClose();
+                router.push(`/${locale}/aoc`);
+              }}>
+              {dict.buttons.sign_up}
+            </Button>
+          ) : ticketProductId && canSignUp ? (
+            <Button
+              variant="solid"
+              color="primary"
+              fullWidth
+              size="lg"
+              disabled={!currentIstid}
+              onClick={() => {
+                handleClose();
+                router.push(`/${locale}/shop/${ticketProductId}`);
+              }}>
+              {!currentIstid
+                ? dict.please_login
+                : Number(ticketPrice || 0) > 0
+                  ? `${dict.buttons.buy_ticket} (${ticketPrice}€)`
                   : dict.buttons.sign_up}
             </Button>
           ) : null}

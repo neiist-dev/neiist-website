@@ -9,6 +9,8 @@ export interface SignupField {
   placeholder?: string;
 }
 
+export type SignupFormResponses = Record<SignupField["id"], string | boolean>;
+
 export interface DbActivity {
   id: string;
   title: string;
@@ -67,7 +69,7 @@ export interface Ticket {
   ticket_code: string;
   order_number: string | null;
   is_paid: boolean;
-  form_responses: Record<string, unknown> | null;
+  form_responses: SignupFormResponses | null;
   checked_in_at: Date | null;
   checked_in_by: string | null;
   checked_in_by_name: string | null;
@@ -97,7 +99,7 @@ export interface CheckinResult {
   attendee_istid: string;
   ticket_code: string;
   order_number: string | null;
-  form_responses: Record<string, unknown> | null;
+  form_responses: SignupFormResponses | null;
   checked_in_at: Date;
   checked_in_by: string;
   checked_in_by_name: string;

@@ -77,13 +77,6 @@
   box-sizing: border-box;
 }
 
-.signedUpActions {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  width: 100%;
-}
-
 .dynamicFormContainer {
   margin-top: 0.5rem;
   padding-top: 1rem;

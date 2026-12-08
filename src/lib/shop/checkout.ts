@@ -12,6 +12,7 @@ import {
 import type { Order } from "@/types/shop/order";
 import type { PaymentMethod, ResolvePaymentTargetResult } from "@/types/shop/payment";
 import type { ProductChannel } from "@/types/shop/product";
+import type { SignupFormResponses } from "@/types/events";
 import type { User } from "@/types/user";
 import { addMoney } from "@/utils/shop/moneyUtils";
 
@@ -70,6 +71,7 @@ export function buildCheckoutSession(opts: BuildCheckoutSessionOptions): Checkou
     stock_override: opts.stockOverride,
     created_by: opts.createdBy,
     shift_id: opts.shiftId,
+    ...(opts.formResponses ? { form_responses: opts.formResponses } : {}),
     cart_id: opts.cartId ?? undefined,
     terms_accepted_at: opts.termsAcceptedAt ?? null,
     terms_version: opts.termsVersion ?? null,
@@ -137,6 +139,12 @@ export async function createPosCheckoutSessionFromCart(params: {
       stockOverride,
       createdBy,
       shiftId: str("shiftId") || str("shift_id"),
+      formResponses:
+        body.form_responses &&
+        typeof body.form_responses === "object" &&
+        !Array.isArray(body.form_responses)
+          ? (body.form_responses as SignupFormResponses)
+          : undefined,
       cartId: str("cart_id") ?? undefined,
       ttlSeconds,
     }),

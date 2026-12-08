@@ -1,6 +1,7 @@
 import { Field, Select, Input, DateInput } from "@neiist/ui";
 import { FaBox } from "react-icons/fa";
 import { pt } from "date-fns/locale";
+import type { Activity } from "@/types/events";
 import { StockType, ProductType, ProductChannel } from "@/types/shop/product";
 import type { Dictionary } from "@/i18n/dictionaries";
 import styles from "@/styles/components/shop/manage/ProductForm.module.css";
@@ -15,6 +16,7 @@ interface StockSectionProps {
   productType: ProductType;
   channels: ProductChannel[];
   uploading?: boolean;
+  linkedEvent?: Activity;
   onUpdate: (_updates: {
     stock_type?: StockType;
     stock_quantity?: number;
@@ -34,10 +36,12 @@ export function StockSection({
   productType,
   channels,
   uploading,
+  linkedEvent,
   onUpdate,
   dict,
 }: StockSectionProps) {
   const isLockedToUntracked = productType === "food_drink" || channels.includes("fast-pos");
+  const isManagedByActivity = productType === "event_ticket" && Boolean(linkedEvent);
 
   return (
     <div className={styles.stackBlock}>
@@ -45,29 +49,31 @@ export function StockSection({
         <FaBox /> {dict.stock_title}
       </div>
 
-      <Field label={dict.stock_type_label}>
-        <Select
-          options={[
-            { label: dict.stock_limited, value: "limited" },
-            { label: dict.stock_on_demand, value: "on_demand" },
-            { label: "Sem Gestão de Stock / Ilimitado", value: "untracked" },
-          ]}
-          value={stockType}
-          disabled={uploading || isLockedToUntracked}
-          onChange={(val) => {
-            const st = val as StockType;
-            onUpdate({
-              stock_type: st,
-              ...(st === "limited"
-                ? {
-                    order_deadline: undefined,
-                    ...(!hasVariants ? { stock_quantity: 0 } : {}),
-                  }
-                : {}),
-            });
-          }}
-        />
-      </Field>
+      {!isManagedByActivity && (
+        <Field label={dict.stock_type_label}>
+          <Select
+            options={[
+              { label: dict.stock_limited, value: "limited" },
+              { label: dict.stock_on_demand, value: "on_demand" },
+              { label: "Sem Gestão de Stock / Ilimitado", value: "untracked" },
+            ]}
+            value={stockType}
+            disabled={uploading || isLockedToUntracked}
+            onChange={(val) => {
+              const st = val as StockType;
+              onUpdate({
+                stock_type: st,
+                ...(st === "limited"
+                  ? {
+                      order_deadline: undefined,
+                      ...(!hasVariants ? { stock_quantity: 0 } : {}),
+                    }
+                  : {}),
+              });
+            }}
+          />
+        </Field>
+      )}
 
       <Field label={dict.start_date_label}>
         <DateInput
@@ -79,7 +85,11 @@ export function StockSection({
         />
       </Field>
 
-      {stockType === "limited" ? (
+      {isManagedByActivity ? (
+        <div className={styles.eventBox}>
+          <span className={styles.eventBoxText}>{dict.ticket_stock_managed_by_activity}</span>
+        </div>
+      ) : stockType === "limited" ? (
         <Field label={dict.total_quantity_label}>
           <Input
             type="number"

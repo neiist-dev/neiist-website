@@ -258,7 +258,9 @@ export default function ProductDetail({ product, dict, basePath }: ProductDetail
                   : isDeadlineExpired
                     ? dict.buttons.unavailable
                     : isEventTicket
-                      ? dict.buttons.buy_now
+                      ? price <= 0
+                        ? dict.buttons.register
+                        : dict.buttons.buy_now
                       : dict.buttons.add_to_cart}
               </button>
             </div>

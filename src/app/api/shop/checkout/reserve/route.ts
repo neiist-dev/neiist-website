@@ -22,8 +22,7 @@ import {
   saveCheckoutSession,
 } from "@/lib/redis/sessions";
 import { handleApiError } from "@/utils/apiErrorUtils";
-import { validateAndPriceCartItems } from "@/lib/shop/pricing";
-import { getActivityByIdNoCache, getUserEventTicket } from "@/lib/db/repositories/event.repository";
+import { validateAndPriceCartItems, validateActivityTicketOrder } from "@/lib/shop/pricing";
 import { defaultLocale, isValidLocale } from "@/i18n/i18n-config";
 
 const getItemsSignature = (items: StockRequestItem[]) =>
@@ -121,36 +120,16 @@ export async function POST(req: NextRequest) {
     });
     if (!pricing.isValid) return NextResponse.json({ error: pricing.error }, { status: 400 });
 
-    for (const item of itemsInput) {
-      const product = pricing.productsMap.get(Number(item.product_id));
-      if (!product?.event_id) continue;
-
-      const activity = await getActivityByIdNoCache(product.event_id);
-      if (!activity)
-        return NextResponse.json({ error: "Evento associado não encontrado." }, { status: 404 });
-
-      const existingTicket = sessionUserIstid
-        ? await getUserEventTicket(product.event_id, sessionUserIstid)
-        : null;
-      if (existingTicket?.order_number)
-        return NextResponse.json(
-          { error: "Já tens um bilhete registado para este evento." },
-          { status: 409 }
-        );
-
-      if (
-        !existingTicket &&
-        !stockOverride &&
-        activity.maxAttendees !== null &&
-        activity.maxAttendees !== undefined &&
-        activity.subscriberCount >= activity.maxAttendees
-      ) {
-        return NextResponse.json(
-          { error: "O evento atingiu a capacidade máxima de participantes." },
-          { status: 409 }
-        );
-      }
-    }
+    const ticketCheck = await validateActivityTicketOrder(
+      itemsInput,
+      pricing.productsMap,
+      channel === "web" ? user : null,
+      sessionUserIstid,
+      stockOverride,
+      body.form_responses !== undefined ? body.form_responses : existing?.form_responses
+    );
+    if (!ticketCheck.ok)
+      return NextResponse.json({ error: ticketCheck.error }, { status: ticketCheck.statusCode });
 
     const finalTotal = pricing.finalAmount;
     const now = Date.now();
@@ -213,6 +192,7 @@ export async function POST(req: NextRequest) {
       discountCode: discountCode || null,
       reference: existing?.reference,
       attempt: existing?.attempt,
+      formResponses: ticketCheck.formResponses ?? existing?.form_responses ?? null,
       shiftId: channel === "pos" ? pick("shift_id", existing?.shift_id) : undefined,
       stockOverride,
       createdBy: channel === "pos" ? user.istid : undefined,

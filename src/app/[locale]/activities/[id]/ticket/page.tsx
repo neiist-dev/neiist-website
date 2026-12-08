@@ -6,7 +6,7 @@ import { LuMapPin, LuClock, LuArrowLeft, LuReceipt } from "react-icons/lu";
 import Linkify from "linkify-react";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/security/permissions";
-import { resolveFormResponses } from "@/utils/exportUtils";
+import { resolveFormResponses } from "@/utils/calendarUtils";
 import {
   getUserEventTicket,
   getEventTicketByCode,

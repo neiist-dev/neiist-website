@@ -7,6 +7,7 @@ import type {
 import type { PaymentMethod } from "@/types/shop/payment";
 import type { ProductChannel } from "@/types/shop/product";
 import type { Locale } from "@/i18n/i18n-config";
+import type { SignupFormResponses } from "@/types/events";
 
 export interface StockHoldItem {
   productId: number;
@@ -40,6 +41,7 @@ export interface EventHookJob {
   order_number: string;
   event_id: string;
   user_istid: string;
+  form_responses?: SignupFormResponses | null;
   attempt?: number;
 }
 
@@ -109,6 +111,7 @@ export interface CheckoutSessionData extends Omit<
   items: Array<CreateOrderItemInput | OrderItem>;
   reference?: string;
   shift_id?: string | null;
+  form_responses?: SignupFormResponses | null;
   attempt?: number;
   cart_id?: string;
   terms_accepted_at?: string | null;
@@ -135,6 +138,7 @@ export interface BuildCheckoutSessionOptions {
   reference?: string;
   attempt?: number;
   shiftId?: string | null;
+  formResponses?: SignupFormResponses | null;
   cartId?: string | null;
   stockOverride?: boolean;
   createdBy?: string | null;

@@ -8,6 +8,7 @@ import {
 } from "@/types/shop/payment";
 import { OrderStatus } from "@/types/shop/orderStatus";
 import type { StockType } from "@/types/shop/product";
+import type { SignupFormResponses } from "@/types/events";
 import { decodeVariantOptionsFromStorage } from "@/utils/shop/shopUtils";
 import { parseDbNumeric } from "@/utils/shop/moneyUtils";
 import { defaultLocale, isValidLocale, type Locale } from "@/i18n/i18n-config";
@@ -177,6 +178,7 @@ export interface BuildOrderPaymentParams {
 export interface RunPaidOrderSideEffectsOptions {
   paymentReference?: string | null;
   cartId?: string | null;
+  formResponses?: SignupFormResponses | null;
 }
 
 export interface FinalizePaidOrdersOptions {

@@ -3,6 +3,7 @@ import {
   DbActivity,
   Ticket,
   CheckinResult,
+  SignupFormResponses,
   mapDbRowToActivity,
   mapDbRowToTicket,
 } from "@/types/events";
@@ -126,7 +127,7 @@ export const signUpToEventNoCache = async (
   eventId: string,
   istid: string,
   orderNumber?: string,
-  formResponses?: Record<string, unknown>
+  formResponses?: SignupFormResponses
 ): Promise<{ ticket_code: string }> => {
   const { rows } = await db_query<{ ticket_code: string }>(
     "SELECT * FROM neiist.sign_up_to_activity($1, $2, $3, $4)",
@@ -139,7 +140,7 @@ export const signUpToEvent = async (
   eventId: string,
   istid: string,
   orderNumber?: string,
-  formResponses?: Record<string, unknown>
+  formResponses?: SignupFormResponses
 ): Promise<{ ticket_code: string }> => {
   const result = await signUpToEventNoCache(eventId, istid, orderNumber, formResponses);
   revalidateTag("activities", "max");
@@ -221,7 +222,7 @@ export const markEventAttendance = async (
     attendee_istid: string;
     ticket_code: string;
     order_number: string | null;
-    form_responses: Record<string, unknown> | null;
+    form_responses: SignupFormResponses | null;
     checked_in_at: Date;
     checked_in_by: string;
     checked_in_by_name: string;

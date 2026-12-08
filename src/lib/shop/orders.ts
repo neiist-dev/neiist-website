@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { getDictionary } from "@/i18n/dictionaries";
 import { defaultLocale, isValidLocale } from "@/i18n/i18n-config";
+import type { SignupFormResponses } from "@/types/events";
 import {
   getActivityByIdNoCache,
   signUpToEventNoCache,
@@ -71,7 +72,7 @@ export async function runPaidOrderSideEffects(
     await setCartIdOrderNumber(cleanCartId, order.order_number);
   }
 
-  await enqueueEventTicketHooks(order);
+  await enqueueEventTicketHooks(order, options.formResponses);
   sendOrderPaidEmails(order, options.paymentReference ?? undefined);
 }
 
@@ -156,6 +157,7 @@ async function promoteRedisCheckoutSession(
       await runPaidOrderSideEffects(createdOrder, {
         paymentReference: reference,
         cartId: session.cart_id,
+        formResponses: session.form_responses,
       });
     }
   );
@@ -181,7 +183,12 @@ export async function executeEventTicketHook(job: EventHookJob): Promise<void> {
   if (!matchingItem || matchingItem.status === "cancelled") return;
 
   // Registration failure propagates (job retries), only the email is best-effort.
-  const ticket = await signUpToEventNoCache(job.event_id, job.user_istid, job.order_number);
+  const ticket = await signUpToEventNoCache(
+    job.event_id,
+    job.user_istid,
+    job.order_number,
+    job.form_responses ?? undefined
+  );
   try {
     const [activity, user] = await Promise.all([
       getActivityByIdNoCache(job.event_id),
@@ -206,6 +213,7 @@ export async function executeEventTicketHook(job: EventHookJob): Promise<void> {
       attendeeName: user.name,
       recipientEmail,
       ticketCode,
+      formResponses: job.form_responses ?? undefined,
       signupFields: activity.signupFields,
       orderNumber: job.order_number,
     });
@@ -214,7 +222,10 @@ export async function executeEventTicketHook(job: EventHookJob): Promise<void> {
   }
 }
 
-export async function enqueueEventTicketHooks(order: Order): Promise<void> {
+export async function enqueueEventTicketHooks(
+  order: Order,
+  formResponses?: SignupFormResponses | null
+): Promise<void> {
   if (!order.user_istid) return;
   for (const item of order.items) {
     if (!item.event_id) continue;
@@ -224,6 +235,7 @@ export async function enqueueEventTicketHooks(order: Order): Promise<void> {
         order_number: order.order_number,
         event_id: item.event_id,
         user_istid: order.user_istid,
+        ...(formResponses ? { form_responses: formResponses } : {}),
       });
     } catch (error) {
       console.error("Failed to enqueue event hook job:", {

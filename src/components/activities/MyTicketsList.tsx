@@ -115,7 +115,7 @@ export default function MyTicketsList({
         <div className={styles.emptySearchResults}>{dict.no_search_results}</div>
       ) : (
         <div className={styles.ticketsGrid}>
-          {filteredTickets.map((ticket) => {
+          {filteredTickets.map((ticket, idx) => {
             const isValidated = Boolean(ticket.checked_in_at);
             const statusLabel = isValidated ? dict.status_checked_in : dict.status_confirmed;
 
@@ -131,7 +131,9 @@ export default function MyTicketsList({
                 : LuTicket;
 
             return (
-              <div key={ticket.ticket_code} className={styles.ticketCard}>
+              <div
+                key={ticket.ticket_code ?? `${ticket.event_id}-${ticket.order_number ?? idx}`}
+                className={styles.ticketCard}>
                 <Link
                   href={cardHref}
                   scroll={false}

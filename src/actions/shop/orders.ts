@@ -213,8 +213,11 @@ export async function cancelOrderAction(orderNumber: string): Promise<boolean> {
   if (order.status === "delivered") throw new Error("Cannot cancel a delivered order");
 
   const isOwner = order.user_istid === user.istid;
+  const isOwnerFreeTicket =
+    isOwner && isTicketOrder(order) && Number(order.total_amount) === 0 && order.status === "paid";
+
   if (order.status !== "pending") {
-    if (!canDelete)
+    if (!canDelete && !isOwnerFreeTicket)
       throw new Error("Forbidden: orders:delete required to cancel a non-pending order");
   } else {
     if (!canWrite && !canDelete && !canPos && !isOwner)

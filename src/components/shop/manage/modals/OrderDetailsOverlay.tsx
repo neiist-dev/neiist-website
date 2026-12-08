@@ -293,7 +293,11 @@ export default function OrderDetailOverlay({
   const canCancel =
     canTransitionOrderStatus(order.status, "cancelled", isTicket) &&
     (order.status === "pending" ? canManage || canDelete : canDelete);
-  const userCanCancel = !canManage && !canDelete && order.status === "pending";
+  const userCanCancel =
+    !canManage &&
+    !canDelete &&
+    (order.status === "pending" ||
+      (isTicket && Number(order.total_amount) === 0 && order.status === "paid"));
 
   const paymentDisplay = getPaymentDisplay(order, dict);
 
