@@ -6,7 +6,7 @@ import type {
 } from "@/types/shop/product";
 import { Order, OrderItem } from "@/types/shop/order";
 import { PaymentMethod } from "@/types/shop/payment";
-import { unitPriceMoney, lineTotalMoney, addMoney } from "@/utils/shop/moneyUtils";
+import { formatMoney, unitPriceMoney, lineTotalMoney, addMoney } from "@/utils/shop/moneyUtils";
 import type { Locale } from "@/i18n/i18n-config";
 
 /**
@@ -491,4 +491,21 @@ export async function discardCheckoutHold(orderNumber?: string | null): Promise<
   } catch {
     // ignore storage/network errors
   }
+}
+
+export function getProductPriceRange(product: Pick<Product, "price" | "variants">): {
+  min: number;
+  max: number;
+} {
+  const activeVariants = product.variants.filter((v) => v.active);
+  const prices =
+    activeVariants.length > 0
+      ? activeVariants.map((v) => unitPriceMoney(product.price, v.price_modifier))
+      : [unitPriceMoney(product.price)];
+  return { min: Math.min(...prices), max: Math.max(...prices) };
+}
+
+export function formatProductPriceRange(product: Pick<Product, "price" | "variants">): string {
+  const { min, max } = getProductPriceRange(product);
+  return min === max ? formatMoney(min) : `${formatMoney(min)} – ${formatMoney(max)}`;
 }

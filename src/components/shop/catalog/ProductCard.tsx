@@ -2,9 +2,8 @@
 
 import Link from "next/link";
 import { Product } from "@/types/shop/product";
-import { getProductTimingBadge } from "@/utils/shop/shopUtils";
+import { formatProductPriceRange, getProductTimingBadge } from "@/utils/shop/shopUtils";
 import ProductImage from "@/components/shop/catalog/ProductImage";
-import { formatMoney } from "@/utils/shop/moneyUtils";
 import styles from "@/styles/components/shop/catalog/ProductCard.module.css";
 import type { Dictionary } from "@/i18n/dictionaries";
 
@@ -35,7 +34,7 @@ export default function ProductCard({ product, dict, basePath }: ProductCardProp
       <div className={styles.info}>
         <h3 className={styles.name}>{product.name}</h3>
       </div>
-      <div className={styles.price}>{formatMoney(product.price)}</div>
+      <div className={styles.price}>{formatProductPriceRange(product)}</div>
     </Link>
   );
 }
