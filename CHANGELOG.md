@@ -1,5 +1,30 @@
 # neiist
 
+## [4.18.0](https://github.com/neiist-dev/neiist-website/compare/v4.17.0...v4.18.0) (2026-12-09)
+
+
+### Features
+
+* **shop:** unify activity tickets and signup_fields via checkout ([acb99f2](https://github.com/neiist-dev/neiist-website/commit/acb99f2787de3074ff65109aa53a3ab675d51407))
+
+
+### Bug Fixes
+
+* **activities:** drop qr_signature, guard check-in sync ([d3405a2](https://github.com/neiist-dev/neiist-website/commit/d3405a28bb25e414cdf4e748969400332efa45c1))
+* **aoc:** aoc atomic signups and enforce activity capacity ([96f356a](https://github.com/neiist-dev/neiist-website/commit/96f356aa8d224161402852ed44cde3719822f13a))
+* **checkout:** auth on satus mbway/apple-pay routes, support free(100%) web orders, pricing/holds ([2ab9e10](https://github.com/neiist-dev/neiist-website/commit/2ab9e10f8e8222e32389aced946f1a1f9d70f391))
+* **db:** drop qr_signature, clean up ticket cancellations, update start_voting timestamp ([5ba6735](https://github.com/neiist-dev/neiist-website/commit/5ba6735d1d2fca55f7e1fcd2050c3aa752b2a904))
+* deploy scripts, db reset and schema (small logic no implact) ([2d530ff](https://github.com/neiist-dev/neiist-website/commit/2d530ff61369e218257237be1d902f16243206c8))
+* **pos:** settle sumup tpa (mobile) server-side, and shift/cart use ([101f044](https://github.com/neiist-dev/neiist-website/commit/101f04428d67d6fcc04614dbfe334878aef9e2f3))
+* **rbac:** no permissions leaks between actions, split write//read/delete ([089521d](https://github.com/neiist-dev/neiist-website/commit/089521dc712aaa6d727c523b2bdde328858f4696))
+* **redis:** add lock/hold/ttl extension, cap max retries and show/log ([a604ba2](https://github.com/neiist-dev/neiist-website/commit/a604ba274463d4e207bd9729797e2c44e7b57cb9))
+* **security:** ipv6 normalization, strip image metadata, email markdown links ([311fce3](https://github.com/neiist-dev/neiist-website/commit/311fce3203bb810c46c81ddef2265a98ad0bdac9))
+* **shop:** display variant price ranges and unlist free activity tickets ([bcddd8f](https://github.com/neiist-dev/neiist-website/commit/bcddd8faa29b5d3980c2d6ffb62c94deed9b4d52))
+* **shop:** order settlement locking, actions, discounts, and export ([7c3510d](https://github.com/neiist-dev/neiist-website/commit/7c3510d2bbfe78bde3db0c12ebbd2ad562168a83))
+* **ui:** on modal naviagate to page, close so page is not blocked ([cf84a47](https://github.com/neiist-dev/neiist-website/commit/cf84a47600651db8d2b4f0c42984dbc0a2f4f983))
+* user search limits and auth, email verification with proper page ([bc3569b](https://github.com/neiist-dev/neiist-website/commit/bc3569b97e557bfeb3bb4ef72894d94db2dcaca2))
+* **voting:** session export ([4bf4838](https://github.com/neiist-dev/neiist-website/commit/4bf483860d5da7cd65fea69e0854b1a0f075832a))
+
 ## [4.17.0](https://github.com/neiist-dev/neiist-website/compare/v4.16.1...v4.17.0) (2026-12-05)
 
 
