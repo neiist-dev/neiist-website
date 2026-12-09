@@ -509,3 +509,10 @@ export function formatProductPriceRange(product: Pick<Product, "price" | "varian
   const { min, max } = getProductPriceRange(product);
   return min === max ? formatMoney(min) : `${formatMoney(min)} – ${formatMoney(max)}`;
 }
+
+export function filterVisibleShopProducts(products: Product[]): Product[] {
+  return products.filter(
+    (product) =>
+      !(product.product_type === "event_ticket" && getProductPriceRange(product).max <= 0)
+  );
+}

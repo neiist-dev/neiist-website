@@ -1245,7 +1245,10 @@
       "title": "Discount Codes",
       "generating": "Generating...",
       "generate_btn": "Generate and Send",
+      "create_btn": "Create Code",
       "section_discount": "New Discount",
+      "code_label": "Custom code",
+      "code_placeholder": "Optional (e.g. SUMMER10)",
       "users_label": "Users",
       "users_placeholder": "Select users...",
       "external_emails_label": "External Emails",
@@ -1275,7 +1278,16 @@
       "error_missing_subject_or_body": "Email subject and body text are required.",
       "error_generate_failed": "Could not generate codes.",
       "toast_generated_with_failures": "Generated {count} codes with {failed} delivery failures.",
-      "toast_generated_success": "Generated {count} codes and sent emails."
+      "toast_generated_success": "Generated {count} codes and sent emails.",
+      "toast_created_success": "Code {code} created successfully.",
+      "confirm_unlimited_public_title": "Public unlimited code",
+      "confirm_unlimited_public_message": "You are about to create a discount code valid for all users with unlimited uses. Are you sure you want to continue?",
+      "confirm_unlimited_uses_title": "Unlimited uses code",
+      "confirm_unlimited_uses_message": "You are about to create a discount code with no maximum usage limit. Are you sure you want to continue?",
+      "confirm_unlimited_users_title": "Public discount code",
+      "confirm_unlimited_users_message": "You are about to create a discount code valid for all users. Are you sure you want to continue?",
+      "confirm_unlimited_public_confirm": "Create anyway",
+      "cancel": "Cancel"
     }
   },
   "order_details": {

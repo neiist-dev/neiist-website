@@ -1245,7 +1245,10 @@
       "title": "Códigos de Desconto",
       "generating": "A gerar...",
       "generate_btn": "Gerar e Enviar",
+      "create_btn": "Criar Código",
       "section_discount": "Novo Desconto",
+      "code_label": "Código personalizado",
+      "code_placeholder": "Opcional (ex: VERAO10)",
       "users_label": "Utilizadores",
       "users_placeholder": "Selecionar utilizadores...",
       "external_emails_label": "Emails Externos",
@@ -1275,7 +1278,16 @@
       "error_missing_subject_or_body": "O assunto e o texto do email são obrigatórios.",
       "error_generate_failed": "Não foi possível gerar os códigos.",
       "toast_generated_with_failures": "Gerados {count} códigos com {failed} falhas no envio.",
-      "toast_generated_success": "Gerados {count} códigos e enviados os emails."
+      "toast_generated_success": "Gerados {count} códigos e enviados os emails.",
+      "toast_created_success": "Código {code} criado com sucesso.",
+      "confirm_unlimited_public_title": "Código público e ilimitado",
+      "confirm_unlimited_public_message": "Estás prestes a criar um código de desconto válido para todos os utilizadores e sem limite de usos. Tens a certeza que queres continuar?",
+      "confirm_unlimited_uses_title": "Código com usos ilimitados",
+      "confirm_unlimited_uses_message": "Estás prestes a criar um código de desconto sem limite máximo de usos. Tens a certeza que queres continuar?",
+      "confirm_unlimited_users_title": "Código para todos os utilizadores",
+      "confirm_unlimited_users_message": "Estás prestes a criar um código de desconto que pode ser usado por qualquer utilizador. Tens a certeza que queres continuar?",
+      "confirm_unlimited_public_confirm": "Criar mesmo assim",
+      "cancel": "Cancelar"
     }
   },
   "order_details": {

@@ -24,7 +24,7 @@ export interface DiscountCode {
 }
 
 export interface DiscountCodeInput {
-  code: string;
+  code?: string;
   discount_type: DiscountType;
   discount_value: number;
   valid_product_ids?: number[] | null;
@@ -35,14 +35,15 @@ export interface DiscountCodeInput {
 }
 
 export interface DiscountBulkGenerateInput {
-  recipients: DiscountRecipientInput[];
+  code?: string;
+  recipients?: DiscountRecipientInput[];
   discount_type: DiscountType;
   discount_value: number;
   valid_product_ids?: number[] | null;
   max_uses?: number | null;
   expires_at?: string | null;
   active?: boolean;
-  email_subject: string;
+  email_subject?: string;
   email_intro_line?: string;
   email_markdown?: string;
 }
