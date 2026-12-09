@@ -1,5 +1,12 @@
 # neiist
 
+## [4.19.1](https://github.com/neiist-dev/neiist-website/compare/v4.19.0...v4.19.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **discounts:** allow all user or ulimited uses codes on the UI ([f767c1c](https://github.com/neiist-dev/neiist-website/commit/f767c1cbb87195a428a382a4cd574f0529149903))
+
 ## [4.19.0](https://github.com/neiist-dev/neiist-website/compare/v4.18.0...v4.19.0) (2026-12-09)
 
 
