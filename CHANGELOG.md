@@ -1,5 +1,12 @@
 # neiist
 
+## [4.19.0](https://github.com/neiist-dev/neiist-website/compare/v4.18.0...v4.19.0) (2026-12-09)
+
+
+### Features
+
+* **gdpr:** blind hmac tombstone ledger on account deletion ([#742](https://github.com/neiist-dev/neiist-website/issues/742)) ([aec5a95](https://github.com/neiist-dev/neiist-website/commit/aec5a95d33f2222a22224b64efa1b493afce44f1))
+
 ## [4.18.0](https://github.com/neiist-dev/neiist-website/compare/v4.17.0...v4.18.0) (2026-12-09)
 
 
