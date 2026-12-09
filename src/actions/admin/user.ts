@@ -3,7 +3,9 @@
 import { revalidatePath, revalidateTag } from "next/cache";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { deleteUser, getUser } from "@/lib/db/repositories/user.repository";
+import { getUserMemberships } from "@/lib/db/repositories/team.repository";
 import { fenixPhotos, userPhotos } from "@/lib/imageStorage";
+import { appendGdprTombstone } from "@/lib/security/gdpr";
 import { hasPermission } from "@/lib/security/permissions";
 import { sendEmail } from "@/lib/email";
 import { getAccountDeletionTemplate } from "@/lib/email/templates/auth";
@@ -29,11 +31,17 @@ export async function deleteUserAction(
   const outlookEmailToCleanup =
     existingUser.neiistEmail && existingUser.outlookCalendarSync ? existingUser.neiistEmail : null;
 
-  const { success, was_member: isMember } = await deleteUser(istid);
-  if (!success) throw new Error("Failed to delete user in database");
+  if ((await getUserMemberships(istid)).length > 0)
+    throw new Error("Cannot delete user with active membership");
+  const isMember = (await getUserMemberships(istid, false)).length > 0;
 
+  // Written first so a failure aborts the deletion instead of leaving data behind.
+  await appendGdprTombstone(istid, isSelf ? "user_request" : `admin:${currentUser.istid}`);
   await fenixPhotos.remove(istid);
   if (!isMember) await userPhotos.remove(istid);
+
+  const { success } = await deleteUser(istid);
+  if (!success) throw new Error("Failed to delete user in database");
 
   if (isM365Configured())
     await Promise.allSettled([
