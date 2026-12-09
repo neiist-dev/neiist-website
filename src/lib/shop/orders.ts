@@ -14,6 +14,7 @@ import {
 } from "@/lib/db/repositories/shop.repository";
 import { getUserNoCache } from "@/lib/db/repositories/user.repository";
 import { sendEmail, sendEventTicketEmail } from "@/lib/email";
+import { getEventCancelledEmailTemplate } from "@/lib/email/templates/events";
 import {
   getPaidOrderEmailTemplate,
   getPendingOrderEmailTemplate,
@@ -358,6 +359,21 @@ export function sendOrderPaidEmails(order: Order, paymentReference?: string): vo
       orderLocale
     ),
   }).catch((err) => console.warn("Confirmation email couldn't be sent:", err));
+}
+
+export function sendTicketCancelledEmails(order: Order): void {
+  if (!order.customer_email) return;
+  for (const item of order.items) {
+    if (!item.event_id || item.status === "cancelled") continue;
+    sendEmail({
+      to: order.customer_email,
+      subject: `[NEIIST] Inscrição Cancelada: ${item.product_name}`,
+      html: getEventCancelledEmailTemplate({
+        eventTitle: item.product_name,
+        attendeeName: order.customer_name || order.user_istid || "",
+      }),
+    }).catch((err) => console.warn("Ticket cancellation email couldn't be sent:", err));
+  }
 }
 
 export async function finalizePaidOrders({

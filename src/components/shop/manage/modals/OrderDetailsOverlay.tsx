@@ -297,7 +297,7 @@ export default function OrderDetailOverlay({
     !canManage &&
     !canDelete &&
     (order.status === "pending" ||
-      (isTicket && Number(order.total_amount) === 0 && order.status === "paid"));
+      (isTicket && order.total_amount === 0 && order.status === "paid"));
 
   const paymentDisplay = getPaymentDisplay(order, dict);
 

@@ -34,7 +34,11 @@ import {
   getStatusLabel,
   isTicketOrder,
 } from "@/utils/shop/orderStatusUtils";
-import { computeReservationExpiryMs, finalizePaidOrders } from "@/lib/shop/orders";
+import {
+  computeReservationExpiryMs,
+  finalizePaidOrders,
+  sendTicketCancelledEmails,
+} from "@/lib/shop/orders";
 import { defaultLocale, isValidLocale } from "@/i18n/i18n-config";
 import { getDictionary } from "@/i18n/dictionaries";
 
@@ -213,8 +217,8 @@ export async function cancelOrderAction(orderNumber: string): Promise<boolean> {
   if (order.status === "delivered") throw new Error("Cannot cancel a delivered order");
 
   const isOwner = order.user_istid === user.istid;
-  const isOwnerFreeTicket =
-    isOwner && isTicketOrder(order) && Number(order.total_amount) === 0 && order.status === "paid";
+  const isFreeTicket = isTicketOrder(order) && order.total_amount === 0 && order.status === "paid";
+  const isOwnerFreeTicket = isOwner && isFreeTicket;
 
   if (order.status !== "pending") {
     if (!canDelete && !isOwnerFreeTicket)
@@ -225,6 +229,7 @@ export async function cancelOrderAction(orderNumber: string): Promise<boolean> {
   }
 
   await cancelOrder(orderNumber, user.istid);
+  if (isFreeTicket) sendTicketCancelledEmails(order);
   revalidateTag("orders", "max");
   revalidateTag(`order-${orderNumber}`, "max");
   revalidateTag("activities", "max");

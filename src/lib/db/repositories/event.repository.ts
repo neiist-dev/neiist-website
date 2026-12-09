@@ -147,21 +147,10 @@ export const signUpToEvent = async (
   return result;
 };
 
-export const removeSignUpFromEvent = async (eventId: string, istid: string): Promise<boolean> => {
-  const { rows } = await db_query<{ remove_sign_up_from_activity: boolean }>(
-    "SELECT neiist.remove_sign_up_from_activity($1, $2)",
-    [eventId, istid]
-  );
-  const removed = Boolean(rows[0]?.remove_sign_up_from_activity);
-  if (removed) revalidateTag("activities", "max");
-  return removed;
-};
-
 export const getEventAttendanceRoster = async (eventId: string): Promise<Ticket[]> => {
-  const { rows } = await db_query<Ticket>(
-    `SELECT *, (order_number IS NOT NULL) AS is_paid FROM neiist.get_activity_roster($1)`,
-    [eventId]
-  );
+  const { rows } = await db_query<Ticket>(`SELECT * FROM neiist.get_activity_roster($1)`, [
+    eventId,
+  ]);
   return rows.map(mapDbRowToTicket);
 };
 

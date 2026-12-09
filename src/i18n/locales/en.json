@@ -586,7 +586,6 @@
         "update_signup": "Error updating sign-up."
       },
       "cancelling_signup": "Cancelling sign-up...",
-      "signing_up": "Signing up for event...",
       "signed_up": "Sign-up successful.",
       "signup_cancelled": "Sign-up cancelled successfully.",
       "link_copied": "Link copied",
@@ -603,7 +602,6 @@
       "processing": "Processing...",
       "please_login": "Please log in to sign up",
       "buttons": {
-        "cancel_signup": "Cancel sign-up",
         "sign_up": "Sign Up",
         "view_ticket": "View Ticket",
         "buy_ticket": "Buy Ticket"

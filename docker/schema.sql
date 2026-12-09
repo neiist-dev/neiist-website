@@ -2097,33 +2097,6 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
--- Remove Sign Up User from Activity
-CREATE OR REPLACE FUNCTION neiist.remove_sign_up_from_activity(
-  p_event_id TEXT,
-  p_user_istid VARCHAR(10)
-) RETURNS BOOLEAN AS $$
-DECLARE
-  v_order_number TEXT;
-BEGIN
-  SELECT order_number INTO v_order_number
-  FROM neiist.activities_sign_up
-  WHERE event_id = p_event_id AND user_istid = p_user_istid;
-
-  IF NOT FOUND THEN
-    RETURN FALSE;
-  END IF;
-
-  IF v_order_number IS NOT NULL THEN
-    RAISE EXCEPTION 'Cannot cancel paid ticket (order %) through public unregister. Contact NEIIST coordination.', v_order_number;
-  END IF;
-
-  DELETE FROM neiist.activities_sign_up
-  WHERE event_id = p_event_id AND user_istid = p_user_istid;
-
-  RETURN FOUND;
-END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
-
 -- Check in User(s) for Activities
 CREATE OR REPLACE FUNCTION neiist.check_in_activity(
   p_activity_id TEXT,
@@ -2229,7 +2202,7 @@ BEGIN
     a.custom_icon AS event_custom_icon,
     es.ticket_code,
     es.order_number,
-    (es.order_number IS NOT NULL) AS is_paid,
+    COALESCE(o.total_amount > 0, FALSE) AS is_paid,
     es.form_responses,
     es.checked_in_at,
     es.checked_in_by,
@@ -2240,6 +2213,7 @@ BEGIN
   FROM neiist.activities_sign_up es
   JOIN neiist.activities a ON es.event_id = a.id
   JOIN neiist.users u ON es.user_istid = u.istid
+  LEFT JOIN neiist.orders o ON o.order_number = es.order_number
   LEFT JOIN neiist.users staff ON es.checked_in_by = staff.istid
   WHERE (p_activity_id IS NULL OR es.event_id = p_activity_id)
     AND (p_user_istid IS NULL OR es.user_istid = p_user_istid)
@@ -2258,6 +2232,7 @@ RETURNS TABLE (
   signed_up_at TIMESTAMPTZ,
   ticket_code TEXT,
   order_number TEXT,
+  is_paid BOOLEAN,
   form_responses JSONB,
   checked_in_at TIMESTAMPTZ,
   checked_in_by VARCHAR(10),
@@ -2276,12 +2251,14 @@ BEGIN
     es.signed_up_at,
     es.ticket_code,
     es.order_number,
+    COALESCE(o.total_amount > 0, FALSE) AS is_paid,
     es.form_responses,
     es.checked_in_at,
     es.checked_in_by,
     staff.name AS checked_in_by_name
   FROM neiist.activities_sign_up es
   JOIN neiist.users u ON es.user_istid = u.istid
+  LEFT JOIN neiist.orders o ON o.order_number = es.order_number
   LEFT JOIN neiist.user_contacts uc ON u.istid = uc.user_istid AND uc.contact_type = 'alt_email' AND uc.is_preferred = TRUE
   LEFT JOIN neiist.users staff ON es.checked_in_by = staff.istid
   WHERE es.event_id = p_activity_id

@@ -586,7 +586,6 @@
         "update_signup": "Erro ao atualizar inscrição."
       },
       "cancelling_signup": "A cancelar inscrição...",
-      "signing_up": "A inscrever no evento...",
       "signed_up": "Inscrição efetuada com sucesso.",
       "signup_cancelled": "Inscrição cancelada com sucesso.",
       "link_copied": "Link copiado",
@@ -603,7 +602,6 @@
       "processing": "A processar...",
       "please_login": "Por favor inicie sessão para se inscrever",
       "buttons": {
-        "cancel_signup": "Cancelar inscrição",
         "sign_up": "Inscrever-se",
         "view_ticket": "Ver Bilhete",
         "buy_ticket": "Comprar Bilhete"
