@@ -16,6 +16,7 @@
     "format": "prettier --config ./config/prettier/.prettierrc.json --ignore-path ./config/prettier/.prettierignore --write .",
     "format:check": "prettier --config ./config/prettier/.prettierrc.json --ignore-path ./config/prettier/.prettierignore --check .",
     "type:check": "tsc --noEmit",
+    "test:unit": "vitest run --project unit",
     "db:reset": "docker compose -f ./docker/docker-compose.yml down && rm -rf ./docker/pg_data ./docker/redis_data && docker compose -f ./docker/docker-compose.yml up -d && until docker exec neiist_db pg_isready -U admin -d neiist >/dev/null 2>&1; do sleep 1; done && pnpm db:seed",
     "db:seed": "node scripts/seed-db.mts",
     "manage-calendars": "node scripts/manage-calendars.mts",
@@ -75,13 +76,16 @@
     "@types/react": "19.3.3",
     "@types/react-big-calendar": "^1.16.3",
     "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
     "eslint": "10.16.0",
     "eslint-config-prettier": "^10.1.9",
     "eslint-plugin-validate-filename": "^1.2.0",
+    "happy-dom": "^21.0.4",
     "husky": "^9.1.7",
     "lint-staged": "^17.6.3",
     "prettier": "^3.10.1",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.74.0"
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
   }
 }
