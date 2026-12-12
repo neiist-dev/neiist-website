@@ -30,9 +30,13 @@ export const BOT_USER_AGENTS = [
   "YouBot",
 ];
 
-export function isBot(request: NextRequest): boolean {
+export function matchBotUserAgent(request: NextRequest): string | null {
   const ua = request.headers.get("user-agent")?.toLowerCase() ?? "";
-  return BOT_USER_AGENTS.some((bot) => ua.includes(bot.toLowerCase()));
+  return BOT_USER_AGENTS.find((bot) => ua.includes(bot.toLowerCase())) ?? null;
+}
+
+export function isBot(request: NextRequest): boolean {
+  return matchBotUserAgent(request) !== null;
 }
 
 const HEXTET = /^[0-9a-f]{1,4}$/i;

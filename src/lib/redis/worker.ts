@@ -8,6 +8,11 @@ import {
   triggerDebouncedCalendarSync,
 } from "@/lib/redis/queue";
 import {
+  autoCancelCounter,
+  recordWorkerPumpHeartbeat,
+  workerJobsCounter,
+} from "@/lib/telemetry/meters";
+import {
   STREAM_KEY,
   STREAM_GROUP,
   CALENDAR_SYNC_LOCK_KEY,
@@ -51,6 +56,7 @@ const jobHandlers: {
       await import("@/lib/db/repositories/shop.repository");
     const cancelled = await cancelExpiredReservation(job.order_number);
     if (!cancelled) return;
+    autoCancelCounter.add(1);
 
     const order = await getOrderByNumberNoCache(job.order_number);
     if (!order?.customer_email) return;
@@ -380,6 +386,63 @@ function getDeadLetterKey(job: JobPayload, streamId: string): string {
 }
 
 /**
+ * Pumps due delayed jobs once and records a heartbeat for the scheduler gauge.
+ */
+export async function pumpOnce(): Promise<number> {
+  const pumped = await pumpDueJobs();
+  recordWorkerPumpHeartbeat();
+  return pumped;
+}
+
+/**
+ * Acknowledges, retries or dead-letters one batch of stream messages.
+ * Exported so the retry/DLQ paths can be exercised without the consumer loop.
+ */
+export async function handleStreamEntries(
+  client: ReturnType<typeof createDedicatedRedisClient>,
+  messages: Array<[string, string[]]>
+): Promise<void> {
+  for (const [id, fields] of messages) {
+    let job: JobPayload | null = null;
+    for (let i = 0; i < fields.length; i += 2) {
+      if (fields[i] === "payload") {
+        try {
+          job = JSON.parse(fields[i + 1]) as JobPayload;
+        } catch {
+          job = null;
+        }
+      }
+    }
+
+    if (!job) {
+      await client.xack(STREAM_KEY, STREAM_GROUP, id);
+      continue;
+    }
+
+    const jobKey = getDeadLetterKey(job, id);
+    try {
+      await runBackgroundTask("redis-worker", jobKey, () => processJob(job));
+      await client.xack(STREAM_KEY, STREAM_GROUP, id);
+      workerJobsCounter.add(1, { type: job.type, outcome: "ack" });
+    } catch (error: unknown) {
+      const errorMsg = error instanceof Error ? error.message : String(error);
+
+      const currentAttempt = job.attempt || 1;
+      if (currentAttempt <= BACKOFF_MS.length) {
+        const backoff = BACKOFF_MS[currentAttempt - 1];
+        await scheduleDelayedJob({ ...job, attempt: currentAttempt + 1 }, Date.now() + backoff);
+        workerJobsCounter.add(1, { type: job.type, outcome: "retry" });
+      } else {
+        await moveToDeadLetter(jobKey, job, errorMsg);
+        workerJobsCounter.add(1, { type: job.type, outcome: "dlq" });
+      }
+
+      await client.xack(STREAM_KEY, STREAM_GROUP, id);
+    }
+  }
+}
+
+/**
  * Starts the Redis Stream worker consumer loop and delayed job pump.
  */
 export function startRedisWorker(): void {
@@ -394,7 +457,7 @@ export function startRedisWorker(): void {
   const pumpTimer = setInterval(() => {
     if (pumping) return;
     pumping = true;
-    void pumpDueJobs()
+    void pumpOnce()
       .catch((error) => console.error("[redis-worker] pump error:", error))
       .finally(() => {
         pumping = false;
@@ -418,44 +481,6 @@ export function startRedisWorker(): void {
   process.once("SIGTERM", stop);
   process.once("SIGINT", stop);
 
-  const handleEntries = async (messages: Array<[string, string[]]>): Promise<void> => {
-    for (const [id, fields] of messages) {
-      let job: JobPayload | null = null;
-      for (let i = 0; i < fields.length; i += 2) {
-        if (fields[i] === "payload") {
-          try {
-            job = JSON.parse(fields[i + 1]) as JobPayload;
-          } catch {
-            job = null;
-          }
-        }
-      }
-
-      if (!job) {
-        await dedicatedClient.xack(STREAM_KEY, STREAM_GROUP, id);
-        continue;
-      }
-
-      const jobKey = getDeadLetterKey(job, id);
-      try {
-        await runBackgroundTask("redis-worker", jobKey, () => processJob(job));
-        await dedicatedClient.xack(STREAM_KEY, STREAM_GROUP, id);
-      } catch (error: unknown) {
-        const errorMsg = error instanceof Error ? error.message : String(error);
-
-        const currentAttempt = job.attempt || 1;
-        if (currentAttempt <= BACKOFF_MS.length) {
-          const backoff = BACKOFF_MS[currentAttempt - 1];
-          await scheduleDelayedJob({ ...job, attempt: currentAttempt + 1 }, Date.now() + backoff);
-        } else {
-          await moveToDeadLetter(jobKey, job, errorMsg);
-        }
-
-        await dedicatedClient.xack(STREAM_KEY, STREAM_GROUP, id);
-      }
-    }
-  };
-
   void (async () => {
     await initConsumerGroup();
     try {
@@ -468,7 +493,7 @@ export function startRedisWorker(): void {
     } catch (err) {
       console.error("[redis-worker] failed to schedule initial AoC sync:", err);
     }
-    await pumpDueJobs().catch(() => {});
+    await pumpOnce().catch(() => {});
     console.warn(`[redis-worker] started consumer ${consumerId} on group ${STREAM_GROUP}`);
 
     let lastClaim = 0;
@@ -490,7 +515,7 @@ export function startRedisWorker(): void {
             )) as [string, Array<[string, string[]]>] | null;
 
             if (claimed && Array.isArray(claimed[1]) && claimed[1].length > 0)
-              await handleEntries(claimed[1]);
+              await handleStreamEntries(dedicatedClient, claimed[1]);
           } catch {
             // Group might be initializing
           }
@@ -510,7 +535,7 @@ export function startRedisWorker(): void {
         )) as Array<[string, Array<[string, string[]]>]> | null;
 
         if (response && response.length > 0) {
-          for (const [, messages] of response) await handleEntries(messages);
+          for (const [, messages] of response) await handleStreamEntries(dedicatedClient, messages);
         }
       } catch (loopErr) {
         if (!globalThis.__neiistRedisWorkerRunning) break;

@@ -1,5 +1,6 @@
 import { getRedisClient } from "@/lib/redis/client";
 import { RESERVE_STOCK_HOLD_LUA, RELEASE_STOCK_HOLD_LUA } from "@/lib/redis/scripts";
+import { stockHoldsCounter } from "@/lib/telemetry/meters";
 import { CHECKOUT_HOLD_TTL_SECONDS, StockHoldItem, StockRequestItem } from "@/types/redis";
 import { DatabaseError } from "@/types/errors";
 import type { Product } from "@/types/shop/product";
@@ -91,6 +92,7 @@ export async function reserveStockHolds(
       );
 
       if (Number(result) !== 1) {
+        stockHoldsCounter.add(1, { outcome: "conflict" });
         await releaseStockHolds(orderNumber, acquiredHolds).catch((err) =>
           console.warn("[holds] failed to rollback holds:", err)
         );
@@ -108,6 +110,7 @@ export async function reserveStockHolds(
     throw error;
   }
 
+  stockHoldsCounter.add(1, { outcome: "acquired" });
   return true;
 }
 
@@ -127,7 +130,11 @@ export async function releaseStockHolds(
     return redis.eval(RELEASE_STOCK_HOLD_LUA, 1, key, orderNumber);
   });
 
-  await Promise.all(promises);
+  const removed = (await Promise.all(promises)).reduce<number>(
+    (total, value) => total + (Number(value) || 0),
+    0
+  );
+  stockHoldsCounter.add(1, { outcome: removed > 0 ? "released" : "expired" });
 }
 
 /**

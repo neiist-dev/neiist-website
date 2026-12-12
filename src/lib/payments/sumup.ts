@@ -10,6 +10,7 @@ import { getOrderByNumber } from "@/lib/db/repositories/shop.repository";
 import { finalizePaidOrder } from "@/lib/shop/orders";
 import { getCheckoutSession } from "@/lib/redis/sessions";
 import { getRedisClient } from "@/lib/redis/client";
+import { paymentOutcomesCounter } from "@/lib/telemetry/meters";
 import type { SumUpReaderCachedTx } from "@/types/redis";
 import { isSettledOrderStatus } from "@/utils/shop/orderStatusUtils";
 
@@ -295,21 +296,28 @@ export async function verifyAndSettleSumUpCheckout({
     applePayToken,
   });
 
-  if (outcome.kind === "error")
+  if (outcome.kind === "error") {
+    paymentOutcomesCounter.add(1, { provider: "sumup", outcome: "error" });
     return {
       success: false,
       error: outcome.error,
       statusCode: outcome.statusCode,
     };
+  }
 
-  if (outcome.kind === "failed")
+  if (outcome.kind === "failed") {
+    paymentOutcomesCounter.add(1, { provider: "sumup", outcome: "failed" });
     return {
       success: false,
       status: outcome.status,
       transactionCode: outcome.transactionCode,
     };
+  }
 
-  if (outcome.kind === "pending") return { success: true, status: outcome.status, pending: true };
+  if (outcome.kind === "pending") {
+    paymentOutcomesCounter.add(1, { provider: "sumup", outcome: "pending" });
+    return { success: true, status: outcome.status, pending: true };
+  }
 
   const reference = String(outcome.transactionCode || checkoutId).trim();
   const result = await finalizePaidOrder({
@@ -320,12 +328,16 @@ export async function verifyAndSettleSumUpCheckout({
     paymentMethod: applePayToken ? "apple-pay" : (target.payment_method ?? "sumup"),
   });
 
-  if (!result.success)
+  if (!result.success) {
+    paymentOutcomesCounter.add(1, { provider: "sumup", outcome: "error" });
     return {
       success: false,
       error: result.error,
       statusCode: result.statusCode,
     };
+  }
+
+  paymentOutcomesCounter.add(1, { provider: "sumup", outcome: "paid" });
 
   return {
     success: true,

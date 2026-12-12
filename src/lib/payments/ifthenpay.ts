@@ -12,6 +12,7 @@ import { getRedisClient } from "@/lib/redis/client";
 import { paymentBroadcaster } from "@/lib/payments/broadcaster";
 import { finalizePaidOrders } from "@/lib/shop/orders";
 import { syncUserPhone } from "@/lib/db/repositories/user.repository";
+import { paymentOutcomesCounter } from "@/lib/telemetry/meters";
 
 const IFTHENPAY_API_BASE = "https://api.ifthenpay.com/spg/payment";
 
@@ -185,6 +186,10 @@ export async function handleMbWayStatusUpdate(
     status: "paid" | "declined" | "expired" | "failed",
     message: string
   ): Promise<HandleMbWayStatusResult> => {
+    if (existingCached?.status !== status) {
+      paymentOutcomesCounter.add(1, { provider: "mbway", outcome: status });
+    }
+
     await saveMbWayCachedRequest({
       ...(existingCached ?? {}),
       requestId,
@@ -208,12 +213,14 @@ export async function handleMbWayStatusUpdate(
   };
 
   if (statusCode === MBWAY_STATUS.PAID) {
-    if (!existingCached || normalizedOrderNumbers.length === 0)
+    if (!existingCached || normalizedOrderNumbers.length === 0) {
+      paymentOutcomesCounter.add(1, { provider: "mbway", outcome: "failed" });
       return {
         status: "failed",
         message: "Pagamento não encontrado ou expirado.",
         orderNumber: null,
       };
+    }
 
     const successMsg = params.message || "Pagamento confirmado!";
     const settleResult = await finalizePaidOrders({
