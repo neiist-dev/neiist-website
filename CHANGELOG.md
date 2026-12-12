@@ -1,5 +1,12 @@
 # neiist
 
+## [4.19.2](https://github.com/neiist-dev/neiist-website/compare/v4.19.1...v4.19.2) (2026-12-12)
+
+
+### Bug Fixes
+
+* **aoc:** description of event ([4370d26](https://github.com/neiist-dev/neiist-website/commit/4370d26ff89e58e884a7600d9874972fb254a318))
+
 ## [4.19.1](https://github.com/neiist-dev/neiist-website/compare/v4.19.0...v4.19.1) (2026-12-09)
 
 
