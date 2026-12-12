@@ -224,7 +224,6 @@
     "edit_customer_phone": "Telefone do Cliente",
     "edit_campus": "Campus",
     "edit_nif": "NIF",
-    "edit_pickup_deadline": "Prazo de Levantamento",
     "edit_notes": "Notas",
     "edit_save": "Guardar Alterações",
     "edit_cancel": "Cancelar"
@@ -2677,7 +2676,7 @@
       "O Advent of Code é um evento de programação com um desafio novo por dia, de 1 a 12 de dezembro.",
       "Cada dia tem duas partes: resolver a primeira dá uma estrela e a segunda, que só abre depois da primeira, dá outra. Os desafios podem ser resolvidos na linguagem de programação que preferires.",
       "Os pontos dependem da rapidez com que resolves e ganha quem tiver mais no final do evento.",
-      "Faz já sign up e entra na leaderboard do NEIIST!"
+      "Para poderes participar, é obrigatório completares a inscrição e entrares na leaderboard do NEIIST com o teu IST ID. Faz já sign up!"
     ],
     "prizes_title": "Prémios",
     "prizes": [

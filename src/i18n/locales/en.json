@@ -224,7 +224,6 @@
     "edit_customer_phone": "Customer Phone",
     "edit_campus": "Campus",
     "edit_nif": "NIF",
-    "edit_pickup_deadline": "Pickup Deadline",
     "edit_notes": "Notes",
     "edit_save": "Save Changes",
     "edit_cancel": "Cancel"
@@ -2676,7 +2675,8 @@
     "about_paragraphs": [
       "Advent of Code is a programming event with a new puzzle every day, from December 1st to 12th.",
       "Each day has two parts: solving the first earns a star, and the second, which only unlocks after the first, earns another. Puzzles can be solved in any language you prefer.",
-      "Points depend on how fast you solve them, and whoever has the most at the end of the event wins. Sign up now and join the NEIIST leaderboard!"
+      "Points depend on how fast you solve them, and whoever has the most at the end of the event wins. Sign up now and join the NEIIST leaderboard!",
+      "To participate, you must complete the signup and join the NEIIST leaderboard using your IST ID. Sign up now!"
     ],
     "prizes_title": "Prizes",
     "prizes": [
