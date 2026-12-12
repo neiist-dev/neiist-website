@@ -21,22 +21,15 @@ export async function register() {
 // Called by Next.js for uncaught errors in Server Components, Route Handlers,
 // Server Actions, and Middleware. We route them through Pino so they get
 // trace-correlated JSON output with full structured context.
-export const onRequestError: Instrumentation.onRequestError = async (
-  err,
-  request,
-  context
-) => {
+export const onRequestError: Instrumentation.onRequestError = async (err, request, context) => {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
 
   // Dynamic import to avoid loading pino in Edge runtime
   const { logger } = await import("@/lib/telemetry/logger");
 
-  const message =
-    err instanceof Error ? err.message : String(err);
+  const message = err instanceof Error ? err.message : String(err);
   const digest =
-    typeof err === "object" &&
-    err !== null &&
-    "digest" in err
+    typeof err === "object" && err !== null && "digest" in err
       ? String((err as { digest: string }).digest)
       : undefined;
 
@@ -57,6 +50,6 @@ export const onRequestError: Instrumentation.onRequestError = async (
         routeType: context.routeType,
       },
     },
-    `Uncaught server error: ${message}`,
+    `Uncaught server error: ${message}`
   );
 };

@@ -35,10 +35,7 @@ const HMAC_KEY = process.env.OTEL_PSEUDONYMIZE_KEY || process.env.JWT_SECRET || 
  */
 export function pseudonymizeId(istid: string): string {
   if (!istid) return "anon";
-  return createHmac("sha256", HMAC_KEY)
-    .update(istid)
-    .digest("hex")
-    .slice(0, 12);
+  return createHmac("sha256", HMAC_KEY).update(istid).digest("hex").slice(0, 12);
 }
 
 // ── Logger Configuration ──
@@ -63,12 +60,20 @@ export const logger = pino({
       "headers.authorization",
       "headers.Authorization",
       "headers.set-cookie",
-      "headers[\"set-cookie\"]",
+      'headers["set-cookie"]',
+
+      // Bare fields used by request/session payloads
+      "cookie",
+      "cookies",
+      "authorization",
+      "session",
+      "sessionId",
+      "session_id",
 
       // Request/response objects that might carry auth data
       "req.headers.cookie",
       "req.headers.authorization",
-      "res.headers[\"set-cookie\"]",
+      'res.headers["set-cookie"]',
 
       // Common password/secret fields in arbitrary objects
       "password",
@@ -94,7 +99,7 @@ export const logger = pino({
 
   // Format options
   formatters: {
-    level(label:string) {
+    level(label: string) {
       // Output "level": "info" instead of "level": 30
       // This makes Loki label extraction simpler
       return { level: label };
