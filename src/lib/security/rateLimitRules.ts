@@ -27,6 +27,8 @@ export function getRateLimitRule(pathname: string, method?: string): RateLimitRu
 
   if (pathname === "/api/voting/sync") return { limit: 60, windowMs: MIN, useUser: true };
 
+  if (pathname === "/api/health/ready") return { limit: 30, windowMs: MIN };
+
   if (pathname.startsWith("/api/")) return { limit: 60, windowMs: MIN };
 
   return null;
