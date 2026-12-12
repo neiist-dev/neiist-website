@@ -6,9 +6,12 @@ import { hasPermission } from "@/lib/security/permissions";
 import {
   getEventAttendanceRoster,
   getActivityById,
+  getActivityByIdNoCache,
   upsertWebsiteActivity,
   deleteActivitiesEvent,
 } from "@/lib/db/repositories/event.repository";
+import { getProductNoCache, updateProduct } from "@/lib/db/repositories/shop.repository";
+import { deriveTicketStockFromActivity } from "@/lib/shop/pricing";
 import {
   triggerDebouncedCalendarSync,
   scheduleEventReminder,
@@ -17,6 +20,12 @@ import {
 import { sendEmail } from "@/lib/email";
 import { interpolateEmailVariables, renderEmailMarkdownToHtml } from "@/lib/email/baseEmail";
 import type { Ticket, SignupField } from "@/types/events";
+
+export async function getActivitySignupFieldsAction(eventId: string): Promise<SignupField[]> {
+  await requireUser();
+  const event = await getActivityById(eventId);
+  return event?.signupFields ?? [];
+}
 
 export async function sendEventParticipantsEmailAction(payload: {
   eventId: string;
@@ -106,6 +115,12 @@ export async function saveActivityAction(payload: {
 
   if (!title) throw new Error("O título do evento é obrigatório");
 
+  if (signupEnabled && (type ?? "Event") !== "Advent of Code") {
+    const existing = eventId ? await getActivityByIdNoCache(eventId) : null;
+    if (!existing?.ticketProductId)
+      throw new Error("Para ativar inscrições, associa ou cria primeiro um bilhete na loja.");
+  }
+
   const upsertedId = await upsertWebsiteActivity({
     id: eventId || undefined,
     title,
@@ -127,6 +142,19 @@ export async function saveActivityAction(payload: {
     signupFields: (signupFields as SignupField[] | null) ?? null,
     creatorIstid: session.user.istid,
   });
+
+  const updatedActivity = await getActivityByIdNoCache(upsertedId);
+  if (updatedActivity?.ticketProductId) {
+    const ticketProduct = await getProductNoCache(updatedActivity.ticketProductId);
+    if (ticketProduct) {
+      const synced = deriveTicketStockFromActivity(updatedActivity);
+      await updateProduct(ticketProduct.id, {
+        stock_type: synced.stock_type,
+        ...(ticketProduct.variants?.length ? {} : { stock_quantity: synced.stock_quantity }),
+        order_deadline: synced.order_deadline,
+      });
+    }
+  }
 
   revalidateTag("activities", "max");
   revalidatePath("/[locale]/activities", "page");

@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import DiscountCodeForm from "@/components/shop/manage/modals/DiscountCodeForm";
-import { getAllProductsAdmin } from "@/lib/db/repositories/shop.repository";
+import { getAllProducts } from "@/lib/db/repositories/shop.repository";
+import { filterVisibleShopProducts } from "@/utils/shop/shopUtils";
 import { getAllUsers } from "@/lib/db/repositories/user.repository";
 import { requirePermission } from "@/lib/auth";
 import { defaultLocale, isValidLocale, LocaleParams } from "@/i18n/i18n-config";
@@ -13,7 +14,8 @@ async function NewDiscountContent({ params }: { params: LocaleParams }) {
   const locale = isValidLocale(rawLocale) ? rawLocale : defaultLocale;
   const dict = getDictionary(locale).discount_codes.form;
 
-  const [products, users] = await Promise.all([getAllProductsAdmin(), getAllUsers()]);
+  const [rawProducts, users] = await Promise.all([getAllProducts("all"), getAllUsers()]);
+  const products = filterVisibleShopProducts(rawProducts);
 
   return (
     <DiscountCodeForm

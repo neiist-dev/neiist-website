@@ -52,9 +52,9 @@ const jobHandlers: {
   [K in JobType]: JobHandler<Extract<JobPayload, { type: K }>>;
 } = {
   async expire(job: ExpireJob) {
-    const { cancelExpiredReservation, getOrderByNumberNoCache } =
+    const { cancelOrderNoCache, getOrderByNumberNoCache } =
       await import("@/lib/db/repositories/shop.repository");
-    const cancelled = await cancelExpiredReservation(job.order_number);
+    const cancelled = await cancelOrderNoCache(job.order_number, "system-expiry", true);
     if (!cancelled) return;
     autoCancelCounter.add(1);
 
@@ -381,6 +381,8 @@ function getDeadLetterKey(job: JobPayload, streamId: string): string {
   if ("event_id" in job) return `${job.type}:${job.event_id}`;
 
   if ("istid" in job) return `${job.type}:${job.istid}`;
+
+  if (job.type === "voting_boundary") return `voting_boundary:${job.session_id}:${job.boundary}`;
 
   return `${job.type}:${streamId}`;
 }

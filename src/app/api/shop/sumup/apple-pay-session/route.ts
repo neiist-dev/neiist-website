@@ -1,19 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { validateSumUpCredentials, sumupErrorResponse, withSumUp } from "@/lib/payments/sumup";
 import { getAuthenticatedUser } from "@/lib/auth";
+import { getCheckoutSession } from "@/lib/redis/sessions";
+import { canAccessCheckoutSession } from "@/lib/shop/checkout";
 
 type ApplePaySessionRequestBody = {
   checkoutId?: string;
   validationUrl?: string;
+  orderNumber?: string;
 };
 
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as ApplePaySessionRequestBody;
-    const { checkoutId, validationUrl } = body ?? {};
+    const { checkoutId, validationUrl, orderNumber } = body ?? {};
 
-    if (!checkoutId || !validationUrl)
-      return sumupErrorResponse("Missing checkoutId or validationUrl", 400);
+    if (!checkoutId || !validationUrl || !orderNumber)
+      return sumupErrorResponse("Missing checkoutId, validationUrl, or orderNumber", 400);
 
     const url = URL.parse(validationUrl);
     if (
@@ -25,6 +28,15 @@ export async function POST(req: NextRequest) {
 
     const auth = await getAuthenticatedUser();
     if (!auth) return sumupErrorResponse("Not authenticated", 401);
+
+    const checkoutSession = await getCheckoutSession(orderNumber.trim());
+    if (!checkoutSession) return sumupErrorResponse("Checkout session expired or not found", 410);
+
+    if (
+      !canAccessCheckoutSession(checkoutSession, auth.user) ||
+      checkoutSession.reference !== checkoutId
+    )
+      return sumupErrorResponse("Forbidden", 403);
 
     const credentialError = validateSumUpCredentials();
     if (credentialError) return credentialError;

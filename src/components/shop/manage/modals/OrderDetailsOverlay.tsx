@@ -28,6 +28,7 @@ import {
 import { FaCalendarAlt, FaCheck, FaExclamationTriangle } from "react-icons/fa";
 import { FiChevronDown, FiChevronUp, FiMail, FiRefreshCw } from "react-icons/fi";
 import { getColorFromOptions, formatVariantSimple, getPaymentLabel } from "@/utils/shop/shopUtils";
+import { lineTotalMoney } from "@/utils/shop/moneyUtils";
 import { getCampusSchedule } from "@/types/schedule";
 import { FaArrowRightLong } from "react-icons/fa6";
 import { LuTicket, LuClock, LuCircleCheck, LuCalendar, LuTruck } from "react-icons/lu";
@@ -285,14 +286,18 @@ export default function OrderDetailOverlay({
   const canSetReady =
     canManage && !isTicket && canTransitionOrderStatus(order.status, "ready", isTicket);
   const canSetDelivered =
-    canManage &&
+    (canManage || canDeliver) &&
     !isTicket &&
     undeliveredPhysicalItems.length > 1 &&
     canTransitionOrderStatus(order.status, "delivered", isTicket);
   const canCancel =
     canTransitionOrderStatus(order.status, "cancelled", isTicket) &&
     (order.status === "pending" ? canManage || canDelete : canDelete);
-  const userCanCancel = !canManage && !canDelete && order.status === "pending";
+  const userCanCancel =
+    !canManage &&
+    !canDelete &&
+    (order.status === "pending" ||
+      (isTicket && order.total_amount === 0 && order.status === "paid"));
 
   const paymentDisplay = getPaymentDisplay(order, dict);
 
@@ -466,7 +471,7 @@ export default function OrderDetailOverlay({
                       </Table.Cell>
                       <Table.Cell align="right">{item.unit_price.toFixed(2)}€</Table.Cell>
                       <Table.Cell align="right">
-                        {(item.unit_price * item.quantity).toFixed(2)}€
+                        {lineTotalMoney(item.unit_price, 0, item.quantity).toFixed(2)}€
                       </Table.Cell>
                       {showActionsColumn && (
                         <Table.Cell align="center">

@@ -1,5 +1,6 @@
 import { generateOrderNumber, getOrderByNumber } from "@/lib/db/repositories/shop.repository";
 import { validateAndPriceCartItems } from "@/lib/shop/pricing";
+import { reserveStockHolds, toStockRequests } from "@/lib/redis/holds";
 import { getCheckoutSession } from "@/lib/redis/sessions";
 import { hasPermission } from "@/lib/security/permissions";
 import {
@@ -11,6 +12,7 @@ import {
 import type { Order } from "@/types/shop/order";
 import type { PaymentMethod, ResolvePaymentTargetResult } from "@/types/shop/payment";
 import type { ProductChannel } from "@/types/shop/product";
+import type { SignupFormResponses } from "@/types/events";
 import type { User } from "@/types/user";
 import { addMoney } from "@/utils/shop/moneyUtils";
 
@@ -64,9 +66,12 @@ export function buildCheckoutSession(opts: BuildCheckoutSessionOptions): Checkou
     campus: opts.campus ?? null,
     notes: opts.notes ?? null,
     discount_code: opts.discountCode,
+    ...(opts.reference !== undefined ? { reference: opts.reference } : {}),
+    ...(opts.attempt !== undefined ? { attempt: opts.attempt } : {}),
     stock_override: opts.stockOverride,
     created_by: opts.createdBy,
     shift_id: opts.shiftId,
+    ...(opts.formResponses ? { form_responses: opts.formResponses } : {}),
     cart_id: opts.cartId ?? undefined,
     terms_accepted_at: opts.termsAcceptedAt ?? null,
     terms_version: opts.termsVersion ?? null,
@@ -107,6 +112,14 @@ export async function createPosCheckoutSessionFromCart(params: {
   if (!pricing.isValid) return { error: pricing.error || "Invalid cart items" };
 
   const orderNumber = await generateOrderNumber();
+  const ttlSeconds = params.ttlSeconds ?? POS_HOLD_TTL_SECONDS;
+  const stockOverride = canOverride && body.stock_override === true;
+
+  if (!isFastPos && !stockOverride) {
+    const { reqs, pgStocks } = toStockRequests(items, pricing.productsMap);
+    if (reqs.length > 0 && !(await reserveStockHolds(orderNumber, reqs, pgStocks, ttlSeconds)))
+      return { error: "Stock insuficiente para um ou mais artigos selecionados." };
+  }
 
   return {
     session: buildCheckoutSession({
@@ -123,11 +136,17 @@ export async function createPosCheckoutSessionFromCart(params: {
       campus: str("campus"),
       notes: str("notes"),
       discountCode: !isFastPos ? (str("discount_code") ?? undefined) : undefined,
-      stockOverride: canOverride && body.stock_override === true,
+      stockOverride,
       createdBy,
       shiftId: str("shiftId") || str("shift_id"),
+      formResponses:
+        body.form_responses &&
+        typeof body.form_responses === "object" &&
+        !Array.isArray(body.form_responses)
+          ? (body.form_responses as SignupFormResponses)
+          : undefined,
       cartId: str("cart_id") ?? undefined,
-      ttlSeconds: params.ttlSeconds ?? POS_HOLD_TTL_SECONDS,
+      ttlSeconds,
     }),
   };
 }

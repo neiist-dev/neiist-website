@@ -224,7 +224,6 @@
     "edit_customer_phone": "Telefone do Cliente",
     "edit_campus": "Campus",
     "edit_nif": "NIF",
-    "edit_pickup_deadline": "Prazo de Levantamento",
     "edit_notes": "Notas",
     "edit_save": "Guardar Alterações",
     "edit_cancel": "Cancelar"
@@ -250,6 +249,8 @@
     "notes_placeholder": "Adicione notas sobre o seu pedido...",
     "processing": "A processar...",
     "submit": "Encomendar e pagar",
+    "submit_free": "Confirmar Encomenda",
+    "submit_free_ticket": "Confirmar Inscrição",
     "submit_reservation": "Reservar encomenda",
     "apple_pay_label": "Pagar com Apple Pay",
     "summary_title": "Resumo do Pedido",
@@ -303,6 +304,7 @@
     "order_processed": "A tua encomenda foi processada com sucesso.",
     "wait_moment": "Aguarda um momento",
     "view_my_orders": "Ver as Minhas Encomendas",
+    "view_my_tickets": "Ver os Meus Bilhetes",
     "continue": "Continuar",
     "payment_error": "Erro no Pagamento",
     "default_payment_error": "Ocorreu um erro ao processar o pagamento.",
@@ -508,6 +510,7 @@
     "buttons": {
       "add_to_cart": "Adicionar ao Carrinho",
       "buy_now": "Comprar Já",
+      "register": "Inscrever",
       "coming_soon": "Brevemente",
       "unavailable": "Indisponível"
     },
@@ -536,6 +539,7 @@
       "total_quantity_hint": "Gerido pela soma das variantes.",
       "deadline_label": "Data Limite",
       "deadline_placeholder": "Selecione uma data",
+      "ticket_stock_managed_by_activity": "Data limite e lotação definidas na atividade.",
       "variants_title": "Variantes",
       "variant_name_placeholder": "Nome (Ex: Cor)",
       "color_value_placeholder": "Nome da cor (ex: Azul)",
@@ -581,7 +585,6 @@
         "update_signup": "Erro ao atualizar inscrição."
       },
       "cancelling_signup": "A cancelar inscrição...",
-      "signing_up": "A inscrever no evento...",
       "signed_up": "Inscrição efetuada com sucesso.",
       "signup_cancelled": "Inscrição cancelada com sucesso.",
       "link_copied": "Link copiado",
@@ -598,7 +601,6 @@
       "processing": "A processar...",
       "please_login": "Por favor inicie sessão para se inscrever",
       "buttons": {
-        "cancel_signup": "Cancelar inscrição",
         "sign_up": "Inscrever-se",
         "view_ticket": "Ver Bilhete",
         "buy_ticket": "Comprar Bilhete"
@@ -1242,7 +1244,10 @@
       "title": "Códigos de Desconto",
       "generating": "A gerar...",
       "generate_btn": "Gerar e Enviar",
+      "create_btn": "Criar Código",
       "section_discount": "Novo Desconto",
+      "code_label": "Código personalizado",
+      "code_placeholder": "Opcional (ex: VERAO10)",
       "users_label": "Utilizadores",
       "users_placeholder": "Selecionar utilizadores...",
       "external_emails_label": "Emails Externos",
@@ -1272,7 +1277,16 @@
       "error_missing_subject_or_body": "O assunto e o texto do email são obrigatórios.",
       "error_generate_failed": "Não foi possível gerar os códigos.",
       "toast_generated_with_failures": "Gerados {count} códigos com {failed} falhas no envio.",
-      "toast_generated_success": "Gerados {count} códigos e enviados os emails."
+      "toast_generated_success": "Gerados {count} códigos e enviados os emails.",
+      "toast_created_success": "Código {code} criado com sucesso.",
+      "confirm_unlimited_public_title": "Código público e ilimitado",
+      "confirm_unlimited_public_message": "Estás prestes a criar um código de desconto válido para todos os utilizadores e sem limite de usos. Tens a certeza que queres continuar?",
+      "confirm_unlimited_uses_title": "Código com usos ilimitados",
+      "confirm_unlimited_uses_message": "Estás prestes a criar um código de desconto sem limite máximo de usos. Tens a certeza que queres continuar?",
+      "confirm_unlimited_users_title": "Código para todos os utilizadores",
+      "confirm_unlimited_users_message": "Estás prestes a criar um código de desconto que pode ser usado por qualquer utilizador. Tens a certeza que queres continuar?",
+      "confirm_unlimited_public_confirm": "Criar mesmo assim",
+      "cancel": "Cancelar"
     }
   },
   "order_details": {
@@ -2185,7 +2199,7 @@
       "section_signups": "Inscrições & Vagas",
       "all_day_label": "Evento de Dia Inteiro",
       "change_icon_label": "Alterar ícone",
-      "title_label": "Título do Evento *",
+      "title_label": "Título do Evento",
       "title_placeholder": "ex: Workshop de Introdução a Next.js",
       "desc_label": "Descrição",
       "desc_placeholder": "Detalhes sobre oradores, requisitos ou programa do evento...",
@@ -2195,10 +2209,14 @@
       "type_checkbox": "Caixa de Seleção",
       "location_label": "Localização (separada por vírgulas)",
       "location_placeholder": "ex: Anfiteatro FA2, Pavilhão de Informática",
-      "start_label": "Data de Início *",
-      "end_label": "Data de Fim *",
+      "start_label": "Data de Início",
+      "end_label": "Data de Fim",
       "public_label": "Evento Público (visível para todos os estudantes)",
       "signup_enabled_label": "Ativar Inscrições",
+      "create_ticket_button": "Criar Bilhete na Loja",
+      "edit_ticket_button": "Editar Bilhete",
+      "ticket_product_required_hint": "Para ativar inscrições, cria ou associa primeiro um bilhete a esta atividade na gestão da loja.",
+      "ticket_product_required_error": "Seleciona ou cria primeiro um bilhete na loja para ativar inscrições.",
       "signup_deadline_label": "Data Limite para Inscrições",
       "max_attendees_label": "Lotação Máxima (vagas)",
       "max_attendees_placeholder": "Sem limite de vagas",
@@ -2212,8 +2230,6 @@
       "field_required": "Obrigatório",
       "field_options": "Opções (separadas por vírgulas)",
       "chips_placeholder": "Escreve e prime Enter para adicionar opção...",
-      "chips_add_more": "Adicionar outra...",
-      "chips_remove_aria": "Remover opção",
       "save": "Guardar Evento",
       "saving": "A gravar..."
     }
@@ -2660,7 +2676,7 @@
       "O Advent of Code é um evento de programação com um desafio novo por dia, de 1 a 12 de dezembro.",
       "Cada dia tem duas partes: resolver a primeira dá uma estrela e a segunda, que só abre depois da primeira, dá outra. Os desafios podem ser resolvidos na linguagem de programação que preferires.",
       "Os pontos dependem da rapidez com que resolves e ganha quem tiver mais no final do evento.",
-      "Faz já sign up e entra na leaderboard do NEIIST!"
+      "Para poderes participar, é obrigatório completares a inscrição e entrares na leaderboard do NEIIST com o teu IST ID. Faz já sign up!"
     ],
     "prizes_title": "Prémios",
     "prizes": [

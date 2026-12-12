@@ -2,6 +2,7 @@
 
 import { revalidatePath, revalidateTag } from "next/cache";
 import { requirePermission } from "@/lib/auth";
+import { hasPermission } from "@/lib/security/permissions";
 import {
   getAllStations,
   createStation,
@@ -9,6 +10,7 @@ import {
   openShift,
   closeShift,
   getActiveShiftForStation,
+  getShiftById,
   getShiftsHistory,
 } from "@/lib/db/repositories/pos.repository";
 import { PosStation, PosShift } from "@/types/shop/pos";
@@ -72,6 +74,11 @@ export async function closeShiftAction(
   finalCashCounted: number
 ): Promise<PosShift> {
   const session = await requirePermission("pos:access");
+  const shift = await getShiftById(shiftId);
+  if (!shift) throw new Error("Turno não encontrado.");
+  if (shift.opened_by !== session.user.istid && !hasPermission(session.user, "pos:manage"))
+    throw new Error("Sem permissão para fechar este turno.");
+
   const cashCents = toCents(finalCashCounted);
   if (isNaN(cashCents) || cashCents < 0)
     throw new Error("O valor de caixa contado deve ser um valor positivo ou zero.");

@@ -6,7 +6,7 @@ import type {
 } from "@/types/shop/product";
 import { Order, OrderItem } from "@/types/shop/order";
 import { PaymentMethod } from "@/types/shop/payment";
-import { unitPriceMoney, lineTotalMoney, addMoney } from "@/utils/shop/moneyUtils";
+import { formatMoney, unitPriceMoney, lineTotalMoney, addMoney } from "@/utils/shop/moneyUtils";
 import type { Locale } from "@/i18n/i18n-config";
 
 /**
@@ -279,7 +279,7 @@ export function isProductDeadlinePassed(
   product?: { stock_type?: string; order_deadline?: string | null } | null,
   nowMs: number = Date.now()
 ): boolean {
-  if (!product?.order_deadline || product.stock_type !== "on_demand") return false;
+  if (!product?.order_deadline || product.stock_type === "limited") return false;
   return new Date(product.order_deadline).getTime() < nowMs;
 }
 
@@ -491,4 +491,28 @@ export async function discardCheckoutHold(orderNumber?: string | null): Promise<
   } catch {
     // ignore storage/network errors
   }
+}
+
+export function getProductPriceRange(product: Pick<Product, "price" | "variants">): {
+  min: number;
+  max: number;
+} {
+  const activeVariants = product.variants.filter((v) => v.active);
+  const prices =
+    activeVariants.length > 0
+      ? activeVariants.map((v) => unitPriceMoney(product.price, v.price_modifier))
+      : [unitPriceMoney(product.price)];
+  return { min: Math.min(...prices), max: Math.max(...prices) };
+}
+
+export function formatProductPriceRange(product: Pick<Product, "price" | "variants">): string {
+  const { min, max } = getProductPriceRange(product);
+  return min === max ? formatMoney(min) : `${formatMoney(min)} – ${formatMoney(max)}`;
+}
+
+export function filterVisibleShopProducts(products: Product[]): Product[] {
+  return products.filter(
+    (product) =>
+      !(product.product_type === "event_ticket" && getProductPriceRange(product).max <= 0)
+  );
 }

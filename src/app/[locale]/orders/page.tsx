@@ -58,6 +58,7 @@ async function OrdersManagementContent({ params, searchParams }: PageProps) {
         basePath={`/${locale}`}
         isArchive={isArchive}
         canEdit={canEditOrder}
+        canDeliver={canDeliver}
         canDelete={canDeleteOrder}
       />
       {selectedOrder && (

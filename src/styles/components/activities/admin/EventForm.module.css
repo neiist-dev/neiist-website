@@ -122,6 +122,15 @@
   cursor: pointer;
 }
 
+.toggleRowDisabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.ticketAction {
+  align-self: flex-start;
+}
+
 .customOptionsList {
   display: flex;
   flex-direction: column;
@@ -176,70 +185,6 @@
 .addOptionBtn {
   align-self: flex-start;
   margin-top: 0.25rem;
-}
-
-.chipContainer {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  padding: 0.35rem 0.6rem;
-  border-radius: 0.5rem;
-  background: var(--background-colour);
-  min-height: 2.2rem;
-  align-items: center;
-  width: 100%;
-  box-sizing: border-box;
-  transition:
-    border-color 0.2s,
-    box-shadow 0.2s;
-}
-
-.chipContainer:focus-within {
-  border-color: var(--primary-colour);
-  box-shadow: 0 0 0 1px var(--primary-colour);
-}
-
-.chip {
-  background: var(--background-colour);
-  color: var(--foreground-colour);
-  border-radius: 0.25rem;
-  padding: 0.15rem 0.45rem;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  font-size: 0.85rem;
-}
-
-.chipRemoveBtn {
-  background: none;
-  border: none;
-  cursor: pointer;
-  color: var(--light-foreground-colour);
-  font-size: 1rem;
-  padding: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  line-height: 1;
-}
-
-.chipRemoveBtn:hover {
-  color: #ef4444;
-}
-
-.chipInput {
-  flex: 1;
-  min-width: 6.25rem;
-  border: none;
-  background: transparent;
-  padding: 0.2rem;
-  outline: none;
-  font-size: 0.85rem;
-  color: var(--foreground-colour);
-}
-
-.chipInput::placeholder {
-  color: var(--light-foreground-colour);
 }
 
 @media (max-width: 768px) {

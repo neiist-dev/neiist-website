@@ -6,6 +6,7 @@ import {
   PaymentMethod,
 } from "@/types/shop/payment";
 import { Order, OrderSource, CreateOrderItemInput, CreateOrderInput } from "@/types/shop/order";
+import type { SignupFormResponses } from "@/types/events";
 import { Product } from "@/types/shop/product";
 import { User } from "@/types/user";
 import { handleApiError } from "@/utils/apiErrorUtils";
@@ -19,7 +20,7 @@ import {
 import { getShiftById, getActiveShiftForStation } from "@/lib/db/repositories/pos.repository";
 import { getCartIdOrderNumber, getCheckoutSession } from "@/lib/redis/sessions";
 import { canAccessCheckoutSession } from "@/lib/shop/checkout";
-import { validateProductRules } from "@/lib/shop/pricing";
+import { validateActivityTicketOrder, validateProductRules } from "@/lib/shop/pricing";
 import { withStock } from "@/lib/redis/holds";
 import {
   buildOrderPaymentInput,
@@ -64,6 +65,7 @@ interface OrderRequestBody {
   discount_code?: string;
   stock_override?: boolean;
   order_number?: string;
+  form_responses?: SignupFormResponses | null;
 }
 
 function parseOrderSource(value?: string): OrderSource {
@@ -264,12 +266,14 @@ async function handlePostOrderSideEffects(
   order: Order,
   paymentPayload: ReturnType<typeof buildOrderPaymentInput>,
   paymentMethod: PaymentMethod | undefined,
-  cartId?: string
+  cartId?: string,
+  formResponses?: SignupFormResponses | null
 ) {
   if (paymentPayload?.status === "successful") {
     await runPaidOrderSideEffects(order, {
       paymentReference: paymentPayload.reference ?? undefined,
       cartId,
+      formResponses,
     });
   } else {
     await runPendingOrderSideEffects(order, paymentMethod);
@@ -305,6 +309,12 @@ async function executeOrderCreation(params: {
   const customerPhone = typeof body.customer_phone === "string" ? body.customer_phone.trim() : "";
   const stockOverride = canOverride && body.stock_override === true;
 
+  if (isPos && (paymentMethod === "sumup-tpa" || paymentMethod === "mbway"))
+    throw new DatabaseError(
+      "Electronic payments are settled exclusively via provider confirmation.",
+      400
+    );
+
   if (orderSource === "pos" && typeof body.order_number === "string" && body.order_number.trim()) {
     const redisSession = await getCheckoutSession(body.order_number.trim());
     if (redisSession?.order_source === "pos") {
@@ -329,6 +339,21 @@ async function executeOrderCreation(params: {
     }
   }
 
+  const orderNumber =
+    isPos && typeof body.order_number === "string" && body.order_number.trim()
+      ? body.order_number.trim()
+      : await generateOrderNumber();
+
+  const ticketCheck = await validateActivityTicketOrder(
+    body.items || [],
+    productsMap,
+    null,
+    orderUserIstid ?? null,
+    stockOverride,
+    body.form_responses
+  );
+  if (!ticketCheck.ok) throw new DatabaseError(ticketCheck.error, ticketCheck.statusCode);
+
   const orderItemsInput: CreateOrderItemInput[] = (body.items || []).map((it) => ({
     product_id: it.product_id,
     variant_id: it.variant_id ?? null,
@@ -348,11 +373,6 @@ async function executeOrderCreation(params: {
         reference: body.payment?.reference ?? body.payment_reference,
       })
     : undefined;
-
-  const orderNumber =
-    isPos && typeof body.order_number === "string" && body.order_number.trim()
-      ? body.order_number.trim()
-      : await generateOrderNumber();
 
   const orderInput: CreateOrderInput = {
     order_number: orderNumber,
@@ -383,7 +403,8 @@ async function executeOrderCreation(params: {
     order,
     paymentPayload,
     paymentMethod,
-    isFastPos ? body.cart_id : undefined
+    isFastPos ? body.cart_id : undefined,
+    ticketCheck.formResponses
   );
 
   return order;

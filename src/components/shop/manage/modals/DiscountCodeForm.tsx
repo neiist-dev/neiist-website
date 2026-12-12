@@ -8,6 +8,7 @@ import {
   Alert,
   Button,
   ColorfulText,
+  ConfirmDialog,
   DateInput,
   Field,
   Heading,
@@ -22,7 +23,7 @@ import {
 import { Product } from "@/types/shop/product";
 import { User } from "@/types/user";
 import { DiscountType } from "@/types/shop/discountCode";
-import { createDiscountBulkAction } from "@/actions/shop/discounts";
+import { createDiscountAction } from "@/actions/shop/discounts";
 import EmailComposer from "@/components/general/EmailComposer";
 import {
   formatDiscountExpiryLabel,
@@ -41,6 +42,7 @@ interface DiscountCodeEditorProps {
 }
 
 type CreationDraft = {
+  customCode: string;
   selectedUserIstids: string[];
   externalEmails: string;
   discount_type: DiscountType;
@@ -60,6 +62,7 @@ const PREVIEW_RECIPIENT = {
 
 function emptyCreationDraft(dict: Dictionary["discount_codes"]["form"]): CreationDraft {
   return {
+    customCode: "",
     selectedUserIstids: [],
     externalEmails: "",
     discount_type: "percentage",
@@ -81,6 +84,10 @@ export default function DiscountCodeForm({
   const router = useRouter();
   const [creationDraft, setCreationDraft] = useState<CreationDraft>(() => emptyCreationDraft(dict));
   const [isCreating, setIsCreating] = useState(false);
+  const [confirmWarning, setConfirmWarning] = useState<"both" | "uses" | "users" | null>(null);
+
+  const hasRecipients =
+    creationDraft.selectedUserIstids.length > 0 || creationDraft.externalEmails.trim().length > 0;
 
   const userOptions = useMemo<MultiSelectOption[]>(
     () =>
@@ -128,7 +135,10 @@ export default function DiscountCodeForm({
         key: "istid",
         sampleValue: previewRecipient.istid || PREVIEW_RECIPIENT.istid,
       },
-      { key: "code", sampleValue: "K9X2A1" },
+      {
+        key: "code",
+        sampleValue: (!hasRecipients && creationDraft.customCode.trim().toUpperCase()) || "K9X2A1",
+      },
       {
         key: "discount",
         sampleValue: formatDiscountValueLabel(creationDraft.discount_type, numVal),
@@ -140,6 +150,8 @@ export default function DiscountCodeForm({
     ];
   }, [
     previewRecipient,
+    hasRecipients,
+    creationDraft.customCode,
     creationDraft.discount_type,
     creationDraft.discount_value,
     creationDraft.expiresAt,
@@ -213,9 +225,7 @@ export default function DiscountCodeForm({
     dict.preview_to,
   ]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
+  const parseFormValues = () => {
     const selectedUsers = creationDraft.selectedUserIstids
       .map((istid) => userByIstid.get(istid))
       .filter((user): user is User => Boolean(user))
@@ -237,33 +247,25 @@ export default function DiscountCodeForm({
 
     const recipients = [...selectedUsers, ...externalEmails];
     const discountValue = Number(creationDraft.discount_value);
-    const maxUses = Number(creationDraft.maxUses);
+    const maxUses = creationDraft.maxUses.trim() === "" ? null : Number(creationDraft.maxUses);
     const expiresAt = creationDraft.expiresAt ? creationDraft.expiresAt.toISOString() : undefined;
 
     const validProductIds = creationDraft.selectedProductIds.length
       ? creationDraft.selectedProductIds.map(Number).filter((id) => Number.isFinite(id))
       : null;
 
-    if (recipients.length === 0) {
-      Alert.error(dict.error_no_recipients);
-      return;
-    }
-    if (!Number.isFinite(discountValue) || discountValue < 0) {
-      Alert.error(dict.error_invalid_value);
-      return;
-    }
-    if (!Number.isInteger(maxUses) || maxUses <= 0) {
-      Alert.error(dict.error_invalid_max_uses);
-      return;
-    }
-    if (!creationDraft.emailSubject.trim() || !creationDraft.emailIntroLine.trim()) {
-      Alert.error(dict.error_missing_subject_or_body);
-      return;
-    }
+    return { recipients, discountValue, maxUses, expiresAt, validProductIds };
+  };
+
+  const executeSubmit = async () => {
+    const { recipients, discountValue, maxUses, expiresAt, validProductIds } = parseFormValues();
 
     setIsCreating(true);
     try {
-      const data = await createDiscountBulkAction({
+      const data = await createDiscountAction({
+        code: !hasRecipients
+          ? creationDraft.customCode.trim().toUpperCase() || undefined
+          : undefined,
         recipients,
         discount_type: creationDraft.discount_type,
         discount_value: discountValue,
@@ -271,14 +273,16 @@ export default function DiscountCodeForm({
         max_uses: maxUses,
         expires_at: expiresAt,
         active: true,
-        email_subject: creationDraft.emailSubject,
-        email_intro_line: creationDraft.emailIntroLine,
+        email_subject: hasRecipients ? creationDraft.emailSubject : undefined,
+        email_intro_line: hasRecipients ? creationDraft.emailIntroLine : undefined,
       });
 
       const generatedCodes = data.codes ?? [];
       const failedCount = data.failed_count ?? 0;
 
-      if (failedCount > 0) {
+      if (recipients.length === 0) {
+        Alert.success(dict.toast_created_success.replace("{code}", generatedCodes[0]?.code ?? ""));
+      } else if (failedCount > 0) {
         Alert.warning(
           dict.toast_generated_with_failures
             .replace("{count}", String(generatedCodes.length))
@@ -299,6 +303,45 @@ export default function DiscountCodeForm({
     }
   };
 
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const { recipients, discountValue, maxUses } = parseFormValues();
+    if (!Number.isFinite(discountValue) || discountValue < 0) {
+      Alert.error(dict.error_invalid_value);
+      return;
+    }
+
+    if (maxUses !== null && (!Number.isInteger(maxUses) || maxUses <= 0)) {
+      Alert.error(dict.error_invalid_max_uses);
+      return;
+    }
+
+    if (
+      recipients.length > 0 &&
+      (!creationDraft.emailSubject.trim() || !creationDraft.emailIntroLine.trim())
+    ) {
+      Alert.error(dict.error_missing_subject_or_body);
+      return;
+    }
+
+    if (recipients.length === 0 && maxUses === null) {
+      setConfirmWarning("both");
+      return;
+    }
+
+    if (maxUses === null) {
+      setConfirmWarning("uses");
+      return;
+    }
+
+    if (recipients.length === 0) {
+      setConfirmWarning("users");
+      return;
+    }
+
+    await executeSubmit();
+  };
+
   return (
     <main className={styles.container}>
       <form onSubmit={handleSubmit}>
@@ -312,7 +355,8 @@ export default function DiscountCodeForm({
           </Button>
           <ColorfulText as="h1" className={styles.title} text={dict.title} />
           <Button variant="primary" type="submit" loading={isCreating} disabled={isCreating}>
-            <FaPlus /> {isCreating ? dict.generating : dict.generate_btn}
+            <FaPlus />{" "}
+            {isCreating ? dict.generating : hasRecipients ? dict.generate_btn : dict.create_btn}
           </Button>
         </header>
 
@@ -350,6 +394,20 @@ export default function DiscountCodeForm({
                     }))
                   }
                   placeholder={dict.external_emails_placeholder}
+                />
+              </Field>
+
+              <Field label={dict.code_label}>
+                <Input
+                  value={creationDraft.customCode}
+                  onChange={(e) =>
+                    setCreationDraft((prev) => ({
+                      ...prev,
+                      customCode: e.target.value.toUpperCase(),
+                    }))
+                  }
+                  placeholder={dict.code_placeholder}
+                  disabled={hasRecipients}
                 />
               </Field>
 
@@ -402,7 +460,7 @@ export default function DiscountCodeForm({
                         maxUses: e.target.value,
                       }))
                     }
-                    placeholder="1"
+                    placeholder={dict.no_limit}
                   />
                 </Field>
 
@@ -459,6 +517,32 @@ export default function DiscountCodeForm({
           </div>
         </div>
       </form>
+
+      <ConfirmDialog
+        open={confirmWarning !== null}
+        title={
+          confirmWarning === "both"
+            ? dict.confirm_unlimited_public_title
+            : confirmWarning === "uses"
+              ? dict.confirm_unlimited_uses_title
+              : dict.confirm_unlimited_users_title
+        }
+        message={
+          confirmWarning === "both"
+            ? dict.confirm_unlimited_public_message
+            : confirmWarning === "uses"
+              ? dict.confirm_unlimited_uses_message
+              : dict.confirm_unlimited_users_message
+        }
+        confirmLabel={dict.confirm_unlimited_public_confirm}
+        cancelLabel={dict.cancel}
+        isDestructive={true}
+        onConfirm={() => {
+          setConfirmWarning(null);
+          void executeSubmit();
+        }}
+        onCancel={() => setConfirmWarning(null)}
+      />
     </main>
   );
 }

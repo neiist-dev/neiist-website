@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, KeyboardEvent } from "react";
+import React, { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import {
   Field,
@@ -11,14 +11,23 @@ import {
   Select,
   ToggleSwitch,
   Button,
+  Tooltip,
   Alert,
   ColorfulText,
 } from "@neiist/ui";
-import { FiEdit3, FiClock, FiHelpCircle, FiCheckSquare, FiTrash2 } from "react-icons/fi";
+import {
+  FiEdit3,
+  FiClock,
+  FiHelpCircle,
+  FiCheckSquare,
+  FiTrash2,
+  FiShoppingBag,
+} from "react-icons/fi";
 import { FaArrowLeft, FaPlus, FaSave } from "react-icons/fa";
 import { getEventIcon } from "@/components/activities/EventIcons";
 import { pt } from "date-fns/locale";
 import IconPicker from "./IconPicker";
+import VariantOptionsEditor from "@/components/shop/manage/product-form/VariantOptionsEditor";
 import { EVENT_TYPES } from "@/types/events";
 import type { Activity, SignupField } from "@/types/events";
 import { saveActivityAction } from "@/actions/activities";
@@ -63,67 +72,7 @@ interface EventFormProps {
   onBackAction?: () => void;
   dict: Dictionary["activities_management"];
   iconDict: Dictionary["activities"]["details"]["icon_picker"];
-}
-
-interface QuestionChipsInputProps {
-  options: string[];
-  onChange: (_newOptions: string[]) => void;
-  placeholder: string;
-  addMorePlaceholder: string;
-  removeAriaLabel: string;
-}
-
-function QuestionChipsInput({
-  options,
-  onChange,
-  placeholder,
-  addMorePlaceholder,
-  removeAriaLabel,
-}: QuestionChipsInputProps) {
-  const [inputValue, setInputValue] = useState("");
-
-  const addOption = (val: string) => {
-    const trimmed = val.trim();
-    if (!trimmed || options.includes(trimmed)) return;
-    onChange([...options, trimmed]);
-    setInputValue("");
-  };
-
-  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter" || e.key === ",") {
-      e.preventDefault();
-      addOption(inputValue);
-    } else if (e.key === "Backspace" && !inputValue && options.length > 0) {
-      onChange(options.slice(0, -1));
-    }
-  };
-
-  return (
-    <div className={styles.chipContainer}>
-      {options.map((opt) => (
-        <span key={opt} className={styles.chip}>
-          {opt}
-          <button
-            type="button"
-            className={styles.chipRemoveBtn}
-            onClick={() => onChange(options.filter((o) => o !== opt))}
-            aria-label={`${removeAriaLabel} ${opt}`}>
-            &times;
-          </button>
-        </span>
-      ))}
-      <input
-        className={styles.chipInput}
-        value={inputValue}
-        onChange={(e) => setInputValue(e.target.value)}
-        onKeyDown={handleKeyDown}
-        onBlur={() => {
-          if (inputValue.trim()) addOption(inputValue);
-        }}
-        placeholder={options.length === 0 ? placeholder : addMorePlaceholder}
-      />
-    </div>
-  );
+  locale?: string;
 }
 
 export default function EventForm({
@@ -133,6 +82,7 @@ export default function EventForm({
   onBackAction,
   dict,
   iconDict,
+  locale = "pt",
 }: EventFormProps) {
   const router = useRouter();
 
@@ -222,6 +172,11 @@ export default function EventForm({
       return;
     }
 
+    if (signupEnabled && type !== "Advent of Code" && !event?.ticketProductId) {
+      Alert.error(dict.form.ticket_product_required_error);
+      return;
+    }
+
     const isoStart = allDay
       ? formatIsoDateTime(startDate)
       : formatIsoDateTime(startDate, startTime);
@@ -270,6 +225,24 @@ export default function EventForm({
       setIsSubmitting(false);
     }
   };
+
+  const isAoc = type === "Advent of Code";
+  const canToggleSignup = isAoc || Boolean(event?.ticketProductId);
+  const signupToggleRow = (
+    <div
+      className={`${styles.toggleRow} ${!canToggleSignup ? styles.toggleRowDisabled : ""}`}
+      onClick={() => {
+        if (canToggleSignup) setSignupEnabled(!signupEnabled);
+      }}>
+      <ToggleSwitch
+        checked={signupEnabled}
+        onChange={setSignupEnabled}
+        disabled={!canToggleSignup}
+        aria-label={dict.form.signup_enabled_label}
+      />
+      <span className={styles.toggleLabel}>{dict.form.signup_enabled_label}</span>
+    </div>
+  );
 
   return (
     <form onSubmit={handleSubmit} className={styles.container}>
@@ -341,7 +314,7 @@ export default function EventForm({
             )}
           </div>
 
-          <Field label={dict.form.title_label}>
+          <Field label={dict.form.title_label} required>
             <Input
               id="title"
               name="title"
@@ -408,7 +381,7 @@ export default function EventForm({
               <span className={styles.toggleLabel}>{dict.form.all_day_label}</span>
             </div>
 
-            <Field label={dict.form.start_label}>
+            <Field label={dict.form.start_label} required>
               <div className={styles.dateTimeRow}>
                 <DateInput
                   value={startDate}
@@ -428,7 +401,7 @@ export default function EventForm({
               </div>
             </Field>
 
-            <Field label={dict.form.end_label}>
+            <Field label={dict.form.end_label} required>
               <div className={styles.dateTimeRow}>
                 <DateInput
                   value={endDate}
@@ -454,16 +427,43 @@ export default function EventForm({
             <span>{dict.form.section_signups}</span>
           </div>
 
-          <div className={styles.toggleRow} onClick={() => setSignupEnabled(!signupEnabled)}>
-            <ToggleSwitch
-              checked={signupEnabled}
-              onChange={setSignupEnabled}
-              aria-label={dict.form.signup_enabled_label}
-            />
-            <span className={styles.toggleLabel}>{dict.form.signup_enabled_label}</span>
-          </div>
+          {canToggleSignup ? (
+            signupToggleRow
+          ) : (
+            <Tooltip content={dict.form.ticket_product_required_hint}>{signupToggleRow}</Tooltip>
+          )}
 
-          {signupEnabled && (
+          {!isAoc && event?.ticketProductId && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className={styles.ticketAction}
+              onClick={() => router.push(`/${locale}/shop/manage/${event.ticketProductId}/edit`)}>
+              <FiShoppingBag size={14} /> {dict.form.edit_ticket_button}
+            </Button>
+          )}
+
+          {!isAoc && !event?.ticketProductId && isEdit && event?.id && (
+            <Tooltip content={dict.form.ticket_product_required_hint}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const returnTo = encodeURIComponent(
+                    `/${locale}/activities/manage/${event.id}/edit`
+                  );
+                  router.push(
+                    `/${locale}/shop/manage/new?eventId=${event.id}&returnTo=${returnTo}`
+                  );
+                }}>
+                <FiShoppingBag size={14} /> {dict.form.create_ticket_button}
+              </Button>
+            </Tooltip>
+          )}
+
+          {signupEnabled && canToggleSignup && (
             <>
               <Field label={dict.form.signup_deadline_label}>
                 <div className={styles.dateTimeRow}>
@@ -542,12 +542,14 @@ export default function EventForm({
 
                 {field.type === "select" && (
                   <Field label={dict.form.field_options}>
-                    <QuestionChipsInput
-                      options={field.options || []}
-                      onChange={(newOpts) => handleUpdateQuestion(idx, { options: newOpts })}
+                    <VariantOptionsEditor
+                      value={field.options || []}
+                      onChange={(tags) =>
+                        handleUpdateQuestion(idx, {
+                          options: tags.map((t) => (typeof t === "string" ? t : t.name)),
+                        })
+                      }
                       placeholder={dict.form.chips_placeholder}
-                      addMorePlaceholder={dict.form.chips_add_more}
-                      removeAriaLabel={dict.form.chips_remove_aria}
                     />
                   </Field>
                 )}

@@ -18,6 +18,7 @@ async function NewEventContent({ params }: { params: LocaleParams }) {
       backHref={`/${locale}/activities/manage`}
       dict={dict.activities_management}
       iconDict={dict.activities.details.icon_picker}
+      locale={locale}
     />
   );
 }

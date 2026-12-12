@@ -5,6 +5,7 @@ import { FaPlus, FaTrash, FaLayerGroup } from "react-icons/fa";
 import { Input, ToggleSwitch } from "@neiist/ui";
 import VariantOptionsEditor from "./VariantOptionsEditor";
 import { isColorKey, joinNameHex, splitNameHex } from "@/utils/shop/shopUtils";
+import { unitPriceMoney } from "@/utils/shop/moneyUtils";
 import { ItemCard } from "./ItemCard";
 import { ImageGrid } from "./ImageGrid";
 import {
@@ -239,7 +240,7 @@ export function VariantsSection({
                       hex={g.hex}
                       meta={
                         slot.price_modifier
-                          ? `${(basePrice + slot.price_modifier).toFixed(2)}€`
+                          ? `${unitPriceMoney(basePrice, slot.price_modifier).toFixed(2)}€`
                           : null
                       }
                       badge={slotImages(slot).length}>
@@ -305,7 +306,7 @@ export function VariantsSection({
                     badge={imgs.length}
                     meta={
                       v.price_modifier || v.stock_quantity
-                        ? `${v.price_modifier ? (basePrice + v.price_modifier).toFixed(2) + "€ " : ""}${v.stock_quantity ? v.stock_quantity + "un" : ""}`
+                        ? `${v.price_modifier ? unitPriceMoney(basePrice, v.price_modifier).toFixed(2) + "€ " : ""}${v.stock_quantity ? v.stock_quantity + "un" : ""}`
                         : null
                     }>
                     <div className={styles.row}>

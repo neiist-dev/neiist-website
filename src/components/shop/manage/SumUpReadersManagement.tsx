@@ -72,7 +72,11 @@ export default function SumUpReadersManagement({ dict }: SumUpReadersManagementP
         const res = await fetch("/api/shop/sumup/readers");
         const data = await res.json();
         if (!res.ok) throw new Error(data?.error || dict.fetch_error);
-        setReaders(data.readers || []);
+        setReaders(
+          (Array.isArray(data.readers) ? data.readers : []).filter(
+            (r: SumUpReader) => r.status !== "app"
+          )
+        );
       } catch (error) {
         Alert.error((error as Error).message);
       } finally {

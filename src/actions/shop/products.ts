@@ -12,6 +12,8 @@ import {
   getProductNoCache,
   setProductSalesEnabled,
 } from "@/lib/db/repositories/shop.repository";
+import { getActivityByIdNoCache } from "@/lib/db/repositories/event.repository";
+import { deriveTicketStockFromActivity } from "@/lib/shop/pricing";
 import { Product, ProductVariantInput, StockChangeInput } from "@/types/shop/product";
 
 export interface SaveProductInput {
@@ -31,14 +33,6 @@ export interface SaveProductInput {
   event_id?: string | null;
   event_hook?: string | null;
   images?: string[];
-  group_image_uploads?: Record<
-    string,
-    {
-      existing: string[];
-      price_modifier: number;
-      stock_quantity: number;
-    }
-  >;
   variants?: ProductVariantInput[];
   variantsToDelete?: number[];
 }
@@ -46,14 +40,26 @@ export interface SaveProductInput {
 function revalidateProductCaches(id: number): void {
   revalidateTag("products", "max");
   revalidateTag(`product-${id}`, "max");
+  revalidateTag("activities", "max");
   revalidatePath("/[locale]/shop", "page");
   revalidatePath("/[locale]/shop/manage", "page");
   revalidatePath("/[locale]/shop/[id]", "page");
   revalidatePath("/[locale]/dinner", "page");
+  revalidatePath("/[locale]/activities", "page");
+  revalidatePath("/[locale]/activities/manage", "page");
+  revalidatePath("/[locale]/activities/manage/[id]/edit", "page");
 }
 
 export async function createProductAction(data: SaveProductInput): Promise<Product> {
   await requirePermission("shop:write");
+
+  const productType = data.product_type ?? "merchandise";
+  const linkedActivity =
+    productType === "event_ticket" && data.event_id
+      ? await getActivityByIdNoCache(data.event_id)
+      : null;
+  const syncedStock = linkedActivity ? deriveTicketStockFromActivity(linkedActivity) : null;
+  const hasVariants = Array.isArray(data.variants) && data.variants.length > 0;
 
   const newProduct = await addProduct({
     name: data.name,
@@ -61,14 +67,15 @@ export async function createProductAction(data: SaveProductInput): Promise<Produ
     price: data.price,
     images: data.images || [],
     category: data.category,
-    stock_type: data.stock_type,
-    stock_quantity: data.stock_quantity ?? null,
+    stock_type: syncedStock ? syncedStock.stock_type : data.stock_type,
+    stock_quantity:
+      syncedStock && !hasVariants ? syncedStock.stock_quantity : (data.stock_quantity ?? null),
     order_start: data.order_start ?? null,
-    order_deadline: data.order_deadline ?? null,
+    order_deadline: syncedStock ? syncedStock.order_deadline : (data.order_deadline ?? null),
     estimated_delivery: data.estimated_delivery ?? null,
     size_guide: data.size_guide ?? null,
     active: true,
-    product_type: data.product_type ?? "merchandise",
+    product_type: productType,
     channels:
       Array.isArray(data.channels) && data.channels.length > 0 ? data.channels : ["web", "pos"],
     event_id: data.event_id || null,
@@ -77,38 +84,7 @@ export async function createProductAction(data: SaveProductInput): Promise<Produ
 
   if (!newProduct) throw new Error("Falha ao criar artigo na base de dados");
 
-  const groupImagePaths: Record<string, string[]> = {};
-  for (const [key, group] of Object.entries(data.group_image_uploads ?? {})) {
-    groupImagePaths[key] = group?.existing || [];
-  }
-
-  if (Array.isArray(data.variants) && data.variants.length > 0) {
-    const processedVariants = [];
-    for (const variant of data.variants) {
-      let variantImages: string[] = variant.images || [];
-
-      if (variantImages.length === 0) {
-        for (const [optType, optVal] of Object.entries(variant.options || {})) {
-          const key = `${optType}::${optVal}`;
-          if (groupImagePaths[key]?.length > 0) {
-            variantImages = groupImagePaths[key];
-            break;
-          }
-        }
-      }
-
-      processedVariants.push({
-        sku: variant.sku ?? null,
-        images: variantImages,
-        price_modifier: variant.price_modifier ?? 0,
-        stock_quantity: variant.stock_quantity ?? null,
-        active: variant.active ?? true,
-        options: variant.options ?? {},
-      });
-    }
-
-    await syncProductVariants(newProduct.id, processedVariants);
-  }
+  if (hasVariants) await syncProductVariants(newProduct.id, data.variants);
 
   revalidateProductCaches(newProduct.id);
 
@@ -119,19 +95,30 @@ export async function createProductAction(data: SaveProductInput): Promise<Produ
 export async function updateProductAction(id: number, data: SaveProductInput): Promise<Product> {
   await requirePermission("shop:write");
 
+  const existing = await getProductNoCache(id);
+  const productType = data.product_type ?? existing?.product_type ?? "merchandise";
+  const linkedActivity =
+    productType === "event_ticket" && data.event_id
+      ? await getActivityByIdNoCache(data.event_id)
+      : null;
+  const syncedStock = linkedActivity ? deriveTicketStockFromActivity(linkedActivity) : null;
+  const hasVariants =
+    (Array.isArray(data.variants) && data.variants.length > 0) ||
+    Boolean(existing?.variants?.length);
+
   const updated = await updateProduct(id, {
     name: data.name,
     description: data.description,
     price: data.price,
     images: data.images || [],
     category: data.category,
-    stock_type: data.stock_type,
-    stock_quantity: data.stock_quantity,
+    stock_type: syncedStock ? syncedStock.stock_type : data.stock_type,
+    stock_quantity: syncedStock && !hasVariants ? syncedStock.stock_quantity : data.stock_quantity,
     order_start: data.order_start,
-    order_deadline: data.order_deadline,
+    order_deadline: syncedStock ? syncedStock.order_deadline : data.order_deadline,
     estimated_delivery: data.estimated_delivery,
     size_guide: data.size_guide,
-    active: data.active ?? true,
+    active: data.active ?? existing?.active ?? true,
     product_type: data.product_type,
     channels: data.channels,
     event_id: data.event_id || null,

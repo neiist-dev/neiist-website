@@ -499,7 +499,8 @@ export default function CheckinScanner({ event, dict, basePath }: CheckinScanner
                           size="sm"
                           variant="ghost"
                           color="danger"
-                          onClick={() => handleUndoCheckin(item.ticket_code || item.istid)}>
+                          disabled={!item.ticket_code}
+                          onClick={() => item.ticket_code && handleUndoCheckin(item.ticket_code)}>
                           {dict.undo}
                         </Button>
                       </Table.Cell>

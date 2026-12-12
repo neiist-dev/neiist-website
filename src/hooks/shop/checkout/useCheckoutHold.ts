@@ -59,6 +59,7 @@ export function useCheckoutHold({
   cart,
   cartLoaded,
   isCompleted,
+  pauseExpiry,
   expiredMessage,
   reserveErrorMessage,
   basePath,
@@ -66,6 +67,7 @@ export function useCheckoutHold({
   cart: CartItem[];
   cartLoaded: boolean;
   isCompleted: boolean;
+  pauseExpiry: boolean;
   expiredMessage: string;
   reserveErrorMessage: string;
   basePath?: string;
@@ -181,7 +183,7 @@ export function useCheckoutHold({
   ]);
 
   useEffect(() => {
-    if (!hold || isCompleted) return;
+    if (!hold || isCompleted || pauseExpiry) return;
     const tick = () => {
       const left = getSecondsLeft(hold.expiresAt);
       setRemainingSeconds(left);
@@ -190,7 +192,7 @@ export function useCheckoutHold({
     tick();
     const id = setInterval(tick, 1000);
     return () => clearInterval(id);
-  }, [hold, isCompleted, expireAndRedirect]);
+  }, [hold, isCompleted, pauseExpiry, expireAndRedirect]);
 
   const syncSession = useCallback(
     (fields: Record<string, unknown>) => {

@@ -6,6 +6,7 @@ import { hasPermission } from "@/lib/security/permissions";
 import {
   getAllOrders,
   getOrderByNumber,
+  getOrderByNumberNoCache,
   setOrderItemStatus,
   setOrderItemsStatusBatch,
   cancelOrder,
@@ -33,7 +34,11 @@ import {
   getStatusLabel,
   isTicketOrder,
 } from "@/utils/shop/orderStatusUtils";
-import { computeReservationExpiryMs, finalizePaidOrders } from "@/lib/shop/orders";
+import {
+  computeReservationExpiryMs,
+  finalizePaidOrders,
+  sendTicketCancelledEmails,
+} from "@/lib/shop/orders";
 import { defaultLocale, isValidLocale } from "@/i18n/i18n-config";
 import { getDictionary } from "@/i18n/dictionaries";
 
@@ -85,8 +90,12 @@ export async function setOrderStatusAction(
     throw new Error("Forbidden: orders:write required");
   }
 
-  const itemIds = order.items.map((i) => i.id).filter((id): id is number => typeof id === "number");
-  if (itemIds.length > 0) await setOrderItemsStatusBatch(itemIds, nextStatus, user.istid);
+  const itemIds = order.items
+    .filter((i) => i.status !== "cancelled" && i.status !== "delivered")
+    .map((i) => i.id)
+    .filter((id): id is number => typeof id === "number");
+  if (itemIds.length > 0)
+    await setOrderItemsStatusBatch(itemIds, nextStatus, user.istid, canOverride);
 
   const updated = await getOrderByNumber(order.order_number);
   if (!updated) throw new Error("Failed to update order status");
@@ -208,8 +217,11 @@ export async function cancelOrderAction(orderNumber: string): Promise<boolean> {
   if (order.status === "delivered") throw new Error("Cannot cancel a delivered order");
 
   const isOwner = order.user_istid === user.istid;
+  const isFreeTicket = isTicketOrder(order) && order.total_amount === 0 && order.status === "paid";
+  const isOwnerFreeTicket = isOwner && isFreeTicket;
+
   if (order.status !== "pending") {
-    if (!canDelete)
+    if (!canDelete && !isOwnerFreeTicket)
       throw new Error("Forbidden: orders:delete required to cancel a non-pending order");
   } else {
     if (!canWrite && !canDelete && !canPos && !isOwner)
@@ -217,6 +229,7 @@ export async function cancelOrderAction(orderNumber: string): Promise<boolean> {
   }
 
   await cancelOrder(orderNumber, user.istid);
+  if (isFreeTicket) sendTicketCancelledEmails(order);
   revalidateTag("orders", "max");
   revalidateTag(`order-${orderNumber}`, "max");
   revalidateTag("activities", "max");
@@ -243,7 +256,13 @@ export async function setOrderItemStatusAction(
     if (!canWrite) throw new Error("Forbidden: orders:write required");
   }
 
-  const updatedOrder = await setOrderItemStatus(orderItemId, status, session.user.istid);
+  const canOverride = hasPermission(session.user, "orders:override");
+  const updatedOrder = await setOrderItemStatus(
+    orderItemId,
+    status,
+    session.user.istid,
+    canOverride
+  );
   revalidateTag("orders", "max");
   if (updatedOrder?.order_number) revalidateTag(`order-${updatedOrder.order_number}`, "max");
 
@@ -258,7 +277,20 @@ export async function batchSetOrderItemsStatusAction(
   orderNumber: string,
   deliveredItemIds: number[]
 ): Promise<{ success: boolean; count: number }> {
-  const session = await requirePermission("orders:deliver");
+  const session = await requireUser();
+  const canDeliver = hasPermission(session.user, "orders:deliver");
+  const canWrite = hasPermission(session.user, "orders:write");
+  if (!canDeliver && !canWrite)
+    throw new Error("Forbidden: orders:deliver or orders:write required");
+
+  const order = await getOrderByNumberNoCache(orderNumber);
+  if (!order) throw new Error("Order not found");
+
+  const validIds = new Set(
+    order.items.map((i) => i.id).filter((id): id is number => typeof id === "number")
+  );
+  if (deliveredItemIds.some((id) => !validIds.has(id)))
+    throw new Error("Invalid order item ID for this order");
 
   await setOrderItemsStatusBatch(deliveredItemIds, "delivered", session.user.istid);
   revalidateTag("orders", "max");
@@ -426,6 +458,12 @@ export async function settlePosOrdersBatchAction(payload: {
 
   if (!isPaymentMethodAllowedForChannel("pos", payload.paymentMethod))
     throw new Error("Invalid payment method for POS");
+
+  if (payload.paymentMethod === "other" && !hasPermission(session.user, "orders:override"))
+    throw new Error("Forbidden: orders:override required for 'other' payment method");
+
+  if (payload.paymentMethod === "sumup-tpa" || payload.paymentMethod === "mbway")
+    throw new Error("Electronic payments are settled exclusively via provider confirmation");
 
   const result = await finalizePaidOrders({
     orderNumbers: payload.orderNumbers,

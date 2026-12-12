@@ -1,6 +1,6 @@
 import { escapeHtml, renderBaseEmailLayout } from "@/lib/email/baseEmail";
-import type { SignupField } from "@/types/events";
-import { resolveFormResponses } from "@/utils/exportUtils";
+import type { SignupField, SignupFormResponses } from "@/types/events";
+import { resolveFormResponses } from "@/utils/calendarUtils";
 
 export function getEventTicketEmailTemplate(data: {
   eventTitle: string;
@@ -10,7 +10,7 @@ export function getEventTicketEmailTemplate(data: {
   ticketCode: string;
   attendeeName: string;
   orderNumber?: string | null;
-  formResponses?: Record<string, unknown> | null;
+  formResponses?: SignupFormResponses | null;
   signupFields?: SignupField[] | null;
   ticketUrl?: string;
   qrCodeDataUri?: string;

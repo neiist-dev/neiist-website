@@ -100,7 +100,15 @@ export default function ProductDetail({ product, dict, basePath }: ProductDetail
       return;
     }
 
-    cart.push({ product, variantId: selectedVariant?.id, quantity: qty });
+    const existingItem = cart.find(
+      (item) =>
+        item.product.id === product.id && (item.variantId ?? null) === (selectedVariant?.id ?? null)
+    );
+    if (existingItem) {
+      existingItem.quantity += qty;
+    } else {
+      cart.push({ product, variantId: selectedVariant?.id, quantity: qty });
+    }
     localStorage.setItem("cart", JSON.stringify(cart));
     window.dispatchEvent(new Event("cartUpdated"));
     router.push(`${basePath || ""}/shop`);
@@ -250,7 +258,9 @@ export default function ProductDetail({ product, dict, basePath }: ProductDetail
                   : isDeadlineExpired
                     ? dict.buttons.unavailable
                     : isEventTicket
-                      ? dict.buttons.buy_now
+                      ? price <= 0
+                        ? dict.buttons.register
+                        : dict.buttons.buy_now
                       : dict.buttons.add_to_cart}
               </button>
             </div>

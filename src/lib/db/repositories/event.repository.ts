@@ -3,6 +3,7 @@ import {
   DbActivity,
   Ticket,
   CheckinResult,
+  SignupFormResponses,
   mapDbRowToActivity,
   mapDbRowToTicket,
 } from "@/types/events";
@@ -126,19 +127,12 @@ export const signUpToEventNoCache = async (
   eventId: string,
   istid: string,
   orderNumber?: string,
-  formResponses?: Record<string, unknown>,
-  qrSignature?: string
-): Promise<{ ticket_code: string; qr_signature: string | null }> => {
-  const { rows } = await db_query<{
-    ticket_code: string;
-    qr_signature: string | null;
-  }>("SELECT * FROM neiist.sign_up_to_activity($1, $2, $3, $4, $5)", [
-    eventId,
-    istid,
-    orderNumber ?? null,
-    formResponses ? JSON.stringify(formResponses) : null,
-    qrSignature ?? null,
-  ]);
+  formResponses?: SignupFormResponses
+): Promise<{ ticket_code: string }> => {
+  const { rows } = await db_query<{ ticket_code: string }>(
+    "SELECT * FROM neiist.sign_up_to_activity($1, $2, $3, $4)",
+    [eventId, istid, orderNumber ?? null, formResponses ? JSON.stringify(formResponses) : null]
+  );
   return rows[0];
 };
 
@@ -146,35 +140,17 @@ export const signUpToEvent = async (
   eventId: string,
   istid: string,
   orderNumber?: string,
-  formResponses?: Record<string, unknown>,
-  qrSignature?: string
-): Promise<{ ticket_code: string; qr_signature: string | null }> => {
-  const result = await signUpToEventNoCache(
-    eventId,
-    istid,
-    orderNumber,
-    formResponses,
-    qrSignature
-  );
+  formResponses?: SignupFormResponses
+): Promise<{ ticket_code: string }> => {
+  const result = await signUpToEventNoCache(eventId, istid, orderNumber, formResponses);
   revalidateTag("activities", "max");
   return result;
 };
 
-export const removeSignUpFromEvent = async (eventId: string, istid: string): Promise<boolean> => {
-  const { rows } = await db_query<{ remove_sign_up_from_activity: boolean }>(
-    "SELECT neiist.remove_sign_up_from_activity($1, $2)",
-    [eventId, istid]
-  );
-  const removed = Boolean(rows[0]?.remove_sign_up_from_activity);
-  if (removed) revalidateTag("activities", "max");
-  return removed;
-};
-
 export const getEventAttendanceRoster = async (eventId: string): Promise<Ticket[]> => {
-  const { rows } = await db_query<Ticket>(
-    `SELECT *, (order_number IS NOT NULL) AS is_paid FROM neiist.get_activity_roster($1)`,
-    [eventId]
-  );
+  const { rows } = await db_query<Ticket>(`SELECT * FROM neiist.get_activity_roster($1)`, [
+    eventId,
+  ]);
   return rows.map(mapDbRowToTicket);
 };
 
@@ -235,7 +211,7 @@ export const markEventAttendance = async (
     attendee_istid: string;
     ticket_code: string;
     order_number: string | null;
-    form_responses: Record<string, unknown> | null;
+    form_responses: SignupFormResponses | null;
     checked_in_at: Date;
     checked_in_by: string;
     checked_in_by_name: string;
@@ -296,10 +272,20 @@ export const markEventAttendanceBatch = async (
     const raw = item.ticketCodeOrIstid?.trim();
     if (!raw) continue;
 
-    const checkedInAtIso =
-      item.checkedInAt !== undefined && item.checkedInAt !== null
-        ? new Date(item.checkedInAt).toISOString()
-        : null;
+    let checkedInAtIso: string | null = null;
+    if (item.checkedInAt !== undefined && item.checkedInAt !== null) {
+      const parsedDate = new Date(item.checkedInAt);
+      if (Number.isNaN(parsedDate.getTime())) {
+        results.push({
+          ticketCodeOrIstid: raw,
+          success: false,
+          alreadyCheckedIn: false,
+          error: "Invalid checkedInAt timestamp",
+        });
+        continue;
+      }
+      checkedInAtIso = parsedDate.toISOString();
+    }
 
     const { rows } = await db_query<{
       ticket_input: string;

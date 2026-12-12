@@ -120,9 +120,6 @@ export default function PosPaymentModal({
   const [selectedReaderId, setSelectedReaderId] = useState<string>("");
   const [tpaState, setTpaState] = useState<"idle" | "waiting" | "success" | "error">("idle");
   const [tpaStatusText, setTpaStatusText] = useState("");
-  const [tpaSettlement, setTpaSettlement] = useState<{
-    reference: string;
-  } | null>(null);
   const sumUpEventSourceRef = useRef<EventSource | null>(null);
 
   const [activeOrderNumber, setActiveOrderNumber] = useState<string | null>(orderNumber || null);
@@ -140,6 +137,7 @@ export default function PosPaymentModal({
   const handlePaymentCompleted = useCallback(
     (result: PosPaymentResult | void) => {
       if (mode === "fast" || !result) {
+        onFinish?.();
         onClose();
         return;
       }
@@ -148,14 +146,13 @@ export default function PosPaymentModal({
       setIsReservation(Boolean(result.isReservation));
       setStep("success");
     },
-    [mode, onClose]
+    [mode, onFinish, onClose]
   );
 
   const {
     state: mbwayState,
     setState: setMbwayState,
     statusText: mbwayStatusText,
-    setStatusText: setMbwayStatusText,
     timeLeft: mbwayTimeLeft,
     startPayment: startMbWayPayment,
     cancel: cancelMbWayPayment,
@@ -163,23 +160,13 @@ export default function PosPaymentModal({
     closeSse: closeMbWaySse,
   } = useMbWayPayment({
     messages: paymentsDict.mbway,
-    onPaid: async (data) => {
+    onPaid: (data) => {
       Alert.success(dict.mbway_paid_toast);
-      setStep("processing");
-      try {
-        const result = await onConfirm({
-          method: "mbway",
-          paymentStatus: "successful",
-          reference: data.requestId || undefined,
-          orderNumber: data.orderNumber,
-        });
-        handlePaymentCompleted(result);
-      } catch {
-        setStep("payment");
-        setMbwayState("error");
-        setMbwayStatusText(dict.mbway_finalize_error);
-        setIsSubmitting(false);
-      }
+      setIsSubmitting(false);
+      handlePaymentCompleted({
+        orderNumber: data.orderNumber || activeOrderNumber || "",
+        isReservation: false,
+      });
     },
     onDeclined: () => {
       setIsSubmitting(false);
@@ -217,7 +204,6 @@ export default function PosPaymentModal({
       setIsSubmitting(false);
       setTpaState("idle");
       setTpaStatusText("");
-      setTpaSettlement(null);
       resetMbWayPayment();
       setOtherReference("");
       setActiveOrderNumber(orderNumber || null);
@@ -303,7 +289,7 @@ export default function PosPaymentModal({
       campus: campus || undefined,
       notes: notes || undefined,
       cart_id: cartId || undefined,
-      stock_override: canOverride || undefined,
+      stock_override: undefined,
     }),
     [
       mode,
@@ -319,7 +305,6 @@ export default function PosPaymentModal({
       campus,
       notes,
       cartId,
-      canOverride,
     ]
   );
 
@@ -373,40 +358,25 @@ export default function PosPaymentModal({
       const es = new EventSource(sseUrl);
       sumUpEventSourceRef.current = es;
 
-      es.addEventListener("paid", async (event: MessageEvent) => {
+      es.addEventListener("paid", (event: MessageEvent) => {
         closeSumUpSse();
         setTpaState("success");
         setTpaStatusText(dict.tpa_paid);
         Alert.success(dict.tpa_paid_toast);
+        setIsSubmitting(false);
 
-        let reference = clientTxId;
         let eventOrderNumber = resolvedOrderNumber;
         try {
           const parsed = JSON.parse(event.data);
-          reference = parsed.id || clientTxId;
           if (typeof parsed.orderNumber === "string") eventOrderNumber = parsed.orderNumber;
         } catch {
           // ignore
         }
 
-        setTpaSettlement({ reference });
-        setStep("processing");
-
-        try {
-          const result = await onConfirm({
-            method: "sumup-tpa",
-            paymentStatus: "successful",
-            reference,
-            orderNumber: eventOrderNumber || undefined,
-          });
-          setTpaSettlement(null);
-          handlePaymentCompleted(result);
-        } catch {
-          setStep("payment");
-          setTpaState("error");
-          setTpaStatusText(dict.tpa_register_failed);
-          setIsSubmitting(false);
-        }
+        handlePaymentCompleted({
+          orderNumber: eventOrderNumber || "",
+          isReservation: false,
+        });
       });
 
       es.addEventListener("failed", () => {
@@ -424,27 +394,6 @@ export default function PosPaymentModal({
       closeSumUpSse();
       setTpaState("error");
       setTpaStatusText(msg);
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleRetryTpaSettlement = async () => {
-    if (!tpaSettlement) return;
-    setIsSubmitting(true);
-    setStep("processing");
-    try {
-      const result = await onConfirm({
-        method: "sumup-tpa",
-        paymentStatus: "successful",
-        reference: tpaSettlement.reference,
-        orderNumber: activeOrderNumber || undefined,
-      });
-      setTpaSettlement(null);
-      handlePaymentCompleted(result);
-    } catch {
-      setStep("payment");
-      setTpaState("error");
-      setTpaStatusText(dict.tpa_retry_failed);
       setIsSubmitting(false);
     }
   };
@@ -474,7 +423,7 @@ export default function PosPaymentModal({
         campus,
         notes,
         cartId,
-        stockOverride: canOverride,
+        stockOverride: false,
       });
 
       if (res?.orderNumber) {
@@ -542,7 +491,7 @@ export default function PosPaymentModal({
   };
 
   const handleModalClose = () => {
-    if (tpaState === "waiting" || mbwayState === "waiting" || Boolean(tpaSettlement)) {
+    if (tpaState === "waiting" || mbwayState === "waiting") {
       setStep("confirm_exit");
       return;
     }
@@ -551,17 +500,20 @@ export default function PosPaymentModal({
 
   useEffect(() => {
     if (!open || holdRemainingSeconds === null || holdRemainingSeconds > 0) return;
-    if (step === "processing" || step === "success" || Boolean(tpaSettlement)) return;
-    if (tpaState === "waiting") cancelTpaCheckout();
-    else closeSumUpSse();
-    if (mbwayState === "waiting") cancelMbWayPayment();
-    else closeMbWaySse();
+    if (
+      step === "processing" ||
+      step === "success" ||
+      tpaState === "waiting" ||
+      mbwayState === "waiting"
+    )
+      return;
+    closeSumUpSse();
+    closeMbWaySse();
     onHoldExpired?.();
   }, [
     open,
     holdRemainingSeconds,
     step,
-    tpaSettlement,
     tpaState,
     mbwayState,
     cancelTpaCheckout,
@@ -846,7 +798,7 @@ export default function PosPaymentModal({
               {selectedMethod === "sumup-tpa" && tpaState === "error" && (
                 <Button
                   variant="primary"
-                  onClick={tpaSettlement ? handleRetryTpaSettlement : () => setTpaState("idle")}
+                  onClick={() => setTpaState("idle")}
                   disabled={isSubmitting}>
                   {dict.tpa_retry}
                 </Button>

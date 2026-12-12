@@ -171,7 +171,6 @@ CREATE TYPE neiist.activity_ticket_record AS (
   event_all_day BOOLEAN,
   event_custom_icon TEXT,
   ticket_code TEXT,
-  qr_signature TEXT,
   order_number TEXT,
   is_paid BOOLEAN,
   form_responses JSONB,
@@ -482,7 +481,10 @@ CREATE TABLE neiist.discount_codes (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   CONSTRAINT chk_discount_codes_max_uses CHECK (max_uses IS NULL OR max_uses > 0),
-  CONSTRAINT chk_discount_codes_current_uses CHECK (current_uses >= 0)
+  CONSTRAINT chk_discount_codes_current_uses CHECK (current_uses >= 0),
+  CONSTRAINT chk_discount_codes_pct_cap CHECK (
+    discount_type <> 'percentage'::neiist.discount_type_enum OR discount_value <= 100
+  )
 );
 
 -- PRODUCTS
@@ -579,6 +581,10 @@ CREATE UNIQUE INDEX idx_pos_shifts_user_single_open
 ON neiist.pos_shifts(opened_by) 
 WHERE status = 'open';
 
+CREATE UNIQUE INDEX idx_pos_shifts_station_single_open
+ON neiist.pos_shifts(station_id)
+WHERE status = 'open';
+
 -- CAMPUS SCHEDULE SLOTS
 CREATE TABLE neiist.campus_schedule_slots (
   id SERIAL PRIMARY KEY,
@@ -637,7 +643,6 @@ CREATE TABLE neiist.activities_sign_up (
   user_istid VARCHAR(10) NOT NULL REFERENCES neiist.users(istid),
   order_number TEXT REFERENCES neiist.orders(order_number) ON UPDATE CASCADE ON DELETE SET NULL,
   ticket_code TEXT UNIQUE,
-  qr_signature TEXT,
   form_responses JSONB DEFAULT NULL,
   checked_in_at TIMESTAMPTZ DEFAULT NULL,
   checked_in_by VARCHAR(10) REFERENCES neiist.users(istid) ON DELETE SET NULL,
@@ -688,6 +693,12 @@ CREATE TABLE neiist.payments (
     method <> 'other'::neiist.payment_method_enum OR NULLIF(BTRIM(reference), '') IS NOT NULL
   )
 );
+
+CREATE UNIQUE INDEX idx_payments_provider_reference_unique
+ON neiist.payments(method, reference)
+WHERE reference IS NOT NULL
+  AND reference <> ''
+  AND method IN ('sumup-online', 'sumup-tpa', 'mbway');
 
 -- ORDER PAYMENTS
 CREATE TABLE neiist.order_payments (
@@ -1995,12 +2006,10 @@ CREATE OR REPLACE FUNCTION neiist.sign_up_to_activity(
   p_event_id TEXT,
   p_user_istid VARCHAR(10),
   p_order_number TEXT DEFAULT NULL,
-  p_form_responses JSONB DEFAULT NULL,
-  p_qr_signature TEXT DEFAULT NULL
+  p_form_responses JSONB DEFAULT NULL
 )
 RETURNS TABLE (
-  ticket_code TEXT,
-  qr_signature TEXT
+  ticket_code TEXT
 ) AS $$
 DECLARE
   v_signup_enabled BOOLEAN;
@@ -2010,7 +2019,6 @@ DECLARE
   v_current_count INTEGER;
   v_existing_order TEXT;
   v_ticket_code TEXT;
-  v_qr_signature TEXT;
 BEGIN
   SELECT signup_enabled, signup_deadline, max_attendees, "end"
   INTO v_signup_enabled, v_signup_deadline, v_max_attendees, v_end
@@ -2026,8 +2034,8 @@ BEGIN
     RAISE EXCEPTION 'User % does not exist', p_user_istid;
   END IF;
 
-  SELECT es.order_number, es.ticket_code, es.qr_signature
-  INTO v_existing_order, v_ticket_code, v_qr_signature
+  SELECT es.order_number, es.ticket_code
+  INTO v_existing_order, v_ticket_code
   FROM neiist.activities_sign_up es
   WHERE es.event_id = p_event_id AND es.user_istid = p_user_istid;
 
@@ -2037,10 +2045,10 @@ BEGIN
       SET order_number = p_order_number,
           form_responses = COALESCE(p_form_responses, form_responses)
       WHERE event_id = p_event_id AND user_istid = p_user_istid;
-      RETURN QUERY SELECT v_ticket_code, v_qr_signature;
+      RETURN QUERY SELECT v_ticket_code;
       RETURN;
     ELSIF v_existing_order = p_order_number OR (v_existing_order IS NULL AND p_order_number IS NULL) THEN
-      RETURN QUERY SELECT v_ticket_code, v_qr_signature;
+      RETURN QUERY SELECT v_ticket_code;
       RETURN;
     ELSE
       RAISE EXCEPTION 'User % is already registered for event % under order %',
@@ -2076,44 +2084,16 @@ BEGIN
     v_ticket_code := UPPER(ENCODE(gen_random_bytes(3), 'hex'));
     EXIT WHEN NOT EXISTS (SELECT 1 FROM neiist.activities_sign_up es WHERE es.ticket_code = v_ticket_code);
   END LOOP;
-  v_qr_signature := p_qr_signature;
 
   INSERT INTO neiist.activities_sign_up (
-    event_id, user_istid, order_number, ticket_code, qr_signature,
+    event_id, user_istid, order_number, ticket_code,
     form_responses, signed_up_at
   ) VALUES (
-    p_event_id, p_user_istid, p_order_number, v_ticket_code, v_qr_signature,
+    p_event_id, p_user_istid, p_order_number, v_ticket_code,
     p_form_responses, NOW()
   );
 
-  RETURN QUERY SELECT v_ticket_code, v_qr_signature;
-END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
-
--- Remove Sign Up User from Activity
-CREATE OR REPLACE FUNCTION neiist.remove_sign_up_from_activity(
-  p_event_id TEXT,
-  p_user_istid VARCHAR(10)
-) RETURNS BOOLEAN AS $$
-DECLARE
-  v_order_number TEXT;
-BEGIN
-  SELECT order_number INTO v_order_number
-  FROM neiist.activities_sign_up
-  WHERE event_id = p_event_id AND user_istid = p_user_istid;
-
-  IF NOT FOUND THEN
-    RETURN FALSE;
-  END IF;
-
-  IF v_order_number IS NOT NULL THEN
-    RAISE EXCEPTION 'Cannot cancel paid ticket (order %) through public unregister. Contact NEIIST coordination.', v_order_number;
-  END IF;
-
-  DELETE FROM neiist.activities_sign_up
-  WHERE event_id = p_event_id AND user_istid = p_user_istid;
-
-  RETURN FOUND;
+  RETURN QUERY SELECT v_ticket_code;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
@@ -2221,9 +2201,8 @@ BEGIN
     a.all_day AS event_all_day,
     a.custom_icon AS event_custom_icon,
     es.ticket_code,
-    es.qr_signature,
     es.order_number,
-    (es.order_number IS NOT NULL) AS is_paid,
+    COALESCE(o.total_amount > 0, FALSE) AS is_paid,
     es.form_responses,
     es.checked_in_at,
     es.checked_in_by,
@@ -2234,6 +2213,7 @@ BEGIN
   FROM neiist.activities_sign_up es
   JOIN neiist.activities a ON es.event_id = a.id
   JOIN neiist.users u ON es.user_istid = u.istid
+  LEFT JOIN neiist.orders o ON o.order_number = es.order_number
   LEFT JOIN neiist.users staff ON es.checked_in_by = staff.istid
   WHERE (p_activity_id IS NULL OR es.event_id = p_activity_id)
     AND (p_user_istid IS NULL OR es.user_istid = p_user_istid)
@@ -2251,8 +2231,8 @@ RETURNS TABLE (
   photo TEXT,
   signed_up_at TIMESTAMPTZ,
   ticket_code TEXT,
-  qr_signature TEXT,
   order_number TEXT,
+  is_paid BOOLEAN,
   form_responses JSONB,
   checked_in_at TIMESTAMPTZ,
   checked_in_by VARCHAR(10),
@@ -2270,14 +2250,15 @@ BEGIN
     u.photo,
     es.signed_up_at,
     es.ticket_code,
-    es.qr_signature,
     es.order_number,
+    COALESCE(o.total_amount > 0, FALSE) AS is_paid,
     es.form_responses,
     es.checked_in_at,
     es.checked_in_by,
     staff.name AS checked_in_by_name
   FROM neiist.activities_sign_up es
   JOIN neiist.users u ON es.user_istid = u.istid
+  LEFT JOIN neiist.orders o ON o.order_number = es.order_number
   LEFT JOIN neiist.user_contacts uc ON u.istid = uc.user_istid AND uc.contact_type = 'alt_email' AND uc.is_preferred = TRUE
   LEFT JOIN neiist.users staff ON es.checked_in_by = staff.istid
   WHERE es.event_id = p_activity_id
@@ -2681,6 +2662,9 @@ BEGIN
   END IF;
   v_type := (p_data->>'discount_type')::neiist.discount_type_enum;
   v_val := ROUND(COALESCE((p_data->>'discount_value')::NUMERIC, 0.00), 2);
+  IF v_type = 'percentage'::neiist.discount_type_enum AND v_val > 100 THEN
+    RAISE EXCEPTION 'Percentage discount cannot exceed 100';
+  END IF;
 
   IF p_data ? 'valid_product_ids' AND p_data->'valid_product_ids' IS NOT NULL AND jsonb_typeof(p_data->'valid_product_ids') = 'array' THEN
     SELECT array_agg(elem::INTEGER) INTO v_products
@@ -3120,6 +3104,10 @@ BEGIN
     END IF;
   END IF;
 
+  IF p_order->'items' IS NULL OR jsonb_typeof(p_order->'items') <> 'array' OR jsonb_array_length(p_order->'items') = 0 THEN
+    RAISE EXCEPTION 'Order must contain at least one item' USING ERRCODE = '22023';
+  END IF;
+
   INSERT INTO neiist.orders (
     order_number, user_istid, customer_name, customer_email, customer_phone,
     nif, campus, notes, discount_code, discount_amount, total_amount,
@@ -3291,6 +3279,9 @@ BEGIN
   IF v_pay IS NOT NULL THEN
     IF v_total_amount = 0 AND v_pay_method NOT IN ('cash'::neiist.payment_method_enum, 'other'::neiist.payment_method_enum) THEN
       RAISE EXCEPTION 'Zero-amount payment is only allowed for cash or other payment methods';
+    END IF;
+    IF v_total_amount = 0 AND v_pay_received_by IS NULL AND v_pay_verified_by IS NULL THEN
+      v_pay_verified_by := CASE WHEN v_discount_code IS NOT NULL THEN 'discount' ELSE 'system' END;
     END IF;
     INSERT INTO neiist.payments (
       method, status, reference, paid_at, received_by, verified_by, shift_id
@@ -3554,6 +3545,7 @@ BEGIN
   UPDATE neiist.voting_sessions
   SET status = 'voting',
     start_at = LEAST(COALESCE(start_at, NOW()), NOW()),
+    end_at = CASE WHEN end_at IS NOT NULL AND end_at <= NOW() THEN NULL ELSE end_at END,
     updated_at = NOW()
   WHERE id = p_session_id;
 END;
@@ -4214,6 +4206,10 @@ BEGIN
     RAISE EXCEPTION 'User % already has an open shift', p_opened_by;
   END IF;
 
+  IF EXISTS (SELECT 1 FROM neiist.pos_shifts WHERE station_id = p_station_id AND status = 'open') THEN
+    RAISE EXCEPTION 'Station % already has an open shift', p_station_id;
+  END IF;
+
   INSERT INTO neiist.pos_shifts (
     station_id,
     opened_by,
@@ -4261,7 +4257,8 @@ $$;
 
 CREATE OR REPLACE FUNCTION neiist.assert_item_transition(
   p_old neiist.shop_order_status_enum,
-  p_new neiist.shop_order_status_enum
+  p_new neiist.shop_order_status_enum,
+  p_allow_override BOOLEAN DEFAULT FALSE
 ) RETURNS VOID LANGUAGE plpgsql AS $$
 BEGIN
   IF p_old = p_new THEN
@@ -4276,8 +4273,17 @@ BEGIN
     RAISE EXCEPTION 'Cannot transition delivered item to %', p_new USING ERRCODE = '22023';
   END IF;
 
-  IF p_old = 'ready'::neiist.shop_order_status_enum AND p_new NOT IN ('delivered'::neiist.shop_order_status_enum, 'cancelled'::neiist.shop_order_status_enum) THEN
-    RAISE EXCEPTION 'Invalid transition from ready to %', p_new USING ERRCODE = '22023';
+  IF p_old = 'pending'::neiist.shop_order_status_enum AND p_new IN ('ready'::neiist.shop_order_status_enum, 'delivered'::neiist.shop_order_status_enum) THEN
+    RAISE EXCEPTION 'Cannot transition unpaid pending item to %', p_new USING ERRCODE = '22023';
+  END IF;
+
+  IF p_old = 'ready'::neiist.shop_order_status_enum THEN
+    IF p_new = 'pending'::neiist.shop_order_status_enum THEN
+      RAISE EXCEPTION 'Invalid transition from ready to %', p_new USING ERRCODE = '22023';
+    END IF;
+    IF p_new = 'paid'::neiist.shop_order_status_enum AND NOT COALESCE(p_allow_override, FALSE) THEN
+      RAISE EXCEPTION 'Invalid transition from ready to %', p_new USING ERRCODE = '22023';
+    END IF;
   END IF;
 
   IF p_old = 'paid'::neiist.shop_order_status_enum AND p_new = 'pending'::neiist.shop_order_status_enum THEN
@@ -4289,7 +4295,8 @@ $$;
 CREATE OR REPLACE FUNCTION neiist.set_order_items_status(
   p_item_ids INT[],
   p_status neiist.shop_order_status_enum,
-  p_user_istid TEXT DEFAULT NULL
+  p_user_istid TEXT DEFAULT NULL,
+  p_allow_override BOOLEAN DEFAULT FALSE
 ) RETURNS TABLE (
   order_number TEXT
 ) LANGUAGE plpgsql SECURITY DEFINER AS $$
@@ -4302,9 +4309,9 @@ BEGIN
   END IF;
 
   FOR r IN (
-    SELECT id, status FROM neiist.order_items WHERE id = ANY(p_item_ids)
+    SELECT id, status FROM neiist.order_items WHERE id = ANY(p_item_ids) ORDER BY id FOR UPDATE
   ) LOOP
-    PERFORM neiist.assert_item_transition(r.status, p_status);
+    PERFORM neiist.assert_item_transition(r.status, p_status, p_allow_override);
   END LOOP;
 
   UPDATE neiist.order_items
@@ -4361,6 +4368,9 @@ BEGIN
       updated_at = NOW()
   WHERE order_number = p_order_number
     AND status <> 'cancelled';
+
+  DELETE FROM neiist.activities_sign_up
+  WHERE order_number = p_order_number;
 
   UPDATE neiist.payments p
   SET status = 'failed'
@@ -4659,8 +4669,7 @@ CREATE OR REPLACE FUNCTION neiist.sign_up_aoc(
   p_year SMALLINT,
   p_event_id TEXT
 ) RETURNS TABLE (
-  ticket_code TEXT,
-  qr_signature TEXT
+  ticket_code TEXT
 ) LANGUAGE plpgsql SECURITY DEFINER AS $$
 BEGIN
   PERFORM neiist.link_aoc_account(p_user_istid, p_aoc_id, p_year);
@@ -4669,8 +4678,7 @@ BEGIN
       p_event_id,
       p_user_istid,
       NULL,
-      jsonb_build_object('aoc_id', p_aoc_id),
-      NULL
+      jsonb_build_object('aoc_id', p_aoc_id)
     );
 END;
 $$;

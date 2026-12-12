@@ -331,13 +331,14 @@ export const getOrderItemById = async (itemId: number): Promise<OrderItem | null
 export const setOrderItemStatus = async (
   orderItemId: number,
   status: OrderStatus,
-  userIstid?: string
+  userIstid?: string,
+  allowOverride: boolean = false
 ): Promise<Order | null> => {
   const {
     rows: [row],
   } = await db_query<{ order_number: string }>(
-    `SELECT * FROM neiist.set_order_items_status(ARRAY[$1]::INT[], $2::neiist.shop_order_status_enum, $3)`,
-    [orderItemId, status, userIstid ?? null]
+    `SELECT * FROM neiist.set_order_items_status(ARRAY[$1]::INT[], $2::neiist.shop_order_status_enum, $3, $4::BOOLEAN)`,
+    [orderItemId, status, userIstid ?? null, allowOverride]
   );
 
   const orderNumber = row?.order_number;
@@ -350,12 +351,13 @@ export const setOrderItemStatus = async (
 export const setOrderItemsStatusBatch = async (
   itemIds: number[],
   status: OrderStatus,
-  userIstid?: string
+  userIstid?: string,
+  allowOverride: boolean = false
 ): Promise<string[]> => {
   if (itemIds.length === 0) return [];
   const { rows } = await db_query<{ order_number: string }>(
-    `SELECT * FROM neiist.set_order_items_status($1::INT[], $2::neiist.shop_order_status_enum, $3)`,
-    [itemIds, status, userIstid ?? null]
+    `SELECT * FROM neiist.set_order_items_status($1::INT[], $2::neiist.shop_order_status_enum, $3, $4::BOOLEAN)`,
+    [itemIds, status, userIstid ?? null, allowOverride]
   );
   revalidateTag("orders", "max");
   for (const row of rows) {
@@ -389,10 +391,6 @@ export const cancelOrder = async (
   revalidateTag("products", "max");
   revalidateTag(`order-${orderNumber}`, "max");
   return cancelled;
-};
-
-export const cancelExpiredReservation = async (orderNumber: string): Promise<boolean> => {
-  return cancelOrderNoCache(orderNumber, "system-expiry", true);
 };
 
 export const setOrderState = async (

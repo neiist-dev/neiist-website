@@ -43,8 +43,11 @@ import type { Dictionary } from "@/i18n/dictionaries";
 import styles from "@/styles/components/shop/manage/ShopManagement.module.css";
 import type { Category } from "@/types/shop/category";
 import type { Product, ProductInventoryStatus, StockChangeInput } from "@/types/shop/product";
-import { formatMoney } from "@/utils/shop/moneyUtils";
-import { getInventoryStatus, getProductStock } from "@/utils/shop/shopUtils";
+import {
+  formatProductPriceRange,
+  getInventoryStatus,
+  getProductStock,
+} from "@/utils/shop/shopUtils";
 
 const STATUS_BADGE_VARIANT: Record<
   ProductInventoryStatus,
@@ -386,7 +389,7 @@ export default function ShopManagement({
         align: "end",
         cell: (product) => (
           <strong className={product.active === false ? styles.rowDisabled : undefined}>
-            {formatMoney(product.price)}
+            {formatProductPriceRange(product)}
           </strong>
         ),
       },

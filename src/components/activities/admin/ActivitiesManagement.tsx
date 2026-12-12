@@ -568,7 +568,6 @@ export default function ActivitiesManagement({
           isSignedUp={Boolean(
             user?.istid && selectedEventForDetails.subscribers?.includes(user.istid)
           )}
-          onSignUpChange={() => {}}
           dict={detailsDict}
           locale={locale}
         />

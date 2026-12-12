@@ -6,6 +6,7 @@ import styles from "@/styles/pages/Activities.module.css";
 import {
   getActivitiesEvents,
   getActivitiesEventsNoCache,
+  getUserTickets,
 } from "@/lib/db/repositories/event.repository";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { getDictionary } from "@/i18n/dictionaries";
@@ -21,7 +22,11 @@ async function getEventsAndSubscriptions() {
   const session = await getAuthenticatedUser();
   const istid = session?.user.istid ?? null;
 
-  let events = await getActivitiesEvents(true);
+  const [initialEvents, userTickets] = await Promise.all([
+    getActivitiesEvents(true),
+    istid ? getUserTickets(istid) : Promise.resolve([]),
+  ]);
+  let events = initialEvents;
 
   // If no events in DB, sync from Notion
   if (events.length === 0) {
@@ -33,7 +38,12 @@ async function getEventsAndSubscriptions() {
     ? events.filter((event) => event.subscribers?.includes(istid)).map((event) => event.id)
     : [];
 
-  return { events, signedUpEventIds };
+  const ticketOrdersByEventId: Record<string, string> = {};
+  for (const t of userTickets) {
+    if (t.event_id && t.order_number) ticketOrdersByEventId[t.event_id] = t.order_number;
+  }
+
+  return { events, signedUpEventIds, ticketOrdersByEventId };
 }
 
 async function ActivitiesContent({ params, searchParams }: ActivitiesPageProps) {
@@ -42,7 +52,7 @@ async function ActivitiesContent({ params, searchParams }: ActivitiesPageProps) 
   const dict = getDictionary(locale);
 
   const { eventId } = await searchParams;
-  const { events, signedUpEventIds } = await getEventsAndSubscriptions();
+  const { events, signedUpEventIds, ticketOrdersByEventId } = await getEventsAndSubscriptions();
 
   return (
     <div className={styles.container}>
@@ -50,6 +60,7 @@ async function ActivitiesContent({ params, searchParams }: ActivitiesPageProps) 
       <Calendar
         events={events}
         signedUpEventIds={signedUpEventIds}
+        ticketOrdersByEventId={ticketOrdersByEventId}
         initialSelectedEventId={eventId}
         dict={dict.activities}
         currentLocale={locale}

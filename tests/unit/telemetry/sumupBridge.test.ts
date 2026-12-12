@@ -52,6 +52,7 @@ function transaction(overrides: Record<string, unknown> = {}) {
     amount: 10,
     foreign_transaction_id: state.jobId,
     transaction_code: "TX-1",
+    timestamp: new Date().toISOString(),
     ...overrides,
   };
 }

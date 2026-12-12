@@ -15,7 +15,7 @@ export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ readerId: string }> }
 ) {
-  const auth = await verifyPermission(["pos:access", "shop:write"], {
+  const auth = await verifyPermission(["pos:access", "pos:manage", "shop:write"], {
     match: "any",
   });
   if (auth.error) return auth.error;
@@ -38,7 +38,7 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ readerId: string }> }
 ) {
-  const auth = await verifyPermission("shop:write");
+  const auth = await verifyPermission(["pos:manage", "shop:write"], { match: "any" });
   if (auth.error) return auth.error;
 
   const credentialCheck = validateSumUpCredentials();
@@ -75,7 +75,7 @@ export async function DELETE(
   _req: NextRequest,
   { params }: { params: Promise<{ readerId: string }> }
 ) {
-  const auth = await verifyPermission("shop:write");
+  const auth = await verifyPermission(["pos:manage", "shop:write"], { match: "any" });
   if (auth.error) return auth.error;
 
   const credentialCheck = validateSumUpCredentials();

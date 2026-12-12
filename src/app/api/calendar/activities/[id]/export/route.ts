@@ -5,7 +5,8 @@ import { getActivityById, getEventAttendanceRoster } from "@/lib/db/repositories
 import { getDictionary } from "@/i18n/dictionaries";
 import { defaultLocale, isValidLocale } from "@/i18n/i18n-config";
 import { handleApiError } from "@/utils/apiErrorUtils";
-import { escapeSpreadsheetCell, resolveFormResponses } from "@/utils/exportUtils";
+import { resolveFormResponses } from "@/utils/calendarUtils";
+import { escapeSpreadsheetCell } from "@/utils/exportUtils";
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await verifyPermission(["events:read", "events:write", "events:checkin"], {

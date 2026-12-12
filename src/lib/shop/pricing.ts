@@ -1,8 +1,15 @@
-import { getProduct, validateDiscountCode } from "@/lib/db/repositories/shop.repository";
+import { getActivityByIdNoCache, getUserEventTicket } from "@/lib/db/repositories/event.repository";
+import { getProductNoCache, validateDiscountCode } from "@/lib/db/repositories/shop.repository";
+import { getUser } from "@/lib/db/repositories/user.repository";
+import { checkRoles, UserRole } from "@/types/roles";
+import type { Activity, SignupFormResponses } from "@/types/events";
 import type { StockRequestItem } from "@/types/redis";
 import type { OrderSource } from "@/types/shop/order";
 import type { Product, ProductChannel, ValidateProductRulesOptions } from "@/types/shop/product";
+import type { User } from "@/types/user";
+import { validateFormResponses } from "@/utils/calendarUtils";
 import { addMoney, lineTotalMoney, subtractMoney } from "@/utils/shop/moneyUtils";
+import { isProductDeadlinePassed, isProductUpcoming } from "@/utils/shop/shopUtils";
 
 /**
  * Validates channel, stock-type, and product-type mixing/ticket rules across all shop channels.
@@ -72,13 +79,30 @@ export async function validateAndPriceCartItems(
     return { isValid: false, error: "O carrinho está vazio." };
 
   const productIds = Array.from(new Set(itemsInput.map((it) => it.product_id)));
-  const fetchedProducts = await Promise.all(productIds.map((id) => getProduct(id)));
+  const fetchedProducts = await Promise.all(productIds.map((id) => getProductNoCache(id)));
 
   if (fetchedProducts.some((p) => p == null))
     return { isValid: false, error: "Produto inválido no pedido." };
 
   const products = fetchedProducts as Product[];
   const productsMap = new Map<number, Product>(products.map((p) => [p.id, p]));
+
+  for (const it of itemsInput) {
+    const qty = it.quantity ?? 1;
+    if (!Number.isInteger(qty) || qty <= 0)
+      return { isValid: false, error: "Quantidade inválida no pedido." };
+
+    const prod = productsMap.get(it.product_id)!;
+    if (!prod.active || isProductUpcoming(prod) || isProductDeadlinePassed(prod))
+      return { isValid: false, error: `O produto "${prod.name}" não está disponível.` };
+
+    if ((prod.variants?.length ?? 0) > 0) {
+      const variant = prod.variants?.find((v) => v.id === it.variant_id);
+      if (!variant?.active) return { isValid: false, error: "Variante inválida ou inativa." };
+    } else if (it.variant_id != null) {
+      return { isValid: false, error: "Variante inválida para este produto." };
+    }
+  }
 
   const ruleError = validateProductRules(products, itemsInput, channel, {
     orderUserIstid: userIstid,
@@ -123,5 +147,102 @@ export async function validateAndPriceCartItems(
     isValid: true,
     finalAmount: Math.max(0, subtractMoney(calculatedTotal, discountAmount)),
     productsMap,
+  };
+}
+
+export async function validateActivityTicketOrder(
+  items: StockRequestItem[],
+  productsMap: Map<number, Product>,
+  buyerUser: User | null,
+  sessionUserIstid: string | null,
+  stockOverride: boolean,
+  rawFormResponses: unknown
+): Promise<
+  | { ok: true; formResponses: SignupFormResponses | undefined }
+  | { ok: false; error: string; statusCode: number }
+> {
+  let formResponses: SignupFormResponses | undefined;
+
+  for (const item of items) {
+    const product = productsMap.get(Number(item.product_id));
+    if (!product?.event_id) continue;
+
+    const activity = await getActivityByIdNoCache(product.event_id);
+    if (!activity) return { ok: false, error: "Evento associado não encontrado.", statusCode: 404 };
+
+    if (!stockOverride) {
+      if (!activity.public) {
+        const effectiveBuyer =
+          buyerUser ?? (sessionUserIstid ? await getUser(sessionUserIstid) : null);
+        if (!effectiveBuyer || !checkRoles(effectiveBuyer, [UserRole._MEMBER])) {
+          return {
+            ok: false,
+            error: "Apenas membros do NEIIST podem inscrever-se nesta atividade.",
+            statusCode: 403,
+          };
+        }
+      }
+      if (!activity.signupEnabled)
+        return {
+          ok: false,
+          error: "As inscrições para esta atividade estão encerradas.",
+          statusCode: 403,
+        };
+      if (activity.signupDeadline && new Date() > new Date(activity.signupDeadline))
+        return {
+          ok: false,
+          error: "O prazo de inscrição para esta atividade já terminou.",
+          statusCode: 403,
+        };
+      if (activity.end && new Date() > new Date(activity.end))
+        return { ok: false, error: "Esta atividade já terminou.", statusCode: 403 };
+    }
+
+    const existingTicket = sessionUserIstid
+      ? await getUserEventTicket(product.event_id, sessionUserIstid)
+      : null;
+    if (existingTicket?.order_number)
+      return {
+        ok: false,
+        error: "Já tens um bilhete registado para este evento.",
+        statusCode: 409,
+      };
+
+    if (
+      !stockOverride &&
+      activity.maxAttendees != null &&
+      activity.subscriberCount >= activity.maxAttendees
+    ) {
+      return {
+        ok: false,
+        error: "O evento atingiu a capacidade máxima de participantes.",
+        statusCode: 409,
+      };
+    }
+
+    const validation = validateFormResponses(activity.signupFields, rawFormResponses);
+    if (!validation.valid) return { ok: false, error: validation.error, statusCode: 400 };
+    if (validation.sanitized) formResponses = validation.sanitized;
+  }
+
+  return { ok: true, formResponses };
+}
+
+export function deriveTicketStockFromActivity(
+  activity: Pick<Activity, "maxAttendees" | "subscriberCount" | "signupDeadline">
+): {
+  stock_type: "limited" | "untracked";
+  stock_quantity: number | null;
+  order_deadline: string | null;
+} {
+  const hasCap = activity.maxAttendees != null;
+  return {
+    stock_type: hasCap ? "limited" : "untracked",
+    stock_quantity: hasCap
+      ? Math.max(0, activity.maxAttendees! - (activity.subscriberCount ?? 0))
+      : null,
+    order_deadline: activity.signupDeadline
+      ? new Date(activity.signupDeadline).toISOString()
+      : null,
   };
 }

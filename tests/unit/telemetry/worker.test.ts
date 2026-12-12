@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   moveToDeadLetter: vi.fn(),
   executeEventTicketHook: vi.fn(),
   cancelExpiredReservation: vi.fn(),
+  cancelOrderNoCache: vi.fn(),
   getOrderByNumberNoCache: vi.fn(),
 }));
 
@@ -33,6 +34,7 @@ vi.mock("@/lib/shop/orders", () => ({
 
 vi.mock("@/lib/db/repositories/shop.repository", () => ({
   cancelExpiredReservation: mocks.cancelExpiredReservation,
+  cancelOrderNoCache: mocks.cancelOrderNoCache,
   getOrderByNumberNoCache: mocks.getOrderByNumberNoCache,
 }));
 
@@ -67,6 +69,7 @@ beforeEach(() => {
   mocks.moveToDeadLetter.mockReset().mockResolvedValue(undefined);
   mocks.executeEventTicketHook.mockReset().mockResolvedValue(undefined);
   mocks.cancelExpiredReservation.mockReset().mockResolvedValue(true);
+  mocks.cancelOrderNoCache.mockReset().mockResolvedValue(true);
   mocks.getOrderByNumberNoCache.mockReset().mockResolvedValue(null);
 });
 

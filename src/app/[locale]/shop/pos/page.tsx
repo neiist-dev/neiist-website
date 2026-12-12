@@ -39,7 +39,9 @@ async function ShopPosContent({ params, searchParams }: PageProps) {
       stations={stations}
       categories={categories}
       basePath={`/${locale}`}
-      initialPendingOrder={initialPendingOrder as Order | null}
+      initialPendingOrder={
+        initialPendingOrder?.status === "pending" ? (initialPendingOrder as Order) : null
+      }
       currentUser={session.user}
       dict={dict.pos}
       paymentsDict={dict.payments}

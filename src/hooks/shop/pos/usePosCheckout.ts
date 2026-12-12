@@ -3,6 +3,8 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { Alert } from "@neiist/ui";
 import { CartItem, Product, ProductVariant } from "@/types/shop/product";
+import { useActivitySignupFields } from "@/components/activities/ActivitySignupFields";
+import { validateFormResponses } from "@/utils/calendarUtils";
 import { PosShift } from "@/types/shop/pos";
 import { Order } from "@/types/shop/order";
 import { PaymentMethod, RESERVATION } from "@/types/shop/payment";
@@ -13,7 +15,7 @@ import { settlePosOrderAction, settlePosOrdersBatchAction } from "@/actions/shop
 import { getUserPendingOrdersAction } from "@/actions/shop/pos";
 import { POS_HOLD_TTL_SECONDS } from "@/types/redis";
 import { validateDiscount } from "@/utils/shop/discountUtils";
-import { subtractMoney } from "@/utils/shop/moneyUtils";
+import { addMoney, subtractMoney } from "@/utils/shop/moneyUtils";
 import {
   getProductPosAvailability,
   upsertPosCartItem,
@@ -93,11 +95,20 @@ export function usePosCheckout({
     discount_value?: number;
   } | null>(null);
   const [isApplyingDiscount, setIsApplyingDiscount] = useState(false);
+  const ticketEventId = useMemo(
+    () =>
+      cart.find((item) => item.product.product_type === "event_ticket")?.product.event_id ?? null,
+    [cart]
+  );
+
+  const { signupFields, formResponses, setFormResponse, resetSignupFields } =
+    useActivitySignupFields(pendingOrderNumber ? null : ticketEventId);
 
   const resetCheckoutFields = useCallback(() => {
     setPendingOrderNumber(null);
     setLoadedPendingOrders([]);
     setCart([]);
+    resetSignupFields();
     setCustomer(null);
     setCustomerNif("");
     setCustomerPhone("");
@@ -105,7 +116,7 @@ export function usePosCheckout({
     setAppliedDiscount(null);
     setDiscountCodeInput("");
     setPendingOverride(null);
-  }, []);
+  }, [resetSignupFields]);
 
   const [posHold, setPosHold] = useState<PosHoldState | null>(null);
   const [holdRemainingSeconds, setHoldRemainingSeconds] = useState(POS_HOLD_TTL_SECONDS);
@@ -132,6 +143,13 @@ export function usePosCheckout({
   }, [clearHold, resetCheckoutFields, dict.alerts.hold_expired]);
 
   useEffect(() => {
+    return () => {
+      const num = posHoldRef.current?.orderNumber;
+      if (num) void discardCheckoutHold(num);
+    };
+  }, []);
+
+  useEffect(() => {
     if (posHold && posHold.cartSignature !== cartSignature) clearHold(true);
   }, [posHold, cartSignature, clearHold]);
 
@@ -152,21 +170,39 @@ export function usePosCheckout({
       if (ordersToLoad.length === 0) return;
       clearHold(true);
 
-      const loadedCart: CartItem[] = [];
+      let loadedCart: CartItem[] = [];
       const orderNums: string[] = [];
 
       for (const ord of ordersToLoad) {
         orderNums.push(ord.order_number);
         for (const it of ord.items || []) {
           const prod = products.find((p) => p.id === it.product_id);
-          if (prod) {
-            const variant = prod.variants?.find((v) => v.id === it.variant_id) ?? null;
-            loadedCart.push({
-              product: prod,
-              variantId: variant?.id,
-              quantity: it.quantity,
-            });
-          }
+          const resolvedProduct: Product = prod ?? {
+            id: it.product_id,
+            name: it.product_name,
+            price: it.unit_price,
+            category: "",
+            images: [],
+            stock_type: "untracked",
+            active: false,
+            product_type: it.event_id ? "event_ticket" : "merchandise",
+            channels: ["web"],
+            event_id: it.event_id ?? null,
+            variants: it.variant_id
+              ? [
+                  {
+                    id: it.variant_id,
+                    price_modifier: 0,
+                    active: false,
+                    options: it.variant_options ?? {},
+                    label: it.variant_label ?? undefined,
+                  },
+                ]
+              : [],
+          };
+          const resolvedVariant =
+            resolvedProduct.variants?.find((v) => v.id === it.variant_id) ?? null;
+          loadedCart = upsertPosCartItem(loadedCart, resolvedProduct, resolvedVariant, it.quantity);
         }
       }
 
@@ -345,15 +381,22 @@ export function usePosCheckout({
   };
 
   const removeFromCart = (index: number) => {
+    if (pendingOrderNumber) return;
     setCart((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const subtotalAmount = useMemo(() => calculateCartSubtotal(cart), [cart]);
+  const subtotalAmount = useMemo(() => {
+    if (loadedPendingOrders.length > 0)
+      return loadedPendingOrders.reduce((sum, o) => addMoney(sum, o.total_amount), 0);
+
+    return calculateCartSubtotal(cart);
+  }, [cart, loadedPendingOrders]);
 
   const totalAmount = useMemo(() => {
+    if (loadedPendingOrders.length > 0) return subtotalAmount;
     if (!appliedDiscount) return subtotalAmount;
     return Math.max(0, subtractMoney(subtotalAmount, appliedDiscount.discount_amount || 0));
-  }, [subtotalAmount, appliedDiscount]);
+  }, [subtotalAmount, appliedDiscount, loadedPendingOrders.length]);
 
   useEffect(() => {
     setAppliedDiscount(null);
@@ -474,7 +517,8 @@ export function usePosCheckout({
       shift_id: activeShift?.id,
       station_id: selectedStationId,
       discount_code: appliedDiscount?.code || undefined,
-      stock_override: canOverride,
+      form_responses: signupFields.length > 0 ? formResponses : undefined,
+      stock_override: false,
       is_reservation: isReservation,
       payment_method: isReservation ? undefined : data.method,
       items: cart.map((it) => ({
@@ -519,6 +563,11 @@ export function usePosCheckout({
       Alert.error(dict.alerts.customer_required);
       return;
     }
+    const validation = validateFormResponses(signupFields, formResponses);
+    if (!validation.valid) {
+      Alert.error(validation.error);
+      return;
+    }
     if (isAcquiringHoldRef.current) return;
     isAcquiringHoldRef.current = true;
     setIsAcquiringHold(true);
@@ -538,8 +587,9 @@ export function usePosCheckout({
           campus: selectedCampus,
           notes: orderNotes || null,
           discount_code: appliedDiscount?.code || null,
+          form_responses: signupFields.length > 0 ? formResponses : undefined,
           shift_id: activeShift?.id || null,
-          stock_override: canOverride,
+          stock_override: false,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as {
@@ -575,8 +625,9 @@ export function usePosCheckout({
     selectedCampus,
     orderNotes,
     appliedDiscount?.code,
+    signupFields,
+    formResponses,
     activeShift?.id,
-    canOverride,
     dict.alerts.customer_required,
     dict.payment.sale_error,
   ]);
@@ -665,5 +716,8 @@ export function usePosCheckout({
     handleSelectUser,
     pendingOverride,
     setPendingOverride,
+    signupFields,
+    formResponses,
+    setFormResponse,
   };
 }

@@ -8,7 +8,17 @@ import { getColorFromOptions, formatVariantSimple, sanitizeOrder } from "@/utils
 import { withSumUp } from "@/lib/payments/sumup";
 import { getDictionary } from "@/i18n/dictionaries";
 import { handleApiError } from "@/utils/apiErrorUtils";
+import { escapeSpreadsheetCell } from "@/utils/exportUtils";
+import { subtractMoney } from "@/utils/shop/moneyUtils";
 import { Order } from "@/types/shop/order";
+
+function toSafeSheet<T extends object>(rows: T[]) {
+  return XLSX.utils.json_to_sheet(
+    rows.map((row) =>
+      Object.fromEntries(Object.entries(row).map(([k, v]) => [k, escapeSpreadsheetCell(v)]))
+    )
+  );
+}
 
 const merchantCode = process.env.SUMUP_MERCHANT_CODE;
 const apiKey = process.env.SUMUP_API_KEY;
@@ -98,25 +108,25 @@ async function buildOrdersWorkbook(orders: Order[]): Promise<Buffer> {
   const lookupCache = new Map<string, Awaited<ReturnType<typeof lookupSumUpPayment>>>();
 
   for (const order of orders) {
+    const isSettledFallback =
+      order.status === "paid" || order.status === "delivered" || order.status === "ready";
     const paymentList =
       order.payments && order.payments.length > 0
         ? order.payments
-        : [
-            {
-              id: 0,
-              order_number: order.order_number,
-              method: order.payment_method || "other",
-              amount: order.total_amount,
-              status: (order.status === "paid" ||
-              order.status === "delivered" ||
-              order.status === "ready"
-                ? "successful"
-                : "pending") as "successful" | "pending",
-              reference: order.payment_reference || null,
-              paid_at: order.paid_at || null,
-              created_at: order.created_at,
-            },
-          ];
+        : isSettledFallback
+          ? [
+              {
+                id: 0,
+                order_number: order.order_number,
+                method: order.payment_method || "other",
+                amount: order.total_amount,
+                status: "successful" as const,
+                reference: order.payment_reference || null,
+                paid_at: order.paid_at || null,
+                created_at: order.created_at,
+              },
+            ]
+          : [];
 
     for (const payment of paymentList) {
       const method = payment.method as string;
@@ -153,7 +163,7 @@ async function buildOrdersWorkbook(orders: Order[]): Promise<Buffer> {
           currency = enrichment.currency;
           if (enrichment.feeAmount != null) {
             feeAmount = enrichment.feeAmount;
-            netAmount = Number(payment.amount) - feeAmount;
+            netAmount = subtractMoney(payment.amount, feeAmount);
           }
         }
       }
@@ -199,8 +209,10 @@ async function buildOrdersWorkbook(orders: Order[]): Promise<Buffer> {
     }
   > = {};
 
-  orders.forEach((order) =>
+  orders.forEach((order) => {
+    if (order.status === "cancelled" || order.status === "pending") return;
     (order.items || []).forEach((item) => {
+      if (item.status === "cancelled" || item.status === "pending") return;
       const modelo = item.product_name || "Desconhecido";
       const colorInfo = getColorFromOptions(item.variant_options, item.variant_label);
       const cor = colorInfo.name || "Único";
@@ -233,8 +245,8 @@ async function buildOrdersWorkbook(orders: Order[]): Promise<Buffer> {
         };
       }
       statsMapCampusDate[cdKey].quantidade += item.quantity;
-    })
-  );
+    });
+  });
 
   const statsSheet = Object.values(statsMapDetalhes).map((it) => ({
     Modelo: it.modelo,
@@ -261,19 +273,11 @@ async function buildOrdersWorkbook(orders: Order[]): Promise<Buffer> {
   }));
 
   const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(ordersSheet), "Encomendas");
-  XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(paymentsRows), "Pagamentos");
-  XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(statsSheet), "Detalhes");
-  XLSX.utils.book_append_sheet(
-    workbook,
-    XLSX.utils.json_to_sheet(campusSheet),
-    "InventarioPorCampus"
-  );
-  XLSX.utils.book_append_sheet(
-    workbook,
-    XLSX.utils.json_to_sheet(campusDateSheet),
-    "InventarioPorCampusPorDia"
-  );
+  XLSX.utils.book_append_sheet(workbook, toSafeSheet(ordersSheet), "Encomendas");
+  XLSX.utils.book_append_sheet(workbook, toSafeSheet(paymentsRows), "Pagamentos");
+  XLSX.utils.book_append_sheet(workbook, toSafeSheet(statsSheet), "Detalhes");
+  XLSX.utils.book_append_sheet(workbook, toSafeSheet(campusSheet), "InventarioPorCampus");
+  XLSX.utils.book_append_sheet(workbook, toSafeSheet(campusDateSheet), "InventarioPorCampusPorDia");
 
   return XLSX.write(workbook, { type: "buffer", bookType: "xlsx" });
 }

@@ -68,7 +68,8 @@ export function getProductPosAvailability(
 export function upsertPosCartItem(
   prev: CartItem[],
   product: Product,
-  variant: ProductVariant | null
+  variant: ProductVariant | null,
+  quantity = 1
 ): CartItem[] {
   const existingIdx = prev.findIndex(
     (item) => item.product.id === product.id && (item.variantId ?? null) === (variant?.id ?? null)
@@ -77,11 +78,11 @@ export function upsertPosCartItem(
     const next = [...prev];
     next[existingIdx] = {
       ...next[existingIdx],
-      quantity: next[existingIdx].quantity + 1,
+      quantity: next[existingIdx].quantity + quantity,
     };
     return next;
   }
-  return [...prev, { product, variantId: variant?.id, quantity: 1 }];
+  return [...prev, { product, variantId: variant?.id, quantity }];
 }
 
 export function updatePosCartItemQuantity(
@@ -102,5 +103,12 @@ export function updatePosCartItemQuantity(
 
 export function isMobileDevice(): boolean {
   if (typeof navigator === "undefined") return false;
-  return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || navigator.maxTouchPoints > 1;
+  if (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) return true;
+  if (typeof window !== "undefined" && typeof window.matchMedia === "function")
+    return (
+      window.matchMedia("(pointer: coarse)").matches &&
+      !window.matchMedia("(pointer: fine)").matches
+    );
+
+  return false;
 }
