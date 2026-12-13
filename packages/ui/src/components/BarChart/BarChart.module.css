@@ -1,0 +1,118 @@
+.barChart {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.75rem;
+  min-inline-size: 0;
+}
+
+.grid {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  block-size: 12rem;
+  font-size: var(--ui-font-xs);
+  line-height: 1;
+  color: var(--ui-fg-light);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.columns {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-around;
+  gap: 4px;
+  block-size: 12rem;
+  margin-block: 0 1.5rem;
+  margin-inline: 0;
+  padding: 0;
+  list-style: none;
+  background: linear-gradient(var(--ui-border), var(--ui-border)) 0 50% / 100% 1px no-repeat;
+  border-block-start: 1px dashed var(--ui-border);
+  border-block-end: 1px solid var(--ui-border);
+  min-inline-size: 0;
+}
+
+.column {
+  position: relative;
+  flex: 1 1 0;
+  max-inline-size: 3.5rem;
+  min-inline-size: 2px;
+  display: flex;
+}
+
+.bar {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  inline-size: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  transition: opacity var(--ui-transition);
+}
+
+.clickable {
+  cursor: pointer;
+}
+
+.bar:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 2px var(--ui-bg),
+    0 0 0 4px var(--ui-primary);
+  border-radius: var(--ui-radius-sm);
+}
+
+.primary,
+.secondary {
+  display: block;
+  inline-size: 100%;
+  background: var(--ui-primary);
+  transition: filter var(--ui-transition);
+}
+
+.primary {
+  border-radius: 0 0 2px 2px;
+}
+
+.secondary {
+  opacity: 0.35;
+  border-radius: var(--ui-radius-sm) var(--ui-radius-sm) 0 0;
+}
+
+.columns[data-has-selection] .bar:not([data-selected], [data-active]) {
+  opacity: 0.4;
+}
+
+.bar[data-active] .primary,
+.bar[data-active] .secondary,
+.bar[data-selected] .primary,
+.bar[data-selected] .secondary {
+  filter: brightness(0.84);
+}
+
+.axisLabel {
+  position: absolute;
+  inset-block-end: -1.5rem;
+  inset-inline-start: 0;
+  font-size: var(--ui-font-xs);
+  color: var(--ui-fg-light);
+  white-space: nowrap;
+}
+
+.empty {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--ui-fg-light);
+  font-size: var(--ui-font-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar,
+  .primary,
+  .secondary {
+    transition: none;
+  }
+}

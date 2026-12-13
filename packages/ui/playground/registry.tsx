@@ -46,6 +46,11 @@ import { SelectableCardDemo } from "./demos/SelectableCardDemo";
 import { CarouselDemo } from "./demos/CarouselDemo";
 import { BentoGridDemo } from "./demos/BentoGridDemo";
 import PageIndicatorDemo from "./demos/PageIndicatorDemo";
+import { StatGroupDemo } from "./demos/StatGroupDemo";
+import { SegmentedBarDemo } from "./demos/SegmentedBarDemo";
+import { BarListDemo } from "./demos/BarListDemo";
+import { BarChartDemo } from "./demos/BarChartDemo";
+import { HeatmapMatrixDemo } from "./demos/HeatmapMatrixDemo";
 
 export type ComponentCategory = "Primitives" | "Components";
 
@@ -174,4 +179,19 @@ export const COMPONENTS: ComponentEntry[] = [
   { id: "table", label: "Table", category: "Components", component: <TableDemo /> },
   { id: "tabs", label: "Tabs", category: "Components", component: <TabsDemo /> },
   { id: "timeline", label: "Timeline", category: "Components", component: <TimelineDemo /> },
+  { id: "statgroup", label: "StatGroup", category: "Components", component: <StatGroupDemo /> },
+  {
+    id: "segmentedbar",
+    label: "SegmentedBar",
+    category: "Components",
+    component: <SegmentedBarDemo />,
+  },
+  { id: "barlist", label: "BarList", category: "Components", component: <BarListDemo /> },
+  { id: "barchart", label: "BarChart", category: "Components", component: <BarChartDemo /> },
+  {
+    id: "heatmapmatrix",
+    label: "HeatmapMatrix",
+    category: "Components",
+    component: <HeatmapMatrixDemo />,
+  },
 ];

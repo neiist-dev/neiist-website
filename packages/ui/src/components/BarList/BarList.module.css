@@ -1,0 +1,87 @@
+.barList {
+  min-inline-size: 0;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.rowHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  min-inline-size: 0;
+}
+
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-inline-size: 0;
+  color: var(--ui-fg);
+  font-size: var(--ui-font-sm);
+  font-weight: var(--ui-font-weight-medium);
+}
+
+.labelText {
+  overflow-wrap: break-word;
+}
+
+.value {
+  font-weight: var(--ui-font-weight-bold);
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-fg);
+  font-size: var(--ui-font-sm);
+  white-space: nowrap;
+}
+
+.track {
+  display: flex;
+  block-size: 0.625rem;
+  border-radius: var(--ui-radius-full);
+  overflow: hidden;
+  background: var(--ui-bg-hover);
+  border: 1px solid color-mix(in srgb, var(--ui-border) 50%, transparent);
+}
+
+.primaryFill,
+.secondaryFill {
+  block-size: 100%;
+  background: var(--ui-primary);
+}
+
+.secondaryFill {
+  opacity: 0.35;
+}
+
+.rowFoot {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: var(--ui-font-xs);
+  color: var(--ui-fg-light);
+}
+
+.note {
+  margin: 0;
+  font-size: var(--ui-font-xs);
+  color: var(--ui-fg-light);
+}
+
+.empty {
+  margin: 0;
+  color: var(--ui-fg-light);
+  font-size: var(--ui-font-sm);
+}

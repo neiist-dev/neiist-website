@@ -1,0 +1,146 @@
+.heatmapMatrix {
+  container-type: inline-size;
+  overflow-x: auto;
+  min-inline-size: 0;
+}
+
+.table {
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.corner,
+.colHead,
+.totalHead,
+.rowHead {
+  font-weight: var(--ui-font-weight-medium);
+  font-size: var(--ui-font-xs);
+  color: var(--ui-fg-light);
+  padding-block: 0.25rem;
+  padding-inline: 0.25rem;
+}
+
+.corner,
+.rowHead {
+  inline-size: 1%;
+  padding-inline-end: 0.75rem;
+  text-align: start;
+}
+
+.colHead,
+.totalHead {
+  text-align: center;
+}
+
+.totalHead,
+.totalCell,
+.grandTotal {
+  inline-size: 1%;
+  white-space: nowrap;
+}
+
+.totalHead {
+  color: var(--ui-fg);
+  font-weight: var(--ui-font-weight-semibold);
+}
+
+.rowHead {
+  white-space: nowrap;
+  color: var(--ui-fg);
+  font-size: var(--ui-font-sm);
+}
+
+.rowLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.cell,
+.totalCell,
+.grandTotal {
+  min-inline-size: 2.5rem;
+  block-size: 2.375rem;
+  border-radius: var(--ui-radius-md);
+  text-align: center;
+  padding-inline: 0.5rem;
+  font-size: var(--ui-font-sm);
+}
+
+.cell {
+  transition: filter var(--ui-transition);
+}
+
+.cell:hover {
+  filter: brightness(0.96);
+}
+
+.cell[data-level="0"] {
+  color: var(--ui-fg-light);
+  background: var(--ui-bg-hover);
+}
+
+.cell[data-level="1"] {
+  background: color-mix(in srgb, var(--ui-primary) 16%, transparent);
+  color: var(--ui-fg);
+}
+
+.cell[data-level="2"] {
+  background: color-mix(in srgb, var(--ui-primary) 32%, transparent);
+  color: var(--ui-fg);
+}
+
+.cell[data-level="3"] {
+  background: color-mix(in srgb, var(--ui-primary) 50%, transparent);
+  color: var(--ui-fg);
+  font-weight: var(--ui-font-weight-semibold);
+}
+
+.cell[data-level="4"] {
+  background: color-mix(in srgb, var(--ui-primary) 72%, transparent);
+  color: var(--ui-text-on-colour);
+  font-weight: var(--ui-font-weight-bold);
+}
+
+.cell[data-level="5"] {
+  background: var(--ui-primary);
+  color: var(--ui-text-on-colour);
+  font-weight: var(--ui-font-weight-bold);
+}
+
+.totalCell,
+.grandTotal {
+  font-weight: var(--ui-font-weight-bold);
+  color: var(--ui-fg);
+}
+
+.grandTotal {
+  background: var(--ui-bg-hover);
+}
+
+.empty {
+  margin: 0;
+  color: var(--ui-fg-light);
+  font-size: var(--ui-font-sm);
+}
+
+@container (max-width: 28rem) {
+  .table {
+    border-spacing: 2px;
+  }
+
+  .cell,
+  .totalCell,
+  .grandTotal {
+    min-inline-size: 2rem;
+    block-size: 2.125rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cell {
+    transition: none;
+  }
+}

@@ -75,3 +75,8 @@ export * from "./components/PageIndicator/PageIndicator";
 export * from "./components/Carousel/OverlayCard";
 export * from "./components/Carousel/FeatureCard";
 export * from "./components/Carousel/Carousel";
+export * from "./components/StatGroup/StatGroup";
+export * from "./components/SegmentedBar/SegmentedBar";
+export * from "./components/BarList/BarList";
+export * from "./components/BarChart/BarChart";
+export * from "./components/HeatmapMatrix/HeatmapMatrix";
