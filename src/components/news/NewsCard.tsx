@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Card, Heading, Stack, Text } from "@neiist/ui";
+import { Card, Heading, Stack, Text, cn } from "@neiist/ui";
 import styles from "@/styles/components/news/News.module.css";
 
 export interface NewsCardProps {
@@ -58,11 +58,13 @@ export default function NewsCard({
           </Heading>
 
           {typeof description === "string" || typeof description === "number" ? (
-            <Text size="sm" variant="muted" className={styles.backDescription}>
+            <Text size="sm" variant="muted" className={cn(styles.backDescription, "ui-scrollbar")}>
               {description}
             </Text>
           ) : (
-            description && <div className={styles.backDescription}>{description}</div>
+            description && (
+              <div className={cn(styles.backDescription, "ui-scrollbar")}>{description}</div>
+            )
           )}
 
           {actions && (

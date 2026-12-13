@@ -52,6 +52,7 @@
   position: relative;
   margin: 0;
   width: 100%;
+  padding-block-end: 2.5rem;
 }
 
 .campusImage {
@@ -72,7 +73,7 @@
 
 .studentSlot {
   position: absolute;
-  bottom: clamp(1.25rem, 4vw, 2rem);
+  bottom: 0.35rem;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -80,6 +81,13 @@
   align-items: center;
   gap: 0.75rem;
   z-index: 3;
+}
+
+.studentActions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.85rem;
 }
 
 .student {
@@ -109,6 +117,7 @@
   display: flex;
   height: 100%;
   align-self: stretch;
+  padding-block-end: 0;
 }
 
 @media (min-width: 1024px) {
@@ -136,10 +145,15 @@
   .campus {
     grid-area: 1 / 1 / 2 / -1;
     align-self: end;
+    padding-block-end: 0;
   }
 
   .studentSlot {
     bottom: 1.7vw;
+  }
+
+  .studentActions {
+    gap: 0.35rem;
   }
 
   .student {

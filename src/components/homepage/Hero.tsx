@@ -7,9 +7,11 @@ import { FiPlay } from "react-icons/fi";
 import { Button, cn, ColorfulText } from "@neiist/ui";
 import hero from "@/assets/homepage/hero.png";
 import student from "@/assets/homepage/student.png";
+import GameScoreboard from "@/components/game/GameScoreboard";
 import HeroTerminal from "@/components/terminal/HeroTerminal";
 import type { Dictionary } from "@/i18n/dictionaries";
 import type { Locale } from "@/i18n/i18n-config";
+import type { GameScoreEntry } from "@/types/game";
 import styles from "@/styles/components/homepage/Hero.module.css";
 
 const CampusRunner = dynamic(() => import("@/components/game/CampusRunner"), { ssr: false });
@@ -20,9 +22,17 @@ interface HeroProps {
   gameDict: Dictionary["game"];
   locale: Locale;
   announcement?: React.ReactNode;
+  leaderboard: GameScoreEntry[];
 }
 
-export default function Hero({ dict, terminalDict, gameDict, locale, announcement }: HeroProps) {
+export default function Hero({
+  dict,
+  terminalDict,
+  gameDict,
+  locale,
+  announcement,
+  leaderboard,
+}: HeroProps) {
   const [isPlaying, setIsPlaying] = useState(false);
 
   const startGame = useCallback(() => setIsPlaying(true), []);
@@ -49,7 +59,7 @@ export default function Hero({ dict, terminalDict, gameDict, locale, announcemen
 
       <figure className={styles.campus}>
         {isPlaying ? (
-          <CampusRunner dict={gameDict} onExit={exitGame} />
+          <CampusRunner dict={gameDict} leaderboard={leaderboard} onExit={exitGame} />
         ) : (
           <>
             <Image
@@ -64,15 +74,18 @@ export default function Hero({ dict, terminalDict, gameDict, locale, announcemen
             {announcement && <div className={styles.announcementSlot}>{announcement}</div>}
 
             <div className={styles.studentSlot}>
-              <Button
-                variant="solid"
-                color="primary"
-                size="sm"
-                shape="pill"
-                onClick={startGame}
-                aria-label={gameDict.play_label}>
-                <FiPlay aria-hidden="true" /> {gameDict.play}
-              </Button>
+              <div className={styles.studentActions}>
+                <Button
+                  variant="solid"
+                  color="primary"
+                  size="sm"
+                  shape="pill"
+                  onClick={startGame}
+                  aria-label={gameDict.play_label}>
+                  <FiPlay aria-hidden="true" /> {gameDict.play}
+                </Button>
+                <GameScoreboard entries={leaderboard} dict={gameDict} collapsible />
+              </div>
               <Image
                 src={student}
                 alt={dict.student_alt}

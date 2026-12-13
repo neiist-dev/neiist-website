@@ -7,6 +7,7 @@ import Partnerships from "@/components/homepage/Partnerships";
 import { getDictionary } from "@/i18n/dictionaries";
 import { defaultLocale, isValidLocale, locales, LocaleParams } from "@/i18n/i18n-config";
 import CloudAnnouncement from "@/components/homepage/CloudAnnouncement";
+import { getTopScores } from "@/lib/db/repositories/gameScore.repository";
 
 export function generateStaticParams() {
   return locales.map((locale) => ({ locale }));
@@ -46,6 +47,8 @@ async function HomePageContent({ params }: { params: LocaleParams }) {
     />
   );
 
+  const leaderboard = await getTopScores(5);
+
   return (
     <>
       <Hero
@@ -54,6 +57,7 @@ async function HomePageContent({ params }: { params: LocaleParams }) {
         gameDict={dict.game}
         locale={locale}
         announcement={announcement}
+        leaderboard={leaderboard}
       />
       <Activities dict={dict.activities} />
       <Partnerships dict={dict.partnerships} />

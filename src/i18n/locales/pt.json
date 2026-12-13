@@ -343,7 +343,12 @@
     "controls_touch": "Toca no ecrã para saltar",
     "canvas_label": "Campus Runner: um jogo de corrida pelo campus do IST",
     "final_score": "Fim de jogo. Pontos: {score}. Melhor: {best}.",
-    "secret_mode": "Código secreto desbloqueado: sem obstáculos"
+    "secret_mode": "Código secreto desbloqueado: sem obstáculos",
+    "leaderboard_trigger": "Pontuações",
+    "leaderboard_title": "Melhores pontuações",
+    "leaderboard_label": "Ver melhores pontuações",
+    "leaderboard_close": "Fechar",
+    "leaderboard_empty": "Ainda sem pontuações"
   },
   "terminal": {
     "welcome": "Bem-vindo ao terminal do NEIIST! \nO Núcleo Estudantil de Informática do IST apoia os estudantes de LEIC e MEIC.\n\nComandos úteis:\n  ls         - listar ficheiros e pastas\n  cd <dir>   - entrar numa pasta (ex: cd sobre, cd campi)\n  cat <file> - ler um ficheiro (ex: cat sobre/missao.txt)\n  clear      - limpar o ecrã\n  help       - ajuda do sistema\n\nExplora as pastas para conheceres as atividades, salas e cursos do NEIIST!",

@@ -63,13 +63,13 @@
   gap: 0.5rem;
   padding: clamp(1.125rem, 2vw, 1.5rem);
   box-sizing: border-box;
-  overflow: hidden auto;
+  overflow: hidden;
   transform: rotateY(180deg) translateZ(1px);
   border-color: color-mix(in srgb, var(--primary-colour) 35%, transparent);
   box-shadow: 0 12px 28px -8px color-mix(in srgb, var(--primary-colour) 20%, transparent);
 }
 
-.flipScene:is(:hover, :focus-within) .cardActions {
+.flipScene:is(:hover, :focus-within) .back {
   pointer-events: auto;
 }
 
@@ -94,6 +94,10 @@
 }
 
 .backDescription {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+  padding-inline-end: 0.25rem;
   font-size: 0.875rem;
   line-height: 1.55;
   color: var(--light-foreground-colour);
@@ -131,11 +135,5 @@
 @media (prefers-reduced-motion: reduce) {
   .flipInner {
     transition: none;
-  }
-}
-
-@media (max-width: 768px) {
-  .flipScene:is(:hover, :focus-within) .back {
-    pointer-events: auto;
   }
 }

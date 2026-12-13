@@ -77,6 +77,17 @@
   pointer-events: auto;
 }
 
+.overFooter {
+  position: absolute;
+  inset-block-start: calc(100% + 1.25rem);
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+}
+
 .gameOver {
   margin: 0;
   font-size: clamp(1.05rem, 2.4vw, 1.35rem);
@@ -92,6 +103,12 @@
   }
 
   .overlay {
+    gap: 1.25rem;
+  }
+
+  .overFooter {
+    position: static;
+    transform: none;
     gap: 1.25rem;
   }
 

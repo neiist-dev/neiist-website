@@ -5,6 +5,7 @@ import { FiPlay, FiRotateCcw, FiX } from "react-icons/fi";
 import { Button, Heading } from "@neiist/ui";
 import styles from "@/styles/components/game/CampusRunner.module.css";
 import type { Dictionary } from "@/i18n/dictionaries";
+import GameScoreboard from "@/components/game/GameScoreboard";
 import { loadAssets, type Assets } from "@/components/game/RunnerAssets";
 import {
   canRestart,
@@ -19,6 +20,7 @@ import { attachInput } from "./RunnerInput";
 import { computeView, draw } from "./RunnerRenderer";
 import { getBestScoreAction, startGameAction, submitScoreAction } from "@/actions/gameScore";
 import { useUser } from "@/context/UserContext";
+import type { GameScoreEntry } from "@/types/game";
 
 const MAX_FRAME_MS = 50;
 
@@ -26,10 +28,11 @@ type Phase = "running" | "paused" | "over";
 
 interface CampusRunnerProps {
   dict: Dictionary["game"];
+  leaderboard: GameScoreEntry[];
   onExit: () => void;
 }
 
-export default function CampusRunner({ dict, onExit }: CampusRunnerProps) {
+export default function CampusRunner({ dict, leaderboard, onExit }: CampusRunnerProps) {
   const { user } = useUser();
   const userRef = useRef(user);
   const bestRef = useRef(0);
@@ -281,15 +284,18 @@ export default function CampusRunner({ dict, onExit }: CampusRunnerProps) {
             <Heading level={2} className={styles.gameOver}>
               {dict.game_over}
             </Heading>
-            <Button
-              variant="solid"
-              color="primary"
-              size={overlayBtnSize}
-              shape="pill"
-              onClick={() => restartRef.current()}
-              aria-label={dict.restart}>
-              <FiRotateCcw aria-hidden="true" /> {dict.restart}
-            </Button>
+            <div className={styles.overFooter}>
+              <GameScoreboard entries={leaderboard} dict={dict} />
+              <Button
+                variant="solid"
+                color="primary"
+                size={overlayBtnSize}
+                shape="pill"
+                onClick={() => restartRef.current()}
+                aria-label={dict.restart}>
+                <FiRotateCcw aria-hidden="true" /> {dict.restart}
+              </Button>
+            </div>
           </div>
         )}
       </div>

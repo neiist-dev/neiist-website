@@ -1,0 +1,71 @@
+.trigger {
+  color: var(--foreground-colour);
+}
+
+.icon {
+  color: var(--primary-colour);
+}
+
+.board {
+  background: linear-gradient(
+      90deg,
+      var(--primary-colour) 0% 25%,
+      var(--secondary-colour) 25% 50%,
+      var(--tertiary-colour) 50% 75%,
+      var(--quaternary-colour) 75% 100%
+    )
+    bottom / 100% 3px no-repeat;
+  padding-block-end: 0.85rem;
+}
+
+.panel {
+  inline-size: min(300px, 86vw);
+  background-color: var(--background-colour);
+  padding-block-start: 0.5rem;
+  padding-inline: 0.75rem;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin: 0;
+  font-size: clamp(0.92rem, 1.4vw, 1.1rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+
+.modalRow {
+  padding: 0.45rem 0.65rem;
+  border-radius: 8px;
+}
+
+.rowFirst {
+  background-color: color-mix(in srgb, var(--primary-colour) 8%, transparent);
+}
+
+.rank {
+  color: var(--light-foreground-colour);
+  min-inline-size: 1.75rem;
+}
+
+.rankFirst {
+  color: var(--primary-colour);
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

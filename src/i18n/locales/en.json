@@ -343,7 +343,12 @@
     "controls_touch": "Tap screen to jump",
     "canvas_label": "Campus Runner: a running game across the IST campus",
     "final_score": "Game over. Score: {score}. Best: {best}.",
-    "secret_mode": "Cheat code unlocked: no obstacles"
+    "secret_mode": "Cheat code unlocked: no obstacles",
+    "leaderboard_trigger": "Scores",
+    "leaderboard_title": "Best scores",
+    "leaderboard_label": "View best scores",
+    "leaderboard_close": "Close",
+    "leaderboard_empty": "No scores yet"
   },
   "terminal": {
     "welcome": "Welcome to the NEIIST terminal! \nSupporting Computer Science students at Instituto Superior Técnico.\n\nUseful commands:\n  ls         - list files and folders\n  cd <dir>   - enter a directory (e.g. cd about, cd campuses)\n  cat <file> - read a file (e.g. cat about/mission.txt)\n  clear      - clear the screen\n  help       - system help\n\nExplore directories to learn about NEIIST activities, rooms, and courses!",
