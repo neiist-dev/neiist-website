@@ -24,6 +24,7 @@ export function HeatmapMatrixDemo() {
           <Card.Body>
             <HeatmapMatrix
               cornerLabel="Colour"
+              transposedCornerLabel="Size"
               totalLabel="Total"
               rows={[
                 {

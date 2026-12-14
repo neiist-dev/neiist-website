@@ -58,6 +58,17 @@
   gap: 0.5rem;
 }
 
+.colLabel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+}
+
+.tableTransposed {
+  display: none;
+}
+
 .cell,
 .totalCell,
 .grandTotal {
@@ -127,6 +138,14 @@
 }
 
 @container (max-width: 28rem) {
+  .tableDefault {
+    display: none;
+  }
+
+  .tableTransposed {
+    display: table;
+  }
+
   .table {
     border-spacing: 2px;
   }
