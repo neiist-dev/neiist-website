@@ -4558,6 +4558,21 @@ BEGIN
 END;
 $$;
 
+-- Get Game Leaderboard (Top N scores, no PII)
+CREATE OR REPLACE FUNCTION neiist.get_game_leaderboard(
+  p_limit INT DEFAULT 5
+) RETURNS TABLE (
+  name TEXT,
+  best_score INT
+) LANGUAGE sql STABLE SECURITY DEFINER AS $$
+  SELECT u.name, gs.best_score
+  FROM neiist.game_score gs
+  JOIN neiist.users u ON u.istid = gs.user_istid
+  WHERE gs.best_score > 0
+  ORDER BY gs.best_score DESC, gs.updated_at ASC
+  LIMIT GREATEST(1, LEAST(COALESCE(p_limit, 5), 50));
+$$;
+
 -- Sync Advent of Code Leaderboard
 CREATE OR REPLACE FUNCTION neiist.sync_aoc_leaderboard(
   p_year SMALLINT,

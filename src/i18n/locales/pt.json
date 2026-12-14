@@ -695,6 +695,18 @@
       "about_neiist": "Conhecer o NEIIST"
     },
     "featured": {
+      "advent_of_code_winners": {
+        "badge": "Vencedores",
+        "subtitle": "Advent of Code 2026",
+        "title": "Vencedores do NEIIST Advent of Code 2026",
+        "lead": "Parabéns a todos os que participaram nos desafios de dezembro! Conhece o pódio desta edição na classificação privada do NEIIST.",
+        "first_label": "1.º lugar:",
+        "first_value": "Miguel Carvalho",
+        "second_label": "2.º lugar:",
+        "second_value": "Tiago Leal",
+        "third_label": "3.º lugar:",
+        "third_value": "Tomás Costa"
+      },
       "advent_of_code": {
         "badge": "Desafio",
         "subtitle": "1 – 12 de Dezembro",
@@ -704,7 +716,9 @@
         "format_value": "2 partes por dia, em qualquer linguagem de programação",
         "signup_label": "Como participar:",
         "signup_value": "Entra com a tua conta na página do Advent of Code para obteres o código da leaderboard"
-      },
+      }
+    },
+    "older": {
       "sweats_preorder": {
         "badge": "Pré-venda",
         "subtitle": "Edição 2026/2027",
@@ -728,9 +742,7 @@
         "second_value": "Castanho",
         "third_label": "3.º lugar:",
         "third_value": "Roxo"
-      }
-    },
-    "older": {
+      },
       "design_found": {
         "badge": "Concurso",
         "subtitle": "3.ª Edição • Concurso de Layout",

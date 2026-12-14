@@ -695,6 +695,18 @@
       "about_neiist": "About NEIIST"
     },
     "featured": {
+      "advent_of_code_winners": {
+        "badge": "Winners",
+        "subtitle": "Advent of Code 2026",
+        "title": "NEIIST Advent of Code 2026 Winners",
+        "lead": "Congratulations to everyone who took part in December's challenges! Meet the podium of this edition on the NEIIST private leaderboard.",
+        "first_label": "1st place:",
+        "first_value": "Miguel Carvalho",
+        "second_label": "2nd place:",
+        "second_value": "Tiago Leal",
+        "third_label": "3rd place:",
+        "third_value": "Tomás Costa"
+      },
       "advent_of_code": {
         "badge": "Challenge",
         "subtitle": "December 1 – 12",
@@ -704,7 +716,9 @@
         "format_value": "2 parts per day, any programming language",
         "signup_label": "How to join:",
         "signup_value": "Sign in to your NEIIST account on the Advent of Code page to get our leaderboard code"
-      },
+      }
+    },
+    "older": {
       "sweats_preorder": {
         "badge": "Pre-order",
         "subtitle": "2026/2027 Edition",
@@ -728,9 +742,7 @@
         "second_value": "Brown",
         "third_label": "3rd place:",
         "third_value": "Purple"
-      }
-    },
-    "older": {
+      },
       "design_found": {
         "badge": "Contest",
         "subtitle": "3rd Edition • Layout Contest",

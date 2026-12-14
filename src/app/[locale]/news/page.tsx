@@ -37,6 +37,57 @@ async function NewsPageContent({ params }: { params: LocaleParams }) {
 
   const featuredItems: (FeatureCardProps & { id: string })[] = [
     {
+      id: "advent_of_code_winners",
+      badge: <Badge variant="primary">{featured.advent_of_code_winners.badge}</Badge>,
+      subtitle: featured.advent_of_code_winners.subtitle,
+      title: featured.advent_of_code_winners.title,
+      description: (
+        <>
+          <Text variant="muted">{featured.advent_of_code_winners.lead}</Text>
+          <ul>
+            <li>
+              <strong>{featured.advent_of_code_winners.first_label}</strong>{" "}
+              {featured.advent_of_code_winners.first_value}
+            </li>
+            <li>
+              <strong>{featured.advent_of_code_winners.second_label}</strong>{" "}
+              {featured.advent_of_code_winners.second_value}
+            </li>
+            <li>
+              <strong>{featured.advent_of_code_winners.third_label}</strong>{" "}
+              {featured.advent_of_code_winners.third_value}
+            </li>
+          </ul>
+        </>
+      ),
+      image: (
+        <Image
+          src={aoc}
+          alt={featured.advent_of_code_winners.title}
+          fill
+          sizes={FEATURE_IMAGE_SIZES}
+        />
+      ),
+      actions: (
+        <>
+          <Link href={`/${locale}/aoc`} className={styles.actionLink}>
+            <Button size="sm" variant="solid">
+              {actions.go_to_aoc} <FiArrowRight />
+            </Button>
+          </Link>
+          <a
+            href="https://www.instagram.com/neiist/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className={styles.actionLink}>
+            <Button size="sm" variant="outline">
+              {actions.view_on_instagram} <FiExternalLink />
+            </Button>
+          </a>
+        </>
+      ),
+    },
+    {
       id: "advent_of_code",
       badge: <Badge variant="primary">{featured.advent_of_code.badge}</Badge>,
       subtitle: featured.advent_of_code.subtitle,
@@ -67,38 +118,45 @@ async function NewsPageContent({ params }: { params: LocaleParams }) {
         </Link>
       ),
     },
+  ];
+
+  const olderItems: (NewsCardProps & { id: string })[] = [
     {
       id: "sweats_preorder",
-      badge: <Badge variant="primary">{featured.sweats_preorder.badge}</Badge>,
-      subtitle: featured.sweats_preorder.subtitle,
-      title: featured.sweats_preorder.title,
+      badge: (
+        <Badge size="sm" variant="primary">
+          {older.sweats_preorder.badge}
+        </Badge>
+      ),
+      subtitle: older.sweats_preorder.subtitle,
+      title: older.sweats_preorder.title,
       description: (
         <>
-          <Text variant="muted">{featured.sweats_preorder.lead}</Text>
+          <Text size="sm" variant="muted">
+            {older.sweats_preorder.lead}
+          </Text>
           <ul>
             <li>
-              <strong>{featured.sweats_preorder.layout_label}</strong>{" "}
-              {featured.sweats_preorder.layout_value}
+              <strong>{older.sweats_preorder.layout_label}</strong>{" "}
+              {older.sweats_preorder.layout_value}
             </li>
             <li>
-              <strong>{featured.sweats_preorder.colors_label}</strong>{" "}
-              {featured.sweats_preorder.colors_value}
+              <strong>{older.sweats_preorder.colors_label}</strong>{" "}
+              {older.sweats_preorder.colors_value}
             </li>
           </ul>
-          <Text variant="muted">
-            {featured.sweats_preorder.footer_prefix}{" "}
-            <Link href={`/${locale}/shop`}>{featured.sweats_preorder.shop_link}</Link>{" "}
-            {featured.sweats_preorder.footer_mid}{" "}
+          <Text size="sm" variant="muted">
+            {older.sweats_preorder.footer_prefix}{" "}
+            <Link href={`/${locale}/shop`}>{older.sweats_preorder.shop_link}</Link>{" "}
+            {older.sweats_preorder.footer_mid}{" "}
             <a href="https://www.instagram.com/neiist/" target="_blank" rel="noopener noreferrer">
-              {featured.sweats_preorder.instagram_link}
+              {older.sweats_preorder.instagram_link}
             </a>
             .
           </Text>
         </>
       ),
-      image: (
-        <Image src={sweats} alt={featured.sweats_preorder.title} fill sizes={FEATURE_IMAGE_SIZES} />
-      ),
+      image: <Image src={sweats} alt={older.sweats_preorder.title} fill sizes={CARD_IMAGE_SIZES} />,
       actions: (
         <Link href={`/${locale}/shop`} className={styles.actionLink}>
           <Button size="sm" variant="solid">
@@ -109,33 +167,27 @@ async function NewsPageContent({ params }: { params: LocaleParams }) {
     },
     {
       id: "colors_found",
-      title: featured.colors_found.title,
+      title: older.colors_found.title,
       description: (
         <>
-          <Text variant="muted">{featured.colors_found.lead}</Text>
+          <Text size="sm" variant="muted">
+            {older.colors_found.lead}
+          </Text>
           <ul>
             <li>
-              <strong>{featured.colors_found.first_label}</strong>{" "}
-              {featured.colors_found.first_value}
+              <strong>{older.colors_found.first_label}</strong> {older.colors_found.first_value}
             </li>
             <li>
-              <strong>{featured.colors_found.second_label}</strong>{" "}
-              {featured.colors_found.second_value}
+              <strong>{older.colors_found.second_label}</strong> {older.colors_found.second_value}
             </li>
             <li>
-              <strong>{featured.colors_found.third_label}</strong>{" "}
-              {featured.colors_found.third_value}
+              <strong>{older.colors_found.third_label}</strong> {older.colors_found.third_value}
             </li>
           </ul>
         </>
       ),
       image: (
-        <Image
-          src={colorsFound}
-          alt={featured.colors_found.title}
-          fill
-          sizes={FEATURE_IMAGE_SIZES}
-        />
+        <Image src={colorsFound} alt={older.colors_found.title} fill sizes={CARD_IMAGE_SIZES} />
       ),
       actions: (
         <>
@@ -156,9 +208,6 @@ async function NewsPageContent({ params }: { params: LocaleParams }) {
         </>
       ),
     },
-  ];
-
-  const olderItems: (NewsCardProps & { id: string })[] = [
     {
       id: "design_found",
       badge: (

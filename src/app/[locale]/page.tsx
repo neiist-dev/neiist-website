@@ -6,7 +6,7 @@ import Partnerships from "@/components/homepage/Partnerships";
 //import SweatsContest from "@/components/homepage/SweatsContest";
 import { getDictionary } from "@/i18n/dictionaries";
 import { defaultLocale, isValidLocale, locales, LocaleParams } from "@/i18n/i18n-config";
-import CloudAnnouncement from "@/components/homepage/CloudAnnouncement";
+//import CloudAnnouncement from "@/components/homepage/CloudAnnouncement";
 import { getTopScores } from "@/lib/db/repositories/gameScore.repository";
 
 export function generateStaticParams() {
@@ -38,14 +38,14 @@ async function HomePageContent({ params }: { params: LocaleParams }) {
   const locale = isValidLocale(rawLocale) ? rawLocale : defaultLocale;
   const dict = getDictionary(locale);
 
-  const announcement = (
+  /*const announcement = (
     <CloudAnnouncement
       title={dict.hero.teaser_title}
       actionText={dict.hero.teaser_action}
       href={`/${locale}/aoc`}
       pulse={true}
     />
-  );
+  );*/
 
   const leaderboard = await getTopScores(5);
 
@@ -56,7 +56,7 @@ async function HomePageContent({ params }: { params: LocaleParams }) {
         terminalDict={dict.terminal}
         gameDict={dict.game}
         locale={locale}
-        announcement={announcement}
+        //announcement={announcement}
         leaderboard={leaderboard}
       />
       <Activities dict={dict.activities} />
