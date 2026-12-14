@@ -77,6 +77,10 @@
   border-radius: 0 0 2px 2px;
 }
 
+.primary:first-child {
+  border-radius: var(--ui-radius-sm) var(--ui-radius-sm) 2px 2px;
+}
+
 .secondary {
   opacity: 0.35;
   border-radius: var(--ui-radius-sm) var(--ui-radius-sm) 0 0;

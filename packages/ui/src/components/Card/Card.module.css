@@ -2,6 +2,7 @@
   background: var(--ui-bg);
   border-radius: var(--ui-radius-lg);
   position: relative;
+  min-inline-size: 0;
 }
 
 .elevated {
@@ -44,6 +45,7 @@
 
 .body {
   padding: 1.5rem;
+  min-inline-size: 0;
 }
 
 .footer {

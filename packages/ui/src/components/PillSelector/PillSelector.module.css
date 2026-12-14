@@ -1,0 +1,120 @@
+.pillSelector {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  background: var(--ui-bg-hover);
+  border-radius: var(--ui-radius-md);
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  overflow-x: auto;
+  touch-action: pan-y;
+  user-select: none;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.pillSelector::-webkit-scrollbar {
+  display: none;
+}
+
+.fullWidth {
+  display: flex;
+  inline-size: 100%;
+}
+
+.indicator {
+  position: absolute;
+  inset-block: 0.25rem;
+  inset-inline-start: 0;
+  border-radius: calc(var(--ui-radius-md) - 2px);
+  background: var(--ui-primary);
+  box-shadow: var(--ui-shadow-sm);
+  scale: 1;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 0;
+  transition:
+    transform 420ms cubic-bezier(0.34, 1.38, 0.64, 1),
+    inline-size 360ms cubic-bezier(0.34, 1.38, 0.64, 1),
+    scale 200ms cubic-bezier(0.34, 1.38, 0.64, 1),
+    opacity 150ms ease;
+}
+
+.indicator[data-visible] {
+  opacity: 1;
+}
+
+.indicator[data-dragging] {
+  scale: 1.04;
+  transition:
+    inline-size 180ms cubic-bezier(0.34, 1.38, 0.64, 1),
+    scale 180ms cubic-bezier(0.34, 1.38, 0.64, 1),
+    opacity 150ms ease;
+}
+
+.option {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  font-family: inherit;
+  font-weight: var(--ui-font-weight-medium);
+  color: var(--ui-fg);
+  background: transparent;
+  border: none;
+  border-radius: calc(var(--ui-radius-md) - 2px);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 180ms ease;
+}
+
+.size-sm .option {
+  font-size: var(--ui-font-sm);
+  padding-block: 0.4rem;
+  padding-inline: 0.75rem;
+}
+
+.size-md .option {
+  font-size: var(--ui-font-sm);
+  padding-block: 0.5rem;
+  padding-inline: 0.9rem;
+}
+
+.optionFill {
+  flex: 1 1 0;
+}
+
+.option:hover:not(:disabled, .active) {
+  color: var(--ui-primary);
+}
+
+.option:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.option:focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: -2px;
+}
+
+.active {
+  color: var(--ui-text-on-colour);
+}
+
+.icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .indicator,
+  .option {
+    transition: none;
+  }
+}

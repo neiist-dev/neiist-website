@@ -16,36 +16,8 @@
   -ms-overflow-style: none;
 }
 
-.tabBar::-webkit-scrollbar,
-.pillBar::-webkit-scrollbar {
+.tabBar::-webkit-scrollbar {
   display: none;
-}
-
-.pillBar {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0.2rem;
-  margin: 0;
-  overflow-x: auto;
-  background: var(--ui-bg-hover);
-  border-radius: var(--ui-radius-md);
-  inline-size: fit-content;
-  max-inline-size: 100%;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-
-.pillAlign-start {
-  align-self: flex-start;
-}
-
-.pillAlign-center {
-  align-self: center;
-}
-
-.pillAlign-end {
-  align-self: flex-end;
 }
 
 .align-start {
@@ -62,7 +34,6 @@
 
 .fullWidth {
   inline-size: 100%;
-  align-self: stretch;
 }
 
 .tabButton {

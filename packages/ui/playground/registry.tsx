@@ -31,6 +31,7 @@ import { TooltipDemo } from "./demos/TooltipDemo";
 import { SearchInputDemo } from "./demos/SearchInputDemo";
 import { TableDemo } from "./demos/TableDemo";
 import { TabsDemo } from "./demos/TabsDemo";
+import { PillSelectorDemo } from "./demos/PillSelectorDemo";
 import { AccordionDemo } from "./demos/AccordionDemo";
 import { DropdownMenuDemo } from "./demos/DropdownMenuDemo";
 import { MemberCardDemo } from "./demos/MemberCardDemo";
@@ -82,6 +83,12 @@ export const COMPONENTS: ComponentEntry[] = [
   { id: "heading", label: "Heading", category: "Primitives", component: <HeadingDemo /> },
   { id: "input", label: "Input", category: "Primitives", component: <InputDemo /> },
   { id: "modal", label: "Modal", category: "Primitives", component: <ModalDemo /> },
+  {
+    id: "pillselector",
+    label: "PillSelector",
+    category: "Primitives",
+    component: <PillSelectorDemo />,
+  },
   {
     id: "pageindicator",
     label: "PageIndicator",

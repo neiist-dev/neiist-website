@@ -121,6 +121,7 @@ export function BarChart({
                   aria-label={itemLabel}
                   aria-pressed={isSelected}
                   onMouseEnter={() => setHoveredId(item.id)}
+                  onMouseLeave={() => setHoveredId(null)}
                   onFocus={() => setHoveredId(item.id)}
                   onBlur={() => setHoveredId(null)}
                   onClick={() => onSelect?.(item)}>
@@ -134,6 +135,7 @@ export function BarChart({
                   aria-label={itemLabel}
                   tabIndex={isInspectable ? 0 : undefined}
                   onMouseEnter={() => setHoveredId(item.id)}
+                  onMouseLeave={() => setHoveredId(null)}
                   onFocus={isInspectable ? () => setHoveredId(item.id) : undefined}
                   onBlur={isInspectable ? () => setHoveredId(null) : undefined}>
                   {barContent}

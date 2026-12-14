@@ -17,6 +17,7 @@ export * from "./components/Select/Select";
 export * from "./components/Checkbox/Checkbox";
 export * from "./components/Radio/Radio";
 export * from "./components/Radio/RadioGroup";
+export * from "./components/PillSelector/PillSelector";
 export * from "./components/ToggleSwitch/ToggleSwitch";
 export * from "./components/ColourPicker/ColourPicker";
 export * from "./components/ColorSwatch/ColorSwatch";
