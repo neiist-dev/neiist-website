@@ -1,5 +1,20 @@
 # neiist
 
+## [4.20.0](https://github.com/neiist-dev/neiist-website/compare/v4.19.1...v4.20.0) (2026-12-14)
+
+
+### Features
+
+* **game:** add a scorebaord ([c22e3d7](https://github.com/neiist-dev/neiist-website/commit/c22e3d784467f633172ee02526df9a2db06f2c2a))
+* **news:** add aoc winners section and remove cloud annoucement from ([2d0079d](https://github.com/neiist-dev/neiist-website/commit/2d0079d70a5da590d524d5d7751434d94730f5a8))
+* **ui:** add data visulization primitives ([f9ffc08](https://github.com/neiist-dev/neiist-website/commit/f9ffc08465079183fbad4237dfe602f7586d5c11))
+
+
+### Bug Fixes
+
+* **aoc:** description of event ([4370d26](https://github.com/neiist-dev/neiist-website/commit/4370d26ff89e58e884a7600d9874972fb254a318))
+* **ui:** heatmap matrix now transposed when "rectangular" on mobile ([5fa5d05](https://github.com/neiist-dev/neiist-website/commit/5fa5d0571662979fbb368f9ed52f6f702e0bacb6))
+
 ## [4.19.1](https://github.com/neiist-dev/neiist-website/compare/v4.19.0...v4.19.1) (2026-12-09)
 
 
