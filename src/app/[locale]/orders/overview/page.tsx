@@ -13,7 +13,10 @@ import OverviewSalesSection from "@/components/shop/manage/overview/OverviewSale
 import { getDictionary } from "@/i18n/dictionaries";
 import { defaultLocale, isValidLocale, LocaleParams } from "@/i18n/i18n-config";
 import { requirePermission } from "@/lib/auth";
-import { getShopOverview, getShopOverviewProducts } from "@/lib/db/repositories/shop.repository";
+import {
+  getShopOverview,
+  getShopOverviewProducts,
+} from "@/lib/db/repositories/shopOverview.repository";
 import styles from "@/styles/components/shop/manage/ShopOverview.module.css";
 import { RESERVATION } from "@/types/shop/payment";
 import {

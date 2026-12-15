@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import ProductForm from "@/components/shop/manage/ProductForm";
 import { redirect } from "next/navigation";
-import { getAllCategories, getProduct } from "@/lib/db/repositories/shop.repository";
+import { getAllCategories, getProductAdmin } from "@/lib/db/repositories/shop.repository";
 import { getActivitiesEvents } from "@/lib/db/repositories/event.repository";
 import { requirePermission } from "@/lib/auth";
 import GlobalLoading from "@/app/loading";
@@ -24,7 +24,7 @@ async function EditProductContent({ params }: PageProps) {
   if (!Number.isInteger(productId) || productId <= 0) redirect(`/${locale}/shop/manage`);
 
   const [product, categories, events] = await Promise.all([
-    getProduct(productId),
+    getProductAdmin(productId),
     getAllCategories(),
     getActivitiesEvents().catch(() => []),
   ]);

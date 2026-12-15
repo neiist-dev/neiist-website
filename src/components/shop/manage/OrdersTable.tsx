@@ -16,6 +16,7 @@ import {
   FiXCircle,
   FiChevronDown,
   FiEdit2,
+  FiBarChart2,
 } from "react-icons/fi";
 import { TbFilter, TbTableExport } from "react-icons/tb";
 import { getCompactProductsSummary } from "@/utils/shop/shopUtils";
@@ -98,6 +99,7 @@ interface OrdersTableProps {
   canEdit?: boolean;
   canDeliver?: boolean;
   canDelete?: boolean;
+  canViewOverview?: boolean;
 }
 
 interface FilterState {
@@ -117,6 +119,7 @@ export default function OrdersTable({
   canEdit = false,
   canDeliver = false,
   canDelete = false,
+  canViewOverview = false,
 }: OrdersTableProps) {
   const router = useRouter();
   const [editingOrder, setEditingOrder] = useState<Order | null>(null);
@@ -641,6 +644,15 @@ export default function OrdersTable({
             />
           </div>
           <div className={styles.rightControls}>
+            {canViewOverview && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => router.push(`${basePath || ""}/orders/overview`)}>
+                <FiBarChart2 />
+                {dict.overview_link}
+              </Button>
+            )}
             <Button
               variant="outline"
               size="sm"

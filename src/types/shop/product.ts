@@ -10,6 +10,7 @@ export interface Product {
   name: string;
   description?: string | null;
   price: number;
+  unit_cost?: number | null;
   images: string[];
   category?: string | null;
   product_type: ProductType;
@@ -31,6 +32,7 @@ export interface dbProduct {
   name: string;
   description: string | null;
   price: string | number;
+  unit_cost?: string | number | null;
   images: string[] | null;
   category: string | null;
   product_type?: string | null;
@@ -52,6 +54,7 @@ export interface ProductVariant {
   sku?: string | null;
   images?: string[];
   price_modifier: number;
+  cost_modifier?: number | null;
   stock_quantity?: number | null;
   active: boolean;
   options: Record<string, string>;
@@ -64,6 +67,7 @@ export interface dbProductVariant {
   sku: string | null;
   images: string[] | null;
   price_modifier: number | string | null;
+  cost_modifier?: number | string | null;
   stock_quantity: number | null;
   active: boolean;
   options: Record<string, string> | null;
@@ -76,6 +80,7 @@ export interface ProductVariantInput {
   images?: string[];
   options?: Record<string, string>;
   price_modifier?: number;
+  cost_modifier?: number | null;
   stock_quantity?: number | null;
   active?: boolean;
 }
@@ -127,6 +132,8 @@ export function mapdbProductToProduct(row: dbProduct): Product {
     sku: variant.sku ?? undefined,
     images: variant.images ? variant.images.map(buildProductImageUrl) : undefined,
     price_modifier: parseDbNumeric(variant.price_modifier ?? 0),
+    cost_modifier:
+      variant.cost_modifier != null ? parseDbNumeric(variant.cost_modifier) : undefined,
     stock_quantity: variant.stock_quantity ?? undefined,
     active: Boolean(variant.active),
     options: variant.options ?? {},
@@ -138,6 +145,7 @@ export function mapdbProductToProduct(row: dbProduct): Product {
     name: row.name,
     description: row.description ?? undefined,
     price: parseDbNumeric(row.price),
+    unit_cost: row.unit_cost != null ? parseDbNumeric(row.unit_cost) : undefined,
     images: (row.images ?? []).map(buildProductImageUrl),
     category: row.category ?? undefined,
     product_type: (row.product_type as ProductType) || "merchandise",

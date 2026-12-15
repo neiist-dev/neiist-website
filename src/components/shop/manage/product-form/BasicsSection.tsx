@@ -6,12 +6,14 @@ interface BasicsSectionProps {
   name: string;
   description: string;
   price: number;
+  unitCost: string;
   category: string;
   categoryOptions: string[];
   onUpdate: (_updates: {
     name?: string;
     description?: string;
     price?: number;
+    unit_cost?: string;
     category?: string;
   }) => void;
   onCategoryCreate: (_name: string) => Promise<void>;
@@ -22,6 +24,7 @@ export function BasicsSection({
   name,
   description,
   price,
+  unitCost,
   category,
   categoryOptions,
   onUpdate,
@@ -69,6 +72,17 @@ export function BasicsSection({
           min="0"
           required
           requiredMessage={dict.field_required}
+        />
+      </Field>
+
+      <Field label={dict.unit_cost_label}>
+        <Input
+          type="number"
+          min="0"
+          step="0.01"
+          placeholder="0.00"
+          value={unitCost}
+          onChange={(e) => onUpdate({ unit_cost: e.target.value })}
         />
       </Field>
     </div>

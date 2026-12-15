@@ -4,8 +4,8 @@ import { useMemo } from "react";
 import { Card, ColumnDef, DataTable } from "@neiist/ui";
 import type { Dictionary } from "@/i18n/dictionaries";
 import styles from "@/styles/components/shop/manage/overview/OverviewProductTable.module.css";
+import type { OverviewProductFinance } from "@/types/shop/overview";
 import { formatMoney } from "@/utils/shop/moneyUtils";
-import type { OverviewProductFinance } from "@/utils/shop/shopOverviewUtils";
 
 interface OverviewProductTableProps {
   rows: OverviewProductFinance[];

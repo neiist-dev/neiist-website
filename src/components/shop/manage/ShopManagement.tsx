@@ -48,6 +48,7 @@ import {
   getInventoryStatus,
   getProductStock,
 } from "@/utils/shop/shopUtils";
+import { formatMoney } from "@/utils/shop/moneyUtils";
 
 const STATUS_BADGE_VARIANT: Record<
   ProductInventoryStatus,
@@ -392,6 +393,17 @@ export default function ShopManagement({
             {formatProductPriceRange(product)}
           </strong>
         ),
+      },
+      {
+        id: "cost",
+        header: dict.col_cost,
+        align: "end",
+        cell: (product) =>
+          product.unit_cost != null ? (
+            formatMoney(product.unit_cost)
+          ) : (
+            <span className={styles.descriptionCell}>{dict.cost_missing}</span>
+          ),
       },
       {
         id: "stock",

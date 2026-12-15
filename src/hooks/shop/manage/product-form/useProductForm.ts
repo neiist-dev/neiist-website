@@ -5,8 +5,8 @@ import { useRouter } from "next/navigation";
 import { Alert } from "@neiist/ui";
 import {
   Product,
-  ProductVariant,
   ProductType,
+  ProductVariant,
   StockType,
   ProductChannel,
 } from "@/types/shop/product";
@@ -23,20 +23,31 @@ import type { Dictionary } from "@/i18n/dictionaries";
 
 export type ImageFile = { file: File; preview: string };
 export type VariantDefinition = { id: string; name: string; values: variantValue[] };
-export type GroupSlot = { existing: string[]; newFiles: ImageFile[]; price_modifier: number };
+export type GroupSlot = {
+  existing: string[];
+  newFiles: ImageFile[];
+  price_modifier: number;
+  cost_modifier: number;
+};
 export type GroupImages = Record<string, GroupSlot>;
 export type VariantForm = {
   id?: number;
   sku?: string | null;
   options: Record<string, string>;
   price_modifier: number;
+  cost_modifier: number;
   stock_quantity: number;
   active: boolean;
   existingImages: string[];
   newImages: ImageFile[];
 };
 
-export const emptyGroupSlot = (): GroupSlot => ({ existing: [], newFiles: [], price_modifier: 0 });
+export const emptyGroupSlot = (): GroupSlot => ({
+  existing: [],
+  newFiles: [],
+  price_modifier: 0,
+  cost_modifier: 0,
+});
 
 export const normalizeOptVal = (type: string, raw: string) => {
   if (!isColorKey(type)) return raw;
@@ -50,18 +61,19 @@ export const groupKeyFromOption = (type: string, value: string) =>
 export const optValMatches = (type: string, varVal: string, grpVal: string) =>
   isColorKey(type) ? splitNameHex(varVal).hex === splitNameHex(grpVal).hex : varVal === grpVal;
 
-export const getGroupPriceModifier = (
+export const getGroupModifier = (
   variants: ProductVariant[],
   optType: string,
-  optVal: string
+  optVal: string,
+  field: "price_modifier" | "cost_modifier"
 ): number => {
   const matching = variants.filter(
     (v) => normalizeOptVal(optType, String(v.options?.[optType] ?? "")) === optVal
   );
   if (!matching.length) return 0;
 
-  const modifiers = new Set(matching.map((v) => Number(v.price_modifier ?? 0)));
-  return modifiers.size === 1 ? Number(matching[0].price_modifier ?? 0) : 0;
+  const modifiers = new Set(matching.map((v) => Number(v[field] ?? 0)));
+  return modifiers.size === 1 ? Number(matching[0][field] ?? 0) : 0;
 };
 
 export const buildInitialGroupImages = (variants: ProductVariant[] | undefined): GroupImages => {
@@ -76,7 +88,8 @@ export const buildInitialGroupImages = (variants: ProductVariant[] | undefined):
         const normalizedValue = key.split("::")[1] ?? "";
         initial[key] = {
           ...emptyGroupSlot(),
-          price_modifier: getGroupPriceModifier(variants, type, normalizedValue),
+          price_modifier: getGroupModifier(variants, type, normalizedValue, "price_modifier"),
+          cost_modifier: getGroupModifier(variants, type, normalizedValue, "cost_modifier"),
         };
       }
     });
@@ -151,6 +164,7 @@ export function useProductForm({
     name: product?.name ?? "",
     description: product?.description ?? "",
     price: product?.price ?? 0,
+    unit_cost: product?.unit_cost != null ? String(product.unit_cost) : "",
     category: product?.category ?? "",
     product_type: (product?.product_type as ProductType) ?? "merchandise",
     channels: (product?.channels as ProductChannel[]) ?? ["web", "pos"],
@@ -212,6 +226,7 @@ export function useProductForm({
           ])
         ),
         price_modifier: v.price_modifier ?? 0,
+        cost_modifier: v.cost_modifier ?? 0,
         stock_quantity: v.stock_quantity ?? 0,
         active: v.active,
         existingImages: v.images ?? [],
@@ -284,6 +299,7 @@ export function useProductForm({
           return {
             options: opts,
             price_modifier: slots.find((s) => s.price_modifier)?.price_modifier ?? 0,
+            cost_modifier: 0,
             stock_quantity: 0,
             active: true,
             existingImages: Array.from(new Set(slots.flatMap((s) => s.existing))),
@@ -347,6 +363,7 @@ export function useProductForm({
           sku: variant.sku ?? null,
           images: [...variant.existingImages, ...newVariantPaths],
           price_modifier: Number(variant.price_modifier) || 0,
+          cost_modifier: Number(variant.cost_modifier) || 0,
           stock_quantity:
             form.stock_type === "limited" ? Number(variant.stock_quantity) || 0 : null,
           active: variant.active,
@@ -354,10 +371,19 @@ export function useProductForm({
         });
       }
 
+      const trimmedCost = form.unit_cost.trim().replace(",", ".");
+      const parsedCost = trimmedCost === "" ? null : Number(trimmedCost);
+      if (parsedCost !== null && (!Number.isFinite(parsedCost) || parsedCost < 0)) {
+        Alert.error(dict.cost_invalid);
+        setUploading(false);
+        return;
+      }
+
       const payload: SaveProductInput = {
         name: form.name.trim(),
         description: form.description.trim(),
         price: Number(form.price) || 0,
+        unit_cost: parsedCost,
         category: form.category,
         product_type: form.product_type,
         channels: form.channels,

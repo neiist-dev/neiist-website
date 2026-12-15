@@ -92,6 +92,7 @@ export default function ProductForm({
               description={form.description}
               category={form.category}
               price={form.price}
+              unitCost={form.unit_cost}
               categoryOptions={categoryOptions}
               onUpdate={updateForm}
               onCategoryCreate={handleCategoryCreate}

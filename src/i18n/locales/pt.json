@@ -568,10 +568,8 @@
       "images_title": "Imagens",
       "delete_size_guide_confirm": "Tens a certeza que pretendes remover o guia de tamanhos deste produto?",
       "error_save": "Erro ao guardar.",
-      "advanced_cost_title": "Avançado · Custo de Fornecedor",
       "unit_cost_label": "Custo unitário (€)",
-      "unit_cost_hint": "O que o NEIIST paga ao fornecedor por unidade. Usado para calcular o lucro na Visão Geral. Deixa vazio para remover.",
-      "variant_cost_modifiers_label": "Modificadores de custo por variante (€)",
+      "cost_modifier_label": "Modificador de custo (€)",
       "cost_invalid": "Escreve um valor igual ou superior a 0."
     }
   },

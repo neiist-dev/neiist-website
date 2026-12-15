@@ -77,9 +77,20 @@ export const getAllProductsAdmin = async (): Promise<Product[]> => {
   "use cache";
   cacheTag("products");
   const { rows } = await db_query<dbProduct>(
-    `SELECT * FROM neiist.get_products(NULL::INTEGER, NULL::neiist.sales_channel_enum, TRUE::BOOLEAN)`
+    `SELECT * FROM neiist.get_products_admin(NULL::INTEGER)`
   );
   return rows.map(mapdbProductToProduct);
+};
+
+export const getProductAdmin = async (productId: number): Promise<Product | null> => {
+  "use cache";
+  cacheTag("products", `product-${productId}`);
+  const {
+    rows: [row],
+  } = await db_query<dbProduct>(`SELECT * FROM neiist.get_products_admin($1::INTEGER)`, [
+    productId,
+  ]);
+  return row ? mapdbProductToProduct(row) : null;
 };
 
 export const getProductNoCache = async (
@@ -126,6 +137,7 @@ export const syncProductVariants = async (
     sku: variant.sku ?? null,
     images: variant.images ?? [],
     price_modifier: variant.price_modifier ?? 0,
+    cost_modifier: variant.cost_modifier ?? 0,
     stock_quantity: variant.stock_quantity ?? null,
     active: variant.active ?? true,
     options: encodeVariantOptionsForStorage(variant.options ?? {}),

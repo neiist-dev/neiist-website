@@ -2,11 +2,8 @@ import { Card, SegmentedBar, StatGroup } from "@neiist/ui";
 import type { Dictionary } from "@/i18n/dictionaries";
 import styles from "@/styles/components/shop/manage/overview/OverviewFinanceCard.module.css";
 import type { OrderStatus } from "@/types/shop/orderStatus";
-import {
-  formatCount,
-  type OverviewRow,
-  type OverviewSummary,
-} from "@/utils/shop/shopOverviewUtils";
+import type { OverviewSummary } from "@/types/shop/overview";
+import { formatCount, type OverviewRow } from "@/utils/shop/shopOverviewUtils";
 
 interface OverviewOrdersCardProps {
   summary: OverviewSummary;

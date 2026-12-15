@@ -13,8 +13,7 @@ interface ItemCardProps {
   subtitle?: string | null;
   hex?: string;
   typeTag?: string | null;
-  meta?: string | null;
-  badge?: number;
+  meta?: ReactNode;
   children: ReactNode;
 }
 
@@ -28,7 +27,6 @@ export function ItemCard({
   hex,
   typeTag,
   meta,
-  badge = 0,
   children,
 }: ItemCardProps) {
   return (
@@ -54,7 +52,6 @@ export function ItemCard({
         </div>
         <div className={styles.itemHeaderRight}>
           {meta && <span className={styles.itemMeta}>{meta}</span>}
-          {badge > 0 && <span className={styles.badge}>{badge}</span>}
           <FaChevronDown className={`${styles.chevron} ${isOpen ? styles.chevronOpen : ""}`} />
         </div>
       </div>

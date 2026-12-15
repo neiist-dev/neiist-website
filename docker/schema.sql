@@ -493,6 +493,7 @@ CREATE TABLE neiist.products (
   name TEXT NOT NULL,
   description TEXT,
   price NUMERIC(10,2) NOT NULL,
+  unit_cost NUMERIC(10,2) DEFAULT NULL CHECK (unit_cost IS NULL OR unit_cost >= 0),
   images TEXT[] NOT NULL DEFAULT '{}',
   category_id INTEGER REFERENCES neiist.categories(id),
   product_type neiist.product_type_enum NOT NULL DEFAULT 'merchandise',
@@ -528,6 +529,7 @@ CREATE TABLE neiist.product_variants (
   sku TEXT UNIQUE,
   images TEXT[] NOT NULL DEFAULT '{}',
   price_modifier NUMERIC(10,2) NOT NULL DEFAULT 0,
+  cost_modifier NUMERIC(10,2) DEFAULT NULL,
   stock_quantity INTEGER,
   active BOOLEAN NOT NULL DEFAULT TRUE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -2357,6 +2359,85 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
 
+-- Admin get_products (includes supplier unit_cost and variant cost_modifier; never exposed to public shop)
+CREATE OR REPLACE FUNCTION neiist.get_products_admin(
+  p_product_id INTEGER DEFAULT NULL
+)
+RETURNS TABLE (
+  id INTEGER,
+  name TEXT,
+  description TEXT,
+  price NUMERIC(10,2),
+  unit_cost NUMERIC(10,2),
+  images TEXT[],
+  category TEXT,
+  stock_type neiist.shop_stock_type_enum,
+  stock_quantity INTEGER,
+  order_start TIMESTAMPTZ,
+  order_deadline TIMESTAMPTZ,
+  estimated_delivery TEXT,
+  size_guide TEXT,
+  active BOOLEAN,
+  product_type neiist.product_type_enum,
+  channels neiist.sales_channel_enum[],
+  event_id TEXT,
+  event_hook neiist.event_hook_enum,
+  variants JSONB
+) AS $$
+BEGIN
+  RETURN QUERY
+  SELECT
+    p.id,
+    p.name,
+    p.description,
+    p.price,
+    p.unit_cost,
+    p.images,
+    c.name::TEXT AS category,
+    p.stock_type,
+    p.stock_quantity,
+    p.order_start,
+    p.order_deadline,
+    p.estimated_delivery,
+    p.size_guide,
+    p.active,
+    p.product_type,
+    p.channels,
+    p.event_id,
+    p.event_hook,
+    COALESCE((
+      SELECT jsonb_agg(
+        jsonb_build_object(
+          'id', v.id,
+          'sku', v.sku,
+          'images', v.images,
+          'price_modifier', v.price_modifier,
+          'cost_modifier', v.cost_modifier,
+          'stock_quantity', v.stock_quantity,
+          'active', v.active,
+          'options', COALESCE((
+            SELECT jsonb_object_agg(vo.option_name, vo.option_value)
+            FROM neiist.product_variant_options vo
+            WHERE vo.variant_id = v.id
+            ), '{}'::jsonb),
+          'label', NULLIF((
+            SELECT string_agg(vo.option_name || ': ' || vo.option_value, ' | ' ORDER BY vo.option_name)
+            FROM neiist.product_variant_options vo
+            WHERE vo.variant_id = v.id
+            ), '')
+        )
+        ORDER BY v.id
+      )
+      FROM neiist.product_variants v
+      WHERE v.product_id = p.id
+    ), '[]'::JSONB) AS variants
+  FROM neiist.products p
+  LEFT JOIN neiist.categories c ON c.id = p.category_id
+  WHERE (p_product_id IS NULL OR p.id = p_product_id)
+  ORDER BY p.active DESC NULLS LAST, p.id;
+END;
+$$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
+
 -- Create Product
 CREATE OR REPLACE FUNCTION neiist.create_product(
   p_data JSONB
@@ -2378,13 +2459,14 @@ BEGIN
   END IF;
 
   INSERT INTO neiist.products (
-    name, description, price, images, category_id, stock_type, stock_quantity,
+    name, description, price, unit_cost, images, category_id, stock_type, stock_quantity,
     order_start, order_deadline, estimated_delivery, size_guide, active,
     product_type, channels, event_id, event_hook
   ) VALUES (
     COALESCE(p_data->>'name', ''),
     NULLIF(p_data->>'description', ''),
     COALESCE((p_data->>'price')::NUMERIC(10,2), 0.00),
+    NULLIF(p_data->>'unit_cost', '')::NUMERIC(10,2),
     COALESCE(ARRAY(SELECT jsonb_array_elements_text(p_data->'images')), '{}'),
     v_cat_id,
     CASE
@@ -2445,6 +2527,7 @@ BEGIN
     name = CASE WHEN p_data ? 'name' THEN COALESCE(p_data->>'name', name) ELSE name END,
     description = CASE WHEN p_data ? 'description' THEN NULLIF(p_data->>'description', '') ELSE description END,
     price = CASE WHEN p_data ? 'price' THEN (p_data->>'price')::NUMERIC(10,2) ELSE price END,
+    unit_cost = CASE WHEN p_data ? 'unit_cost' THEN NULLIF(p_data->>'unit_cost', '')::NUMERIC(10,2) ELSE unit_cost END,
     images = CASE WHEN p_data ? 'images' THEN COALESCE(ARRAY(SELECT jsonb_array_elements_text(p_data->'images')), '{}') ELSE images END,
     stock_type = CASE
       WHEN (CASE WHEN p_data ? 'product_type' THEN (p_data->>'product_type')::neiist.product_type_enum ELSE product_type END) = 'food_drink' THEN 'untracked'::neiist.shop_stock_type_enum
@@ -2522,6 +2605,7 @@ BEGIN
           sku = NULLIF(v_var->>'sku', ''),
           images = COALESCE(ARRAY(SELECT jsonb_array_elements_text(v_var->'images')), '{}'),
           price_modifier = COALESCE((v_var->>'price_modifier')::NUMERIC(10,2), 0.00),
+          cost_modifier = NULLIF(v_var->>'cost_modifier', '')::NUMERIC(10,2),
           stock_quantity = NULLIF(v_var->>'stock_quantity', '')::INTEGER,
           active = COALESCE((v_var->>'active')::BOOLEAN, TRUE),
           updated_at = NOW()
@@ -2536,12 +2620,13 @@ BEGIN
         END IF;
       ELSE
         INSERT INTO neiist.product_variants (
-          product_id, sku, images, price_modifier, stock_quantity, active
+          product_id, sku, images, price_modifier, cost_modifier, stock_quantity, active
         ) VALUES (
           p_product_id,
           NULLIF(v_var->>'sku', ''),
           COALESCE(ARRAY(SELECT jsonb_array_elements_text(v_var->'images')), '{}'),
           COALESCE((v_var->>'price_modifier')::NUMERIC(10,2), 0.00),
+          NULLIF(v_var->>'cost_modifier', '')::NUMERIC(10,2),
           NULLIF(v_var->>'stock_quantity', '')::INTEGER,
           COALESCE((v_var->>'active')::BOOLEAN, TRUE)
         ) RETURNING id INTO v_var_id;
@@ -2993,6 +3078,512 @@ BEGIN
     AND (p_user_istid IS NULL OR o.user_istid = p_user_istid)
     AND (p_status IS NULL OR neiist.compute_order_status(o.order_number) = p_status)
   ORDER BY o.created_at DESC;
+END;
+$$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
+
+-- Shop Overview Data noPII pre filtered
+CREATE OR REPLACE FUNCTION neiist.get_shop_overview(
+  p_from TIMESTAMPTZ DEFAULT NULL,
+  p_to TIMESTAMPTZ DEFAULT NULL,
+  p_product_keys TEXT[] DEFAULT NULL,
+  p_fee_rules JSONB DEFAULT '{}'::JSONB
+)
+RETURNS TABLE (
+  summary JSONB,
+  finance JSONB,
+  products JSONB,
+  statuses JSONB,
+  campuses JSONB,
+  channels JSONB,
+  payments JSONB,
+  days JSONB,
+  option_rows JSONB,
+  matrix_cells JSONB
+) AS $$
+WITH filtered_orders AS (
+  SELECT
+    o.order_number,
+    o.created_at,
+    o.campus,
+    o.order_source,
+    o.total_amount,
+    COALESCE((
+      SELECT SUM(CASE WHEN sibling.status <> 'cancelled' THEN sibling.total_price ELSE 0 END)
+      FROM neiist.order_items sibling
+      WHERE sibling.order_number = o.order_number
+    ), 0) AS active_weight_sum,
+    COALESCE((
+      SELECT CASE
+        WHEN EXISTS (
+          SELECT 1
+          FROM neiist.payments pay
+          JOIN neiist.order_payments op ON op.payment_id = pay.id
+          WHERE op.order_number = o.order_number AND pay.status = 'successful'
+        ) THEN (
+          SELECT SUM(
+            CASE
+              WHEN COALESCE(pt.pay_total, op.amount) > 0 THEN ROUND(
+                (COALESCE(pt.pay_total, op.amount) * COALESCE((p_fee_rules -> pay.method::TEXT ->> 'rate')::NUMERIC, 0)
+                  + COALESCE((p_fee_rules -> pay.method::TEXT ->> 'fixed')::NUMERIC, 0))
+                * (1 + COALESCE((p_fee_rules -> pay.method::TEXT ->> 'vat')::NUMERIC, 0))
+                * (op.amount / COALESCE(pt.pay_total, op.amount)),
+                2
+              )
+              ELSE 0
+            END
+          )
+          FROM neiist.payments pay
+          JOIN neiist.order_payments op ON op.payment_id = pay.id
+          CROSS JOIN LATERAL (
+            SELECT SUM(op_all.amount) AS pay_total
+            FROM neiist.order_payments op_all
+            WHERE op_all.payment_id = pay.id
+          ) pt
+          WHERE op.order_number = o.order_number AND pay.status = 'successful'
+        )
+        ELSE COALESCE((
+          SELECT ROUND(
+            (o.total_amount * COALESCE((p_fee_rules -> pay.method::TEXT ->> 'rate')::NUMERIC, 0)
+              + COALESCE((p_fee_rules -> pay.method::TEXT ->> 'fixed')::NUMERIC, 0))
+            * (1 + COALESCE((p_fee_rules -> pay.method::TEXT ->> 'vat')::NUMERIC, 0)),
+            2
+          )
+          FROM neiist.payments pay
+          JOIN neiist.order_payments op ON op.payment_id = pay.id
+          WHERE op.order_number = o.order_number AND pay.status = 'pending'
+          ORDER BY pay.id
+          LIMIT 1
+        ), 0)
+      END
+    ), 0) AS order_fee,
+    (
+      SELECT pay.method::TEXT
+      FROM neiist.payments pay
+      JOIN neiist.order_payments op ON op.payment_id = pay.id
+      WHERE op.order_number = o.order_number
+      ORDER BY (pay.status = 'successful') DESC, pay.id
+      LIMIT 1
+    ) AS primary_method
+  FROM neiist.orders o
+  WHERE (p_from IS NULL OR o.created_at >= p_from)
+    AND (p_to IS NULL OR o.created_at <= p_to)
+    AND EXISTS (
+      SELECT 1
+      FROM neiist.order_items oi_filter
+      WHERE oi_filter.order_number = o.order_number
+        AND (
+          p_product_keys IS NULL
+          OR cardinality(p_product_keys) = 0
+          OR COALESCE(oi_filter.product_id::TEXT, oi_filter.product_name) = ANY(p_product_keys)
+        )
+    )
+),
+lines AS (
+  SELECT
+    fo.order_number,
+    fo.created_at,
+    to_char(fo.created_at AT TIME ZONE 'Europe/Lisbon', 'YYYY-MM-DD') AS day_key,
+    COALESCE(NULLIF(BTRIM(fo.campus), ''), '__none__') AS campus_key,
+    fo.order_source::TEXT AS channel_key,
+    COALESCE(fo.primary_method, '__none__') AS payment_key,
+    oi.status::TEXT AS item_status,
+    CASE
+      WHEN oi.status = 'cancelled' THEN 'cancelled'
+      WHEN oi.status IN ('paid', 'ready', 'delivered') THEN 'paid'
+      ELSE 'pending'
+    END AS bucket,
+    COALESCE(oi.product_id::TEXT, oi.product_name) AS product_key,
+    oi.product_id,
+    oi.product_name,
+    oi.variant_options,
+    oi.quantity,
+    oi.total_price AS gross_amount,
+    CASE
+      WHEN oi.status = 'cancelled' THEN oi.total_price
+      WHEN fo.active_weight_sum > 0 THEN ROUND(fo.total_amount * oi.total_price / fo.active_weight_sum, 2)
+      ELSE 0
+    END AS net_amount,
+    CASE
+      WHEN oi.status = 'cancelled' THEN 0
+      WHEN fo.active_weight_sum > 0 THEN ROUND(fo.order_fee * oi.total_price / fo.active_weight_sum, 2)
+      ELSE 0
+    END AS fee_amount,
+    CASE
+      WHEN p.unit_cost IS NOT NULL THEN GREATEST(0, p.unit_cost + COALESCE(pv.cost_modifier, 0))
+    END AS unit_cost,
+    CASE
+      WHEN oi.status <> 'cancelled' AND p.unit_cost IS NOT NULL
+        THEN ROUND(GREATEST(0, p.unit_cost + COALESCE(pv.cost_modifier, 0)) * oi.quantity, 2)
+      ELSE 0
+    END AS line_cost
+  FROM filtered_orders fo
+  JOIN neiist.order_items oi ON oi.order_number = fo.order_number
+  LEFT JOIN neiist.products p ON p.id = oi.product_id
+  LEFT JOIN neiist.product_variants pv ON pv.id = oi.variant_id
+  WHERE p_product_keys IS NULL
+    OR cardinality(p_product_keys) = 0
+    OR COALESCE(oi.product_id::TEXT, oi.product_name) = ANY(p_product_keys)
+),
+summary_data AS (
+  SELECT jsonb_build_object(
+    'total', jsonb_build_object(
+      'orders', COUNT(DISTINCT order_number) FILTER (WHERE bucket <> 'cancelled'),
+      'units', COALESCE(SUM(quantity) FILTER (WHERE bucket <> 'cancelled'), 0),
+      'amount', COALESCE(SUM(net_amount) FILTER (WHERE bucket <> 'cancelled'), 0)
+    ),
+    'paid', jsonb_build_object(
+      'orders', COUNT(DISTINCT order_number) FILTER (WHERE bucket = 'paid'),
+      'units', COALESCE(SUM(quantity) FILTER (WHERE bucket = 'paid'), 0),
+      'amount', COALESCE(SUM(net_amount) FILTER (WHERE bucket = 'paid'), 0)
+    ),
+    'pending', jsonb_build_object(
+      'orders', COUNT(DISTINCT order_number) FILTER (WHERE bucket = 'pending'),
+      'units', COALESCE(SUM(quantity) FILTER (WHERE bucket = 'pending'), 0),
+      'amount', COALESCE(SUM(net_amount) FILTER (WHERE bucket = 'pending'), 0)
+    ),
+    'cancelled', jsonb_build_object(
+      'orders', COUNT(DISTINCT order_number) FILTER (WHERE bucket = 'cancelled'),
+      'units', COALESCE(SUM(quantity) FILTER (WHERE bucket = 'cancelled'), 0),
+      'amount', COALESCE(SUM(net_amount) FILTER (WHERE bucket = 'cancelled'), 0)
+    )
+  ) AS val
+  FROM lines
+),
+finance_agg AS (
+  SELECT
+    COALESCE(SUM(quantity) FILTER (WHERE bucket = 'paid'), 0) AS paid_units,
+    COALESCE(SUM(gross_amount) FILTER (WHERE bucket = 'paid'), 0) AS paid_gross,
+    COALESCE(SUM(net_amount) FILTER (WHERE bucket = 'paid'), 0) AS paid_net,
+    COALESCE(SUM(fee_amount) FILTER (WHERE bucket = 'paid'), 0) AS paid_fees,
+    COALESCE(SUM(line_cost) FILTER (WHERE bucket = 'paid'), 0) AS paid_cost,
+    COALESCE(SUM(quantity) FILTER (WHERE bucket <> 'cancelled'), 0) AS exp_units,
+    COALESCE(SUM(gross_amount) FILTER (WHERE bucket <> 'cancelled'), 0) AS exp_gross,
+    COALESCE(SUM(net_amount) FILTER (WHERE bucket <> 'cancelled'), 0) AS exp_net,
+    COALESCE(SUM(fee_amount) FILTER (WHERE bucket <> 'cancelled'), 0) AS exp_fees,
+    COALESCE(SUM(line_cost) FILTER (WHERE bucket <> 'cancelled'), 0) AS exp_cost,
+    COALESCE(SUM(net_amount) FILTER (WHERE bucket = 'pending'), 0) AS pending_net
+  FROM lines
+),
+missing_cost_agg AS (
+  SELECT COALESCE(jsonb_agg(
+    jsonb_build_object('productId', product_id, 'name', product_name)
+    ORDER BY product_name
+  ), '[]'::jsonb) AS val
+  FROM (
+    SELECT DISTINCT product_id, product_name
+    FROM lines
+    WHERE bucket <> 'cancelled' AND product_id IS NOT NULL AND unit_cost IS NULL
+  ) mc
+),
+products_agg AS (
+  SELECT COALESCE(jsonb_agg(
+    jsonb_build_object(
+      'key', product_key,
+      'productId', product_id,
+      'label', product_name,
+      'units', units,
+      'paidUnits', paid_units,
+      'averagePrice', CASE WHEN units > 0 THEN ROUND(gross / units, 2) ELSE 0 END,
+      'gross', gross,
+      'discounts', GREATEST(0, gross - net),
+      'net', net,
+      'fees', fees,
+      'cost', cost,
+      'profit', net - fees - cost,
+      'margin', CASE WHEN net > 0 THEN ROUND((net - fees - cost) / net, 4) END,
+      'unitCost', unit_cost
+    )
+    ORDER BY units DESC, net DESC, product_name
+  ), '[]'::jsonb) AS val
+  FROM (
+    SELECT
+      product_key,
+      MAX(product_id) AS product_id,
+      MAX(product_name) AS product_name,
+      SUM(quantity) AS units,
+      COALESCE(SUM(quantity) FILTER (WHERE bucket = 'paid'), 0) AS paid_units,
+      SUM(gross_amount) AS gross,
+      SUM(net_amount) AS net,
+      SUM(fee_amount) AS fees,
+      SUM(line_cost) AS cost,
+      MIN(unit_cost) AS unit_cost
+    FROM lines
+    WHERE bucket <> 'cancelled'
+    GROUP BY product_key
+  ) p_grp
+),
+statuses_agg AS (
+  SELECT COALESCE(jsonb_agg(
+    jsonb_build_object(
+      'key', item_status,
+      'orders', orders,
+      'units', units,
+      'amount', amount,
+      'paidUnits', paid_units,
+      'paidAmount', paid_amount,
+      'pendingUnits', pending_units,
+      'pendingAmount', pending_amount
+    )
+    ORDER BY units DESC, amount DESC
+  ), '[]'::jsonb) AS val
+  FROM (
+    SELECT
+      item_status,
+      COUNT(DISTINCT order_number) AS orders,
+      SUM(quantity) AS units,
+      SUM(net_amount) AS amount,
+      COALESCE(SUM(quantity) FILTER (WHERE bucket = 'paid'), 0) AS paid_units,
+      COALESCE(SUM(net_amount) FILTER (WHERE bucket = 'paid'), 0) AS paid_amount,
+      COALESCE(SUM(quantity) FILTER (WHERE bucket = 'pending'), 0) AS pending_units,
+      COALESCE(SUM(net_amount) FILTER (WHERE bucket = 'pending'), 0) AS pending_amount
+    FROM lines
+    GROUP BY item_status
+  ) s_grp
+),
+campuses_agg AS (
+  SELECT COALESCE(jsonb_agg(
+    jsonb_build_object(
+      'dayKey', day_key,
+      'key', campus_key,
+      'orders', orders,
+      'units', units,
+      'amount', amount,
+      'paidUnits', paid_units,
+      'paidAmount', paid_amount,
+      'pendingUnits', pending_units,
+      'pendingAmount', pending_amount
+    )
+    ORDER BY units DESC, amount DESC
+  ), '[]'::jsonb) AS val
+  FROM (
+    SELECT
+      day_key,
+      campus_key,
+      COUNT(DISTINCT order_number) AS orders,
+      SUM(quantity) AS units,
+      SUM(net_amount) AS amount,
+      COALESCE(SUM(quantity) FILTER (WHERE bucket = 'paid'), 0) AS paid_units,
+      COALESCE(SUM(net_amount) FILTER (WHERE bucket = 'paid'), 0) AS paid_amount,
+      COALESCE(SUM(quantity) FILTER (WHERE bucket = 'pending'), 0) AS pending_units,
+      COALESCE(SUM(net_amount) FILTER (WHERE bucket = 'pending'), 0) AS pending_amount
+    FROM lines
+    WHERE bucket <> 'cancelled'
+    GROUP BY day_key, campus_key
+  ) c_grp
+),
+channels_agg AS (
+  SELECT COALESCE(jsonb_agg(
+    jsonb_build_object(
+      'dayKey', day_key,
+      'key', channel_key,
+      'orders', orders,
+      'units', units,
+      'amount', amount,
+      'paidUnits', paid_units,
+      'paidAmount', paid_amount,
+      'pendingUnits', pending_units,
+      'pendingAmount', pending_amount
+    )
+    ORDER BY units DESC, amount DESC
+  ), '[]'::jsonb) AS val
+  FROM (
+    SELECT
+      day_key,
+      channel_key,
+      COUNT(DISTINCT order_number) AS orders,
+      SUM(quantity) AS units,
+      SUM(net_amount) AS amount,
+      COALESCE(SUM(quantity) FILTER (WHERE bucket = 'paid'), 0) AS paid_units,
+      COALESCE(SUM(net_amount) FILTER (WHERE bucket = 'paid'), 0) AS paid_amount,
+      COALESCE(SUM(quantity) FILTER (WHERE bucket = 'pending'), 0) AS pending_units,
+      COALESCE(SUM(net_amount) FILTER (WHERE bucket = 'pending'), 0) AS pending_amount
+    FROM lines
+    WHERE bucket <> 'cancelled'
+    GROUP BY day_key, channel_key
+  ) ch_grp
+),
+payments_agg AS (
+  SELECT COALESCE(jsonb_agg(
+    jsonb_build_object(
+      'dayKey', day_key,
+      'key', payment_key,
+      'orders', orders,
+      'units', units,
+      'amount', amount,
+      'paidUnits', paid_units,
+      'paidAmount', paid_amount,
+      'pendingUnits', pending_units,
+      'pendingAmount', pending_amount,
+      'feeAmount', fee_amount
+    )
+    ORDER BY units DESC, amount DESC
+  ), '[]'::jsonb) AS val
+  FROM (
+    SELECT
+      day_key,
+      payment_key,
+      COUNT(DISTINCT order_number) AS orders,
+      SUM(quantity) AS units,
+      SUM(net_amount) AS amount,
+      COALESCE(SUM(quantity) FILTER (WHERE bucket = 'paid'), 0) AS paid_units,
+      COALESCE(SUM(net_amount) FILTER (WHERE bucket = 'paid'), 0) AS paid_amount,
+      COALESCE(SUM(quantity) FILTER (WHERE bucket = 'pending'), 0) AS pending_units,
+      COALESCE(SUM(net_amount) FILTER (WHERE bucket = 'pending'), 0) AS pending_amount,
+      SUM(fee_amount) AS fee_amount
+    FROM lines
+    WHERE bucket <> 'cancelled'
+    GROUP BY day_key, payment_key
+  ) pm_grp
+),
+days_agg AS (
+  SELECT COALESCE(jsonb_agg(
+    jsonb_build_object(
+      'key', day_key,
+      'orders', orders,
+      'units', units,
+      'amount', amount,
+      'paidUnits', paid_units,
+      'paidAmount', paid_amount,
+      'pendingUnits', pending_units,
+      'pendingAmount', pending_amount
+    )
+    ORDER BY day_key
+  ), '[]'::jsonb) AS val
+  FROM (
+    SELECT
+      day_key,
+      COUNT(DISTINCT order_number) AS orders,
+      SUM(quantity) AS units,
+      SUM(net_amount) AS amount,
+      COALESCE(SUM(quantity) FILTER (WHERE bucket = 'paid'), 0) AS paid_units,
+      COALESCE(SUM(net_amount) FILTER (WHERE bucket = 'paid'), 0) AS paid_amount,
+      COALESCE(SUM(quantity) FILTER (WHERE bucket = 'pending'), 0) AS pending_units,
+      COALESCE(SUM(net_amount) FILTER (WHERE bucket = 'pending'), 0) AS pending_amount
+    FROM lines
+    WHERE bucket <> 'cancelled'
+    GROUP BY day_key
+  ) d_grp
+),
+options_agg AS (
+  SELECT COALESCE(jsonb_agg(
+    jsonb_build_object(
+      'dayKey', day_key,
+      'optionName', option_name,
+      'optionValue', option_value,
+      'orders', orders,
+      'units', units,
+      'amount', amount,
+      'paidUnits', paid_units,
+      'paidAmount', paid_amount,
+      'pendingUnits', pending_units,
+      'pendingAmount', pending_amount
+    )
+    ORDER BY sort_key, units DESC, amount DESC
+  ), '[]'::jsonb) AS val
+  FROM (
+    SELECT
+      l.day_key,
+      MIN(kv.key) AS sort_key,
+      regexp_replace(kv.key, '^__ord\d+__::', '') AS option_name,
+      kv.value AS option_value,
+      COUNT(DISTINCT l.order_number) AS orders,
+      SUM(l.quantity) AS units,
+      SUM(l.net_amount) AS amount,
+      COALESCE(SUM(l.quantity) FILTER (WHERE l.bucket = 'paid'), 0) AS paid_units,
+      COALESCE(SUM(l.net_amount) FILTER (WHERE l.bucket = 'paid'), 0) AS paid_amount,
+      COALESCE(SUM(l.quantity) FILTER (WHERE l.bucket = 'pending'), 0) AS pending_units,
+      COALESCE(SUM(l.net_amount) FILTER (WHERE l.bucket = 'pending'), 0) AS pending_amount
+    FROM lines l
+    CROSS JOIN LATERAL jsonb_each_text(COALESCE(l.variant_options, '{}'::jsonb)) kv
+    WHERE l.bucket <> 'cancelled' AND BTRIM(kv.value) <> ''
+    GROUP BY l.day_key, regexp_replace(kv.key, '^__ord\d+__::', ''), kv.value
+  ) o_grp
+),
+matrix_agg AS (
+  SELECT COALESCE(jsonb_agg(
+    jsonb_build_object(
+      'productKey', product_key,
+      'productName', product_name,
+      'rowName', regexp_replace(row_name, '^__ord\d+__::', ''),
+      'colName', regexp_replace(col_name, '^__ord\d+__::', ''),
+      'rowValue', row_value,
+      'colValue', col_value,
+      'units', units
+    )
+    ORDER BY product_name, row_value, col_value
+  ), '[]'::jsonb) AS val
+  FROM (
+    SELECT
+      l.product_key,
+      MAX(l.product_name) AS product_name,
+      opt_keys.row_name,
+      opt_keys.col_name,
+      l.variant_options ->> opt_keys.row_name AS row_value,
+      l.variant_options ->> opt_keys.col_name AS col_value,
+      SUM(l.quantity) AS units
+    FROM lines l
+    CROSS JOIN LATERAL (
+      SELECT
+        (SELECT k FROM jsonb_object_keys(l.variant_options) k ORDER BY k LIMIT 1) AS row_name,
+        (SELECT k FROM jsonb_object_keys(l.variant_options) k ORDER BY k OFFSET 1 LIMIT 1) AS col_name
+    ) opt_keys
+    WHERE l.bucket <> 'cancelled'
+      AND opt_keys.row_name IS NOT NULL
+      AND opt_keys.col_name IS NOT NULL
+      AND BTRIM(COALESCE(l.variant_options ->> opt_keys.row_name, '')) <> ''
+      AND BTRIM(COALESCE(l.variant_options ->> opt_keys.col_name, '')) <> ''
+    GROUP BY l.product_key, opt_keys.row_name, opt_keys.col_name, row_value, col_value
+  ) m_grp
+)
+SELECT
+  (SELECT val FROM summary_data) AS summary,
+  jsonb_build_object(
+    'paid', jsonb_build_object(
+      'units', fa.paid_units,
+      'gross', fa.paid_gross,
+      'discounts', GREATEST(0, fa.paid_gross - fa.paid_net),
+      'net', fa.paid_net,
+      'fees', fa.paid_fees,
+      'cost', fa.paid_cost,
+      'profit', fa.paid_net - fa.paid_fees - fa.paid_cost,
+      'margin', CASE WHEN fa.paid_net > 0 THEN ROUND((fa.paid_net - fa.paid_fees - fa.paid_cost) / fa.paid_net, 4) END
+    ),
+    'expected', jsonb_build_object(
+      'units', fa.exp_units,
+      'gross', fa.exp_gross,
+      'discounts', GREATEST(0, fa.exp_gross - fa.exp_net),
+      'net', fa.exp_net,
+      'fees', fa.exp_fees,
+      'cost', fa.exp_cost,
+      'profit', fa.exp_net - fa.exp_fees - fa.exp_cost,
+      'margin', CASE WHEN fa.exp_net > 0 THEN ROUND((fa.exp_net - fa.exp_fees - fa.exp_cost) / fa.exp_net, 4) END
+    ),
+    'pendingNet', fa.pending_net,
+    'missingCost', (SELECT val FROM missing_cost_agg)
+  ) AS finance,
+  (SELECT val FROM products_agg) AS products,
+  (SELECT val FROM statuses_agg) AS statuses,
+  (SELECT val FROM campuses_agg) AS campuses,
+  (SELECT val FROM channels_agg) AS channels,
+  (SELECT val FROM payments_agg) AS payments,
+  (SELECT val FROM days_agg) AS days,
+  (SELECT val FROM options_agg) AS option_rows,
+  (SELECT val FROM matrix_agg) AS matrix_cells
+FROM finance_agg fa;
+$$ LANGUAGE sql STABLE SECURITY DEFINER;
+
+CREATE OR REPLACE FUNCTION neiist.get_shop_overview_products()
+RETURNS TABLE (
+  product_key TEXT,
+  product_name TEXT
+) AS $$
+BEGIN
+  RETURN QUERY
+  SELECT DISTINCT ON (COALESCE(oi.product_id::TEXT, oi.product_name))
+    COALESCE(oi.product_id::TEXT, oi.product_name) AS product_key,
+    oi.product_name
+  FROM neiist.order_items oi
+  ORDER BY COALESCE(oi.product_id::TEXT, oi.product_name), oi.id DESC;
 END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
 
@@ -4569,7 +5160,7 @@ CREATE OR REPLACE FUNCTION neiist.get_game_leaderboard(
   FROM neiist.game_score gs
   JOIN neiist.users u ON u.istid = gs.user_istid
   WHERE gs.best_score > 0
-  ORDER BY gs.best_score DESC, gs.updated_at ASC
+  ORDER BY gs.best_score DESC, gs.updated_at
   LIMIT GREATEST(1, LEAST(COALESCE(p_limit, 5), 50));
 $$;
 

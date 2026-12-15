@@ -4,8 +4,9 @@ import { useEffect } from "react";
 import { Alert, Card, SegmentedBar, StatGroup } from "@neiist/ui";
 import type { Dictionary } from "@/i18n/dictionaries";
 import styles from "@/styles/components/shop/manage/overview/OverviewFinanceCard.module.css";
+import type { OverviewFinance } from "@/types/shop/overview";
 import { formatMoney } from "@/utils/shop/moneyUtils";
-import { formatCount, type OverviewFinance } from "@/utils/shop/shopOverviewUtils";
+import { formatCount } from "@/utils/shop/shopOverviewUtils";
 
 interface OverviewFinanceCardProps {
   finance: OverviewFinance;

@@ -7,7 +7,7 @@ import type {
   OverviewBucketRow,
   OverviewOptionAggRow,
   OverviewPaymentBucketRow,
-} from "@/lib/db/repositories/shop.repository";
+} from "@/types/shop/overview";
 import styles from "@/styles/components/shop/manage/overview/OverviewSalesSection.module.css";
 import { formatMoney } from "@/utils/shop/moneyUtils";
 import {

@@ -15,11 +15,13 @@ import {
 import { getActivityByIdNoCache } from "@/lib/db/repositories/event.repository";
 import { deriveTicketStockFromActivity } from "@/lib/shop/pricing";
 import { Product, ProductVariantInput, StockChangeInput } from "@/types/shop/product";
+import { fromCents, toCents } from "@/utils/shop/moneyUtils";
 
 export interface SaveProductInput {
   name: string;
   description?: string | null;
   price: number;
+  unit_cost?: number | null;
   category: string;
   stock_type: Product["stock_type"];
   stock_quantity?: number | null;
@@ -43,6 +45,7 @@ function revalidateProductCaches(id: number): void {
   revalidateTag("activities", "max");
   revalidatePath("/[locale]/shop", "page");
   revalidatePath("/[locale]/shop/manage", "page");
+  revalidatePath("/[locale]/orders/overview", "page");
   revalidatePath("/[locale]/shop/[id]", "page");
   revalidatePath("/[locale]/dinner", "page");
   revalidatePath("/[locale]/activities", "page");
@@ -65,6 +68,7 @@ export async function createProductAction(data: SaveProductInput): Promise<Produ
     name: data.name,
     description: data.description,
     price: data.price,
+    unit_cost: data.unit_cost != null ? fromCents(toCents(data.unit_cost)) : null,
     images: data.images || [],
     category: data.category,
     stock_type: syncedStock ? syncedStock.stock_type : data.stock_type,
@@ -110,6 +114,12 @@ export async function updateProductAction(id: number, data: SaveProductInput): P
     name: data.name,
     description: data.description,
     price: data.price,
+    unit_cost:
+      data.unit_cost === undefined
+        ? undefined
+        : data.unit_cost === null
+          ? null
+          : fromCents(toCents(data.unit_cost)),
     images: data.images || [],
     category: data.category,
     stock_type: syncedStock ? syncedStock.stock_type : data.stock_type,
