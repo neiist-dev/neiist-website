@@ -1,0 +1,28 @@
+.stacked {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-variant-numeric: tabular-nums;
+}
+
+.subtext {
+  color: var(--light-foreground-colour);
+}
+
+.gain {
+  color: var(--ui-success);
+}
+
+.loss {
+  color: var(--ui-danger);
+}
+
+.missing {
+  color: var(--light-foreground-colour);
+}
+
+@media (max-width: 768px) {
+  .stacked {
+    align-items: flex-start;
+  }
+}

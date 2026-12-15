@@ -33,6 +33,7 @@ async function OrdersManagementContent({ params, searchParams }: PageProps) {
   const canEditOrder = hasPermission(user, "orders:write");
   const canDeliver = hasPermission(user, "orders:deliver") || canEditOrder;
   const canDeleteOrder = hasPermission(user, "orders:delete");
+  const canViewOverview = hasPermission(user, ["shop:read", "shop:write"], { match: "all" });
 
   const [allOrders, products] = await Promise.all([getAllOrders(), getAllProducts(true)]);
 
@@ -60,6 +61,7 @@ async function OrdersManagementContent({ params, searchParams }: PageProps) {
         canEdit={canEditOrder}
         canDeliver={canDeliver}
         canDelete={canDeleteOrder}
+        canViewOverview={canViewOverview}
       />
       {selectedOrder && (
         <OrderDetailOverlay
