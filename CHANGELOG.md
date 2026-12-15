@@ -1,5 +1,12 @@
 # neiist
 
+## [4.21.1](https://github.com/neiist-dev/neiist-website/compare/v4.21.0...v4.21.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **permissions:** gate overview and orders export with shop:export ([8dd96a3](https://github.com/neiist-dev/neiist-website/commit/8dd96a38e8f1146463a0d9e7d7153c9030914d1f))
+
 ## [4.21.0](https://github.com/neiist-dev/neiist-website/compare/v4.20.0...v4.21.0) (2026-12-15)
 
 
