@@ -1,5 +1,14 @@
 # neiist
 
+## [4.21.0](https://github.com/neiist-dev/neiist-website/compare/v4.20.0...v4.21.0) (2026-12-15)
+
+
+### Features
+
+* **overview:** all filter and data read on sql no PII leak ([202444a](https://github.com/neiist-dev/neiist-website/commit/202444ab9613a3e6eac27ddb54d7f1c2f86407aa))
+* **overview:** new shop overview using ui lib components ([225419d](https://github.com/neiist-dev/neiist-website/commit/225419dd36c0e90f0998586bfe00c5abd8128d18))
+* **ui:** pill selector component ([26fd398](https://github.com/neiist-dev/neiist-website/commit/26fd398786889c6c3703c0a537040059197909b7))
+
 ## [4.20.0](https://github.com/neiist-dev/neiist-website/compare/v4.19.1...v4.20.0) (2026-12-14)
 
 
