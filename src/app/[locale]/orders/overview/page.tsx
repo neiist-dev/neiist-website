@@ -49,7 +49,7 @@ function isPeriodPreset(val?: string): val is PeriodPreset {
 }
 
 async function ShopOverviewContent({ params, searchParams }: PageProps) {
-  await requirePermission(["shop:read", "shop:write"], { match: "all" });
+  await requirePermission("shop:export");
 
   const [{ locale: rawLocale }, resolvedSearch] = await Promise.all([params, searchParams]);
   const locale = isValidLocale(rawLocale) ? rawLocale : defaultLocale;

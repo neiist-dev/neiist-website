@@ -99,7 +99,7 @@ interface OrdersTableProps {
   canEdit?: boolean;
   canDeliver?: boolean;
   canDelete?: boolean;
-  canViewOverview?: boolean;
+  canExport?: boolean;
 }
 
 interface FilterState {
@@ -119,7 +119,7 @@ export default function OrdersTable({
   canEdit = false,
   canDeliver = false,
   canDelete = false,
-  canViewOverview = false,
+  canExport = false,
 }: OrdersTableProps) {
   const router = useRouter();
   const [editingOrder, setEditingOrder] = useState<Order | null>(null);
@@ -644,7 +644,7 @@ export default function OrdersTable({
             />
           </div>
           <div className={styles.rightControls}>
-            {canViewOverview && (
+            {canExport && (
               <Button
                 variant="outline"
                 size="sm"
@@ -666,16 +666,18 @@ export default function OrdersTable({
               Balcão Rápido
             </Button>
 
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleExport}
-              disabled={isExporting}
-              title={dict.export_button}
-              aria-label={dict.export_button}>
-              <TbTableExport size={16} />
-              {dict.export_button}
-            </Button>
+            {canExport && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleExport}
+                disabled={isExporting}
+                title={dict.export_button}
+                aria-label={dict.export_button}>
+                <TbTableExport size={16} />
+                {dict.export_button}
+              </Button>
+            )}
 
             <Button
               variant={isArchive ? "primary" : "outline"}

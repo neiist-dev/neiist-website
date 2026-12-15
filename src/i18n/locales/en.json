@@ -1063,6 +1063,7 @@
         "photos:write_dept": "Manage photos within own departments",
         "shop:read": "View shop catalog and stock",
         "shop:write": "Manage products, categories, and stock",
+        "shop:export": "Access shop overview and export orders to Excel",
         "pos:access": "Operate point of sale terminals",
         "pos:manage": "Manage POS stations, shifts, and cash drawers",
         "pos:guest_checkout": "Allow guest (external customer) checkout at POS",

@@ -16,6 +16,7 @@ export const PERMISSIONS = {
   "photos:write_dept": { category: "photos" },
   "shop:read": { category: "shop" },
   "shop:write": { category: "shop" },
+  "shop:export": { category: "shop" },
   "pos:access": { category: "shop" },
   "pos:manage": { category: "shop" },
   "pos:guest_checkout": { category: "shop" },

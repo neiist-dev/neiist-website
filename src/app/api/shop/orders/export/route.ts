@@ -283,7 +283,7 @@ async function buildOrdersWorkbook(orders: Order[]): Promise<Buffer> {
 }
 
 export async function POST(request: NextRequest) {
-  const auth = await verifyPermission(["orders:read", "orders:write"], { match: "any" });
+  const auth = await verifyPermission("shop:export");
   if (auth.error) return auth.error;
 
   try {

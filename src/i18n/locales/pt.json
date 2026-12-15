@@ -1063,6 +1063,7 @@
         "photos:write_dept": "Gerir fotos dos seus departamentos",
         "shop:read": "Ver catálogo da loja e stock",
         "shop:write": "Gerir produtos, categorias e stock",
+        "shop:export": "Aceder à visão geral da loja e exportar encomendas para Excel",
         "pos:access": "Operar terminais de ponto de venda",
         "pos:manage": "Gerir postos, turnos e caixas de POS",
         "pos:guest_checkout": "Permitir vendas a clientes externos (sem IST ID) no POS",
