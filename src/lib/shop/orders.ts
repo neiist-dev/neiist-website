@@ -15,6 +15,7 @@ import {
 import { getUserNoCache } from "@/lib/db/repositories/user.repository";
 import { sendEmail, sendEventTicketEmail } from "@/lib/email";
 import { getEventCancelledEmailTemplate } from "@/lib/email/templates/events";
+import { ordersCounter, paymentOutcomesCounter } from "@/lib/telemetry/meters";
 import {
   getPaidOrderEmailTemplate,
   getPendingOrderEmailTemplate,
@@ -68,6 +69,11 @@ export async function runPaidOrderSideEffects(
   order: Order,
   options: RunPaidOrderSideEffectsOptions = {}
 ): Promise<void> {
+  ordersCounter.add(1, { method: order.payment_method ?? "unknown", status: "paid" });
+  if (isCashPayment(order.payment_method)) {
+    paymentOutcomesCounter.add(1, { provider: "cash", outcome: "paid" });
+  }
+
   const cleanCartId = typeof options.cartId === "string" ? options.cartId.trim() : "";
   if (cleanCartId) {
     await setCartIdOrderNumber(cleanCartId, order.order_number);
@@ -84,6 +90,11 @@ export async function runPendingOrderSideEffects(
   order: Order,
   paymentMethod?: PaymentMethod
 ): Promise<void> {
+  ordersCounter.add(1, {
+    method: order.payment_method ?? paymentMethod ?? "unknown",
+    status: "pending",
+  });
+
   await schedulePendingOrderExpiry(order);
   await sendPendingOrderEmail(order, paymentMethod);
 }

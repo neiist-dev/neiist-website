@@ -5,6 +5,7 @@ import { paymentBroadcaster } from "@/lib/payments/broadcaster";
 import { withSumUp } from "@/lib/payments/sumup";
 import { getRedisClient } from "@/lib/redis/client";
 import { getRemainingSessionSeconds, saveCheckoutSession } from "@/lib/redis/sessions";
+import { paymentOutcomesCounter } from "@/lib/telemetry/meters";
 import { SUMUP_BRIDGE_REDEEMED_PREFIX } from "@/types/redis";
 import type { PaymentTarget } from "@/types/shop/payment";
 import {
@@ -333,7 +334,10 @@ export async function verifyAndRedeemSumUpBridgeTx(params: {
   transactionCode?: string | null;
 }): Promise<{ ok: true; transactionCode: string } | { ok: false; error: string }> {
   const merchantCode = process.env.SUMUP_MERCHANT_CODE?.trim();
-  if (!merchantCode) return { ok: false, error: "SumUp merchant code is not configured." };
+  if (!merchantCode) {
+    paymentOutcomesCounter.add(1, { provider: "sumup_bridge", outcome: "error" });
+    return { ok: false, error: "SumUp merchant code is not configured." };
+  }
 
   const cleanTxCode = params.transactionCode?.trim() || "";
 
@@ -349,6 +353,7 @@ export async function verifyAndRedeemSumUpBridgeTx(params: {
     );
   } catch (err) {
     console.error("[SumUpBridge] Transaction verification lookup failed:", err);
+    paymentOutcomesCounter.add(1, { provider: "sumup_bridge", outcome: "error" });
     return { ok: false, error: "Failed to verify transaction with SumUp." };
   }
 
@@ -358,19 +363,23 @@ export async function verifyAndRedeemSumUpBridgeTx(params: {
     rawStatus === "SUCCESSFUL" || simpleStatus === "SUCCESSFUL" || simpleStatus === "PAID_OUT";
 
   if (!isSuccessful) {
+    paymentOutcomesCounter.add(1, { provider: "sumup_bridge", outcome: "failed" });
     return { ok: false, error: "SumUp transaction is not successful." };
   }
 
   if (String(tx.currency ?? "").toUpperCase() !== "EUR") {
+    paymentOutcomesCounter.add(1, { provider: "sumup_bridge", outcome: "error" });
     return { ok: false, error: "SumUp transaction currency mismatch." };
   }
 
   const paidCents = Math.round(Number(tx.amount ?? 0) * 100);
   if (paidCents !== params.state.amountCents) {
+    paymentOutcomesCounter.add(1, { provider: "sumup_bridge", outcome: "error" });
     return { ok: false, error: "SumUp transaction amount mismatch." };
   }
 
   if (!tx.foreign_transaction_id || tx.foreign_transaction_id !== params.state.jobId) {
+    paymentOutcomesCounter.add(1, { provider: "sumup_bridge", outcome: "error" });
     return { ok: false, error: "SumUp foreign transaction id mismatch." };
   }
 
@@ -385,6 +394,7 @@ export async function verifyAndRedeemSumUpBridgeTx(params: {
 
   const verifiedTxCode = String(tx.transaction_code || cleanTxCode).trim();
   if (!verifiedTxCode) {
+    paymentOutcomesCounter.add(1, { provider: "sumup_bridge", outcome: "error" });
     return { ok: false, error: "Missing transaction_code in SumUp response." };
   }
 
@@ -401,9 +411,11 @@ export async function verifyAndRedeemSumUpBridgeTx(params: {
   if (!acquired) {
     const existingOrder = await redis.get(redeemedKey);
     if (existingOrder !== params.state.orderNumber) {
+      paymentOutcomesCounter.add(1, { provider: "sumup_bridge", outcome: "error" });
       return { ok: false, error: "SumUp transaction has already been redeemed." };
     }
   }
 
+  paymentOutcomesCounter.add(1, { provider: "sumup_bridge", outcome: "paid" });
   return { ok: true, transactionCode: verifiedTxCode };
 }

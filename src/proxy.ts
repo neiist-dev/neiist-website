@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { verifyJWTWebCrypto } from "@/lib/security/jwt";
 import { rateLimit } from "@/lib/security/rateLimitUtils";
 import { getRateLimitRule } from "@/lib/security/rateLimitRules";
-import { isBot, getClientIdentifier } from "@/lib/security/botAgents";
+import { getClientIdentifier, matchBotUserAgent } from "@/lib/security/botAgents";
 import { addSecurityHeaders } from "@/lib/security/securityHeaders";
+import { botCounter, ratelimitCounter } from "@/lib/telemetry/meters";
 import { resolveLocaleRoute } from "@/i18n/i18n-config";
 
 const protectedRoutes = [
@@ -35,10 +36,18 @@ Associação de estudantes de Informática do Instituto Superior Técnico, Lisbo
 - [Termos e Condições](https://neiist.tecnico.ulisboa.pt/terms)
 `;
 
+function normalizeApiRoute(pathname: string): string {
+  return pathname.split("/").slice(0, 4).join("/") || "/api";
+}
+
 export async function proxy(req: NextRequest) {
   const path = req.nextUrl.pathname;
 
-  if (isBot(req)) return new NextResponse("Forbidden", { status: 403 });
+  const matchedBot = matchBotUserAgent(req);
+  if (matchedBot) {
+    botCounter.add(1, { bot: matchedBot });
+    return new NextResponse("Forbidden", { status: 403 });
+  }
 
   if (!path.startsWith("/api/") && (req.headers.get("accept") ?? "").includes("text/markdown")) {
     return new NextResponse(MARKDOWN_SITE, {
@@ -54,8 +63,14 @@ export async function proxy(req: NextRequest) {
       const jwtUser = verifyJWTWebCrypto(sessionToken);
       const userKey = rule.useUser ? jwtUser?.istid : undefined;
       const identifier = getClientIdentifier(req, userKey);
-      const bucketKey = `${path.split("/").slice(0, 4).join("/")}:${identifier}`;
+      const route = normalizeApiRoute(path);
+      const bucketKey = `${route}:${identifier}`;
       const result = rateLimit(bucketKey, rule.limit, rule.windowMs);
+
+      ratelimitCounter.add(1, {
+        route,
+        outcome: result.success ? "allowed" : "blocked",
+      });
 
       if (!result.success) {
         const retryAfter = Math.ceil((result.reset - Date.now()) / 1000);
