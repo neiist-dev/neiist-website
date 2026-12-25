@@ -45,6 +45,7 @@ CREATE TYPE neiist.permission_enum AS ENUM (
   'photos:write_dept',
   'shop:read',
   'shop:write',
+  'shop:export',
   'orders:read',
   'orders:read_customer',
   'orders:create',
@@ -129,6 +130,12 @@ CREATE TYPE neiist.discount_type_enum AS ENUM (
   'fixed'
 );
 
+CREATE TYPE neiist.activity_type_enum AS ENUM (
+  'event',
+  'meeting',
+  'advent_of_code'
+);
+
 CREATE TYPE neiist.locale_enum AS ENUM (
   'pt',
   'en'
@@ -141,7 +148,7 @@ CREATE TYPE neiist.activity_record AS (
   description TEXT,
   url TEXT,
   location TEXT[],
-  type TEXT,
+  type neiist.activity_type_enum,
   teams TEXT[],
   attendees TEXT[],
   start TIMESTAMPTZ,
@@ -179,7 +186,10 @@ CREATE TYPE neiist.activity_ticket_record AS (
   checked_in_by_name TEXT,
   signed_up_at TIMESTAMPTZ,
   attendee_istid VARCHAR(10),
-  attendee_name TEXT
+  attendee_name TEXT,
+  variant_id INTEGER,
+  variant_label TEXT,
+  variant_options JSONB
 );
 
 CREATE TYPE neiist.activity_checkin_result AS (
@@ -388,23 +398,34 @@ CREATE TABLE neiist.activities (
   description TEXT,
   url TEXT,
   location TEXT[],
-  type TEXT,
+  type neiist.activity_type_enum NOT NULL DEFAULT 'event',
   teams TEXT[],
   attendees TEXT[],
   start TIMESTAMPTZ,
   "end" TIMESTAMPTZ,
   all_day BOOLEAN DEFAULT FALSE,
   last_edited_time TIMESTAMPTZ NOT NULL,
-  signup_enabled BOOLEAN DEFAULT FALSE,
-  signup_deadline TIMESTAMPTZ,
-  max_attendees INTEGER,
   custom_icon TEXT,
   public BOOLEAN NOT NULL DEFAULT TRUE,
   source_type TEXT NOT NULL DEFAULT 'notion',
-  signup_fields JSONB DEFAULT NULL,
   created_by VARCHAR(10) REFERENCES neiist.users(istid) ON DELETE SET NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_activities_type ON neiist.activities(type);
+
+-- EVENT ACTIVITIES
+CREATE TABLE neiist.event_activities (
+  activity_id TEXT PRIMARY KEY REFERENCES neiist.activities(id) ON DELETE CASCADE,
+  signup_fields JSONB DEFAULT NULL
+);
+
+-- ADVENT OF CODE ACTIVITIES
+CREATE TABLE neiist.aoc_activities (
+  activity_id TEXT PRIMARY KEY REFERENCES neiist.activities(id) ON DELETE CASCADE,
+  signup_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+  signup_deadline TIMESTAMPTZ
 );
 
 -- VOTING SESSIONS
@@ -499,13 +520,9 @@ CREATE TABLE neiist.products (
   product_type neiist.product_type_enum NOT NULL DEFAULT 'merchandise',
   stock_type neiist.shop_stock_type_enum NOT NULL,
   channels neiist.sales_channel_enum[] NOT NULL DEFAULT ARRAY['web','pos']::neiist.sales_channel_enum[],
-  event_id TEXT REFERENCES neiist.activities(id) ON DELETE SET NULL,
-  event_hook neiist.event_hook_enum DEFAULT NULL,
   stock_quantity INTEGER,
   order_start TIMESTAMPTZ,
   order_deadline TIMESTAMPTZ,
-  estimated_delivery TEXT,
-  size_guide TEXT,
   active BOOLEAN NOT NULL DEFAULT TRUE,
   CONSTRAINT chk_products_stock
     CHECK (
@@ -519,8 +536,26 @@ CREATE TABLE neiist.products (
   CONSTRAINT chk_fast_pos_untracked
     CHECK (NOT ('fast-pos'::neiist.sales_channel_enum = ANY(channels)) OR stock_type = 'untracked'),
   CONSTRAINT chk_event_ticket_rules
-    CHECK (product_type <> 'event_ticket' OR (event_id IS NOT NULL AND event_hook IS NOT NULL AND NOT ('fast-pos'::neiist.sales_channel_enum = ANY(channels))))
+    CHECK (product_type <> 'event_ticket' OR (stock_type IN ('limited', 'untracked') AND NOT ('fast-pos'::neiist.sales_channel_enum = ANY(channels))))
 );
+
+CREATE INDEX idx_products_type ON neiist.products(product_type);
+
+-- MERCHANDISE PRODUCTS
+CREATE TABLE neiist.merchandise_products (
+  product_id INTEGER PRIMARY KEY REFERENCES neiist.products(id) ON DELETE CASCADE,
+  estimated_delivery TEXT,
+  size_guide TEXT
+);
+
+-- EVENT TICKET PRODUCTS
+CREATE TABLE neiist.event_ticket_products (
+  product_id INTEGER PRIMARY KEY REFERENCES neiist.products(id) ON DELETE CASCADE,
+  event_id TEXT NOT NULL REFERENCES neiist.event_activities(activity_id) ON DELETE RESTRICT,
+  event_hook neiist.event_hook_enum NOT NULL DEFAULT 'default_signup'
+);
+
+CREATE INDEX idx_event_ticket_products_event_id ON neiist.event_ticket_products(event_id);
 
 -- PRODUCTS VARIANTS
 CREATE TABLE neiist.product_variants (
@@ -805,7 +840,7 @@ BEGIN
     -- 2. Revoke event admission only for this item's event
     DELETE FROM neiist.activities_sign_up
     WHERE order_number = NEW.order_number
-      AND event_id = (SELECT event_id FROM neiist.products WHERE id = NEW.product_id);
+      AND event_id = (SELECT event_id FROM neiist.event_ticket_products WHERE product_id = NEW.product_id);
   END IF;
 
   RETURN NEW;
@@ -1819,35 +1854,66 @@ BEGIN
     e."end",
     e.all_day,
     e.last_edited_time,
-    e.signup_enabled,
-    e.signup_deadline,
-    e.max_attendees,
+    COALESCE(tp_agg.any_active, COALESCE(aoc.signup_enabled, FALSE)) AS signup_enabled,
+    CASE WHEN tp_agg.primary_id IS NOT NULL THEN tp_agg.primary_deadline ELSE aoc.signup_deadline END AS signup_deadline,
+    CASE
+      WHEN tp_agg.any_limited
+        THEN (COUNT(es.user_istid) + COALESCE(tp_agg.remaining_stock, 0))::INTEGER
+    END AS max_attendees,
     e.custom_icon,
     e.public,
     e.source_type,
-    e.signup_fields,
-    tp.ticket_product_id,
-    tp.ticket_price,
+    ea.signup_fields,
+    tp_agg.primary_id AS event_ticket_product_id,
+    tp_agg.min_price::NUMERIC(10,2) AS event_ticket_price,
     COALESCE(
       ARRAY_AGG(es.user_istid ORDER BY es.signed_up_at) FILTER (WHERE es.user_istid IS NOT NULL),
       ARRAY[]::VARCHAR(10)[]
     )::VARCHAR(10)[] AS subscribers,
     COUNT(es.user_istid) AS subscriber_count
   FROM neiist.activities e
-  LEFT JOIN neiist.activities_sign_up es ON e.id = es.event_id
+  LEFT JOIN neiist.event_activities ea ON ea.activity_id = e.id
+  LEFT JOIN neiist.aoc_activities aoc ON aoc.activity_id = e.id
   LEFT JOIN LATERAL (
-    SELECT p.id AS ticket_product_id, p.price AS ticket_price
-    FROM neiist.products p
-    WHERE p.event_id = e.id AND p.product_type = 'event_ticket' AND p.active = TRUE
-    ORDER BY p.id
-    LIMIT 1
-  ) tp ON TRUE
+    SELECT
+      (ARRAY_AGG(tp.id ORDER BY tp.active DESC, tp.id))[1] AS primary_id,
+      BOOL_OR(tp.active) AS any_active,
+      (ARRAY_AGG(tp.order_deadline ORDER BY tp.active DESC, tp.id))[1] AS primary_deadline,
+      BOOL_OR(tp.stock_type = 'limited') AS any_limited,
+      SUM(
+        CASE
+          WHEN tp.stock_type = 'limited' THEN COALESCE(pv_meta.remaining_stock, COALESCE(tp.stock_quantity, 0))
+          ELSE 0
+        END
+      ) AS remaining_stock,
+      COALESCE(
+        MIN(COALESCE(pv_meta.min_price, tp.price)) FILTER (WHERE tp.active = TRUE),
+        MIN(COALESCE(pv_meta.min_price, tp.price))
+      ) AS min_price
+    FROM neiist.event_ticket_products etp
+    JOIN neiist.products tp ON tp.id = etp.product_id
+    LEFT JOIN LATERAL (
+      SELECT
+        CASE
+          WHEN COUNT(pv.id) > 0 THEN SUM(COALESCE(pv.stock_quantity, 0))
+        END AS remaining_stock,
+        CASE
+          WHEN COUNT(pv.id) > 0 THEN MIN(GREATEST(0, ROUND(tp.price + pv.price_modifier, 2)))
+        END AS min_price
+      FROM neiist.product_variants pv
+      WHERE pv.product_id = tp.id AND pv.active = TRUE
+    ) pv_meta ON TRUE
+    WHERE etp.event_id = e.id
+  ) tp_agg ON TRUE
+  LEFT JOIN neiist.activities_sign_up es ON e.id = es.event_id
   WHERE (p_id IS NOT NULL AND e.id = p_id)
     OR (p_id IS NULL AND e.start IS NOT NULL AND (NOT p_public_only OR e.public = TRUE))
   GROUP BY e.id, e.title, e.description, e.url, e.location, e.type,
     e.teams, e.attendees, e.start, e."end", e.all_day, e.last_edited_time,
-    e.signup_enabled, e.signup_deadline, e.max_attendees, e.custom_icon,
-    e.public, e.source_type, e.signup_fields, tp.ticket_product_id, tp.ticket_price
+    e.custom_icon, e.public, e.source_type,
+    ea.signup_fields, aoc.signup_enabled, aoc.signup_deadline,
+    tp_agg.primary_id, tp_agg.any_active, tp_agg.primary_deadline, tp_agg.any_limited,
+    tp_agg.remaining_stock, tp_agg.min_price
   ORDER BY e.start;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
@@ -1862,8 +1928,10 @@ DECLARE
   v_teams TEXT[];
   v_attendees TEXT[];
   v_source TEXT;
+  v_type neiist.activity_type_enum;
 BEGIN
   v_id := COALESCE(NULLIF(p_data->>'id', ''), gen_random_uuid()::TEXT);
+  v_type := COALESCE(NULLIF(p_data->>'type', '')::neiist.activity_type_enum, 'event'::neiist.activity_type_enum);
 
   IF p_data ? 'location' AND jsonb_typeof(p_data->'location') = 'array' THEN
     SELECT COALESCE(array_agg(elem::TEXT), '{}') INTO v_location FROM jsonb_array_elements_text(p_data->'location') AS elem;
@@ -1881,33 +1949,40 @@ BEGIN
 
   INSERT INTO neiist.activities (
     id, title, description, url, location, type, teams, attendees,
-    start, "end", all_day, last_edited_time, signup_enabled,
-    signup_deadline, max_attendees, custom_icon, public, source_type,
-    signup_fields, created_by, created_at, updated_at
+    start, "end", all_day, last_edited_time, custom_icon, public, source_type,
+    created_by, created_at, updated_at
   ) VALUES (
     v_id,
     COALESCE(p_data->>'title', ''),
     NULLIF(p_data->>'description', ''),
     NULLIF(p_data->>'url', ''),
     COALESCE(v_location, ARRAY[]::TEXT[]),
-    COALESCE(p_data->>'type', 'Outros'),
+    v_type,
     COALESCE(v_teams, ARRAY[]::TEXT[]),
     COALESCE(v_attendees, ARRAY[]::TEXT[]),
     NULLIF(p_data->>'start', '')::TIMESTAMPTZ,
     NULLIF(p_data->>'end', '')::TIMESTAMPTZ,
     COALESCE((p_data->>'all_day')::BOOLEAN, FALSE),
     COALESCE(NULLIF(p_data->>'last_edited_time', '')::TIMESTAMPTZ, NOW()),
-    COALESCE((p_data->>'signup_enabled')::BOOLEAN, FALSE),
-    NULLIF(p_data->>'signup_deadline', '')::TIMESTAMPTZ,
-    NULLIF(p_data->>'max_attendees', '')::INTEGER,
     NULLIF(p_data->>'custom_icon', ''),
     COALESCE((p_data->>'public')::BOOLEAN, TRUE),
     v_source,
-    p_data->'signup_fields',
     NULLIF(p_data->>'created_by', ''),
     NOW(),
     NOW()
   );
+
+  IF v_type = 'event' THEN
+    INSERT INTO neiist.event_activities (activity_id, signup_fields)
+    VALUES (v_id, p_data->'signup_fields');
+  ELSIF v_type = 'advent_of_code' THEN
+    INSERT INTO neiist.aoc_activities (activity_id, signup_enabled, signup_deadline)
+    VALUES (
+      v_id,
+      COALESCE((p_data->>'signup_enabled')::BOOLEAN, FALSE),
+      NULLIF(p_data->>'signup_deadline', '')::TIMESTAMPTZ
+    );
+  END IF;
 
   RETURN v_id;
 END;
@@ -1923,9 +1998,27 @@ DECLARE
   v_teams TEXT[];
   v_attendees TEXT[];
   v_source TEXT;
+  v_old_type neiist.activity_type_enum;
+  v_new_type neiist.activity_type_enum;
 BEGIN
   IF p_id IS NULL OR BTRIM(p_id) = '' THEN
     RAISE EXCEPTION 'Activity ID cannot be null or empty';
+  END IF;
+
+  SELECT type INTO v_old_type FROM neiist.activities WHERE id = p_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Activity % not found', p_id;
+  END IF;
+
+  v_new_type := CASE
+    WHEN p_data ? 'type' AND NULLIF(p_data->>'type', '') IS NOT NULL THEN (p_data->>'type')::neiist.activity_type_enum
+    ELSE v_old_type
+  END;
+
+  IF v_old_type <> v_new_type AND EXISTS (
+    SELECT 1 FROM neiist.event_ticket_products WHERE event_id = p_id
+  ) THEN
+    RAISE EXCEPTION 'Cannot change type of activity % while a ticket product is linked', p_id;
   END IF;
 
   IF p_data ? 'location' AND jsonb_typeof(p_data->'location') = 'array' THEN
@@ -1942,6 +2035,11 @@ BEGIN
 
   v_source := COALESCE(p_data->>'source_type', 'website');
 
+  IF v_old_type <> v_new_type THEN
+    DELETE FROM neiist.event_activities WHERE activity_id = p_id;
+    DELETE FROM neiist.aoc_activities WHERE activity_id = p_id;
+  END IF;
+
   UPDATE neiist.activities
   SET
     title = CASE WHEN p_data ? 'title' THEN p_data->>'title' ELSE title END,
@@ -1952,7 +2050,7 @@ BEGIN
       ELSE description END,
     url = CASE WHEN p_data ? 'url' THEN NULLIF(p_data->>'url', '') ELSE url END,
     location = CASE WHEN p_data ? 'location' THEN COALESCE(v_location, ARRAY[]::TEXT[]) ELSE location END,
-    type = CASE WHEN p_data ? 'type' THEN COALESCE(p_data->>'type', 'Outros') ELSE type END,
+    type = v_new_type,
     teams = CASE WHEN p_data ? 'teams' THEN COALESCE(v_teams, ARRAY[]::TEXT[]) ELSE teams END,
     attendees = CASE WHEN p_data ? 'attendees' THEN COALESCE(v_attendees, ARRAY[]::TEXT[]) ELSE attendees END,
     start = CASE WHEN p_data ? 'start' THEN NULLIF(p_data->>'start', '')::TIMESTAMPTZ ELSE start END,
@@ -1962,32 +2060,44 @@ BEGIN
       WHEN p_data ? 'last_edited_time' THEN NULLIF(p_data->>'last_edited_time', '')::TIMESTAMPTZ
       WHEN activities.source_type = 'notion' THEN activities.last_edited_time
       ELSE NOW() END,
-    signup_enabled = CASE
-      WHEN v_source = 'notion' THEN signup_enabled
-      WHEN p_data ? 'signup_enabled' THEN COALESCE((p_data->>'signup_enabled')::BOOLEAN, FALSE)
-      ELSE signup_enabled END,
-    signup_deadline = CASE
-      WHEN v_source = 'notion' THEN signup_deadline
-      WHEN p_data ? 'signup_deadline' THEN NULLIF(p_data->>'signup_deadline', '')::TIMESTAMPTZ
-      ELSE signup_deadline END,
-    max_attendees = CASE
-      WHEN v_source = 'notion' THEN max_attendees
-      WHEN p_data ? 'max_attendees' THEN NULLIF(p_data->>'max_attendees', '')::INTEGER
-      ELSE max_attendees END,
     custom_icon = CASE
       WHEN v_source = 'notion' THEN custom_icon
       WHEN p_data ? 'custom_icon' THEN NULLIF(p_data->>'custom_icon', '')
       ELSE custom_icon END,
     public = CASE WHEN p_data ? 'public' THEN (p_data->>'public')::BOOLEAN ELSE public END,
-    signup_fields = CASE
-      WHEN v_source = 'notion' THEN signup_fields
-      WHEN p_data ? 'signup_fields' THEN p_data->'signup_fields'
-      ELSE signup_fields END,
     updated_at = NOW()
   WHERE id = p_id;
 
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'Activity % not found', p_id;
+  IF v_new_type = 'event' THEN
+    INSERT INTO neiist.event_activities (activity_id, signup_fields)
+    VALUES (
+      p_id,
+      CASE WHEN v_source <> 'notion' AND p_data ? 'signup_fields' THEN p_data->'signup_fields' END
+    )
+    ON CONFLICT (activity_id) DO UPDATE SET
+      signup_fields = CASE
+        WHEN v_source = 'notion' THEN neiist.event_activities.signup_fields
+        WHEN p_data ? 'signup_fields' THEN p_data->'signup_fields'
+        ELSE neiist.event_activities.signup_fields
+      END;
+  ELSIF v_new_type = 'advent_of_code' THEN
+    INSERT INTO neiist.aoc_activities (activity_id, signup_enabled, signup_deadline)
+    VALUES (
+      p_id,
+      CASE WHEN v_source <> 'notion' AND p_data ? 'signup_enabled' THEN COALESCE((p_data->>'signup_enabled')::BOOLEAN, FALSE) ELSE FALSE END,
+      CASE WHEN v_source <> 'notion' AND p_data ? 'signup_deadline' THEN NULLIF(p_data->>'signup_deadline', '')::TIMESTAMPTZ END
+    )
+    ON CONFLICT (activity_id) DO UPDATE SET
+      signup_enabled = CASE
+        WHEN v_source = 'notion' THEN neiist.aoc_activities.signup_enabled
+        WHEN p_data ? 'signup_enabled' THEN COALESCE((p_data->>'signup_enabled')::BOOLEAN, FALSE)
+        ELSE neiist.aoc_activities.signup_enabled
+      END,
+      signup_deadline = CASE
+        WHEN v_source = 'notion' THEN neiist.aoc_activities.signup_deadline
+        WHEN p_data ? 'signup_deadline' THEN NULLIF(p_data->>'signup_deadline', '')::TIMESTAMPTZ
+        ELSE neiist.aoc_activities.signup_deadline
+      END;
   END IF;
 
   RETURN p_id;
@@ -2014,16 +2124,15 @@ RETURNS TABLE (
   ticket_code TEXT
 ) AS $$
 DECLARE
+  v_type neiist.activity_type_enum;
   v_signup_enabled BOOLEAN;
   v_signup_deadline TIMESTAMPTZ;
-  v_max_attendees INTEGER;
   v_end TIMESTAMPTZ;
-  v_current_count INTEGER;
   v_existing_order TEXT;
   v_ticket_code TEXT;
 BEGIN
-  SELECT signup_enabled, signup_deadline, max_attendees, "end"
-  INTO v_signup_enabled, v_signup_deadline, v_max_attendees, v_end
+  SELECT type, "end"
+  INTO v_type, v_end
   FROM neiist.activities
   WHERE id = p_event_id
   FOR UPDATE;
@@ -2059,6 +2168,15 @@ BEGIN
   END IF;
 
   IF p_order_number IS NULL THEN
+    IF v_type <> 'advent_of_code' THEN
+      RAISE EXCEPTION 'Order is required to sign up for event %', p_event_id;
+    END IF;
+
+    SELECT aoc.signup_enabled, aoc.signup_deadline
+    INTO v_signup_enabled, v_signup_deadline
+    FROM neiist.aoc_activities aoc
+    WHERE aoc.activity_id = p_event_id;
+
     IF NOT COALESCE(v_signup_enabled, FALSE) THEN
       RAISE EXCEPTION 'Sign-ups are not enabled for event %', p_event_id;
     END IF;
@@ -2069,16 +2187,6 @@ BEGIN
 
     IF v_end IS NOT NULL AND NOW() > v_end THEN
       RAISE EXCEPTION 'Cannot sign up for past event %', p_event_id;
-    END IF;
-  END IF;
-
-  IF v_max_attendees IS NOT NULL THEN
-    SELECT COUNT(*) INTO v_current_count
-    FROM neiist.activities_sign_up
-    WHERE event_id = p_event_id;
-
-    IF v_current_count >= v_max_attendees THEN
-      RAISE EXCEPTION 'Event capacity reached (%/%)', v_current_count, v_max_attendees;
     END IF;
   END IF;
 
@@ -2211,11 +2319,23 @@ BEGIN
     staff.name AS checked_in_by_name,
     es.signed_up_at,
     u.istid AS attendee_istid,
-    u.name AS attendee_name
+    u.name AS attendee_name,
+    oi.variant_id,
+    oi.variant_label,
+    oi.variant_options
   FROM neiist.activities_sign_up es
   JOIN neiist.activities a ON es.event_id = a.id
   JOIN neiist.users u ON es.user_istid = u.istid
   LEFT JOIN neiist.orders o ON o.order_number = es.order_number
+  LEFT JOIN LATERAL (
+    SELECT oi.variant_id, oi.variant_label, oi.variant_options
+    FROM neiist.order_items oi
+    JOIN neiist.event_ticket_products etp ON etp.product_id = oi.product_id
+    WHERE oi.order_number = es.order_number
+      AND etp.event_id = es.event_id
+    ORDER BY oi.id
+    LIMIT 1
+  ) oi ON es.order_number IS NOT NULL
   LEFT JOIN neiist.users staff ON es.checked_in_by = staff.istid
   WHERE (p_activity_id IS NULL OR es.event_id = p_activity_id)
     AND (p_user_istid IS NULL OR es.user_istid = p_user_istid)
@@ -2238,7 +2358,10 @@ RETURNS TABLE (
   form_responses JSONB,
   checked_in_at TIMESTAMPTZ,
   checked_in_by VARCHAR(10),
-  checked_in_by_name TEXT
+  checked_in_by_name TEXT,
+  variant_id INTEGER,
+  variant_label TEXT,
+  variant_options JSONB
 ) AS $$
 BEGIN
   RETURN QUERY
@@ -2257,10 +2380,22 @@ BEGIN
     es.form_responses,
     es.checked_in_at,
     es.checked_in_by,
-    staff.name AS checked_in_by_name
+    staff.name AS checked_in_by_name,
+    oi.variant_id,
+    oi.variant_label,
+    oi.variant_options
   FROM neiist.activities_sign_up es
   JOIN neiist.users u ON es.user_istid = u.istid
   LEFT JOIN neiist.orders o ON o.order_number = es.order_number
+  LEFT JOIN LATERAL (
+    SELECT oi.variant_id, oi.variant_label, oi.variant_options
+    FROM neiist.order_items oi
+    JOIN neiist.event_ticket_products etp ON etp.product_id = oi.product_id
+    WHERE oi.order_number = es.order_number
+      AND etp.event_id = es.event_id
+    ORDER BY oi.id
+    LIMIT 1
+  ) oi ON es.order_number IS NOT NULL
   LEFT JOIN neiist.user_contacts uc ON u.istid = uc.user_istid AND uc.contact_type = 'alt_email' AND uc.is_preferred = TRUE
   LEFT JOIN neiist.users staff ON es.checked_in_by = staff.istid
   WHERE es.event_id = p_activity_id
@@ -2316,13 +2451,13 @@ BEGIN
     p.stock_quantity,
     p.order_start,
     p.order_deadline,
-    p.estimated_delivery,
-    p.size_guide,
+    mp.estimated_delivery,
+    mp.size_guide,
     p.active,
     p.product_type,
     p.channels,
-    p.event_id,
-    p.event_hook,
+    etp.event_id,
+    etp.event_hook,
     COALESCE((
       SELECT jsonb_agg(
         jsonb_build_object(
@@ -2350,6 +2485,8 @@ BEGIN
     ), '[]'::JSONB) AS variants
   FROM neiist.products p
   LEFT JOIN neiist.categories c ON c.id = p.category_id
+  LEFT JOIN neiist.merchandise_products mp ON mp.product_id = p.id
+  LEFT JOIN neiist.event_ticket_products etp ON etp.product_id = p.id
   WHERE (p_product_id IS NULL OR p.id = p_product_id)
     AND (p_include_archived OR p.active = TRUE)
     AND (p_channel IS NULL OR p_channel = ANY(p.channels))
@@ -2359,7 +2496,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
 
--- Admin get_products (includes supplier unit_cost and variant cost_modifier; never exposed to public shop)
+-- Admin get_products
 CREATE OR REPLACE FUNCTION neiist.get_products_admin(
   p_product_id INTEGER DEFAULT NULL
 )
@@ -2398,13 +2535,13 @@ BEGIN
     p.stock_quantity,
     p.order_start,
     p.order_deadline,
-    p.estimated_delivery,
-    p.size_guide,
+    mp.estimated_delivery,
+    mp.size_guide,
     p.active,
     p.product_type,
     p.channels,
-    p.event_id,
-    p.event_hook,
+    etp.event_id,
+    etp.event_hook,
     COALESCE((
       SELECT jsonb_agg(
         jsonb_build_object(
@@ -2433,6 +2570,8 @@ BEGIN
     ), '[]'::JSONB) AS variants
   FROM neiist.products p
   LEFT JOIN neiist.categories c ON c.id = p.category_id
+  LEFT JOIN neiist.merchandise_products mp ON mp.product_id = p.id
+  LEFT JOIN neiist.event_ticket_products etp ON etp.product_id = p.id
   WHERE (p_product_id IS NULL OR p.id = p_product_id)
   ORDER BY p.active DESC NULLS LAST, p.id;
 END;
@@ -2447,7 +2586,16 @@ DECLARE
   v_id INTEGER;
   v_cat_id INTEGER;
   v_channels neiist.sales_channel_enum[];
+  v_product_type neiist.product_type_enum;
+  v_stock_type neiist.shop_stock_type_enum;
+  v_event_id TEXT;
 BEGIN
+  v_product_type := COALESCE((p_data->>'product_type')::neiist.product_type_enum, 'merchandise');
+  v_stock_type := CASE
+    WHEN v_product_type = 'food_drink' THEN 'untracked'::neiist.shop_stock_type_enum
+    ELSE COALESCE((p_data->>'stock_type')::neiist.shop_stock_type_enum, 'limited')
+  END;
+
   IF p_data ? 'category' AND p_data->>'category' IS NOT NULL AND BTRIM(p_data->>'category') <> '' THEN
     SELECT category_id INTO v_cat_id FROM neiist.get_or_create_category(p_data->>'category');
   END IF;
@@ -2460,8 +2608,7 @@ BEGIN
 
   INSERT INTO neiist.products (
     name, description, price, unit_cost, images, category_id, stock_type, stock_quantity,
-    order_start, order_deadline, estimated_delivery, size_guide, active,
-    product_type, channels, event_id, event_hook
+    order_start, order_deadline, active, product_type, channels
   ) VALUES (
     COALESCE(p_data->>'name', ''),
     NULLIF(p_data->>'description', ''),
@@ -2469,29 +2616,41 @@ BEGIN
     NULLIF(p_data->>'unit_cost', '')::NUMERIC(10,2),
     COALESCE(ARRAY(SELECT jsonb_array_elements_text(p_data->'images')), '{}'),
     v_cat_id,
+    v_stock_type,
     CASE
-      WHEN COALESCE((p_data->>'product_type')::neiist.product_type_enum, 'merchandise') = 'food_drink' THEN 'untracked'::neiist.shop_stock_type_enum
-      ELSE COALESCE((p_data->>'stock_type')::neiist.shop_stock_type_enum, 'limited')
-    END,
-    CASE
-      WHEN COALESCE((p_data->>'product_type')::neiist.product_type_enum, 'merchandise') = 'food_drink' THEN NULL
-      WHEN COALESCE((p_data->>'stock_type')::neiist.shop_stock_type_enum, 'limited') IN ('on_demand', 'untracked') THEN NULL
+      WHEN v_stock_type IN ('on_demand', 'untracked') THEN NULL
       ELSE NULLIF(p_data->>'stock_quantity', '')::INTEGER
     END,
     NULLIF(p_data->>'order_start', '')::TIMESTAMPTZ,
     NULLIF(p_data->>'order_deadline', '')::TIMESTAMPTZ,
-    NULLIF(p_data->>'estimated_delivery', ''),
-    NULLIF(p_data->>'size_guide', ''),
     COALESCE((p_data->>'active')::BOOLEAN, TRUE),
-    COALESCE((p_data->>'product_type')::neiist.product_type_enum, 'merchandise'),
+    v_product_type,
     CASE
-      WHEN COALESCE((p_data->>'product_type')::neiist.product_type_enum, 'merchandise') = 'food_drink' THEN ARRAY['fast-pos'::neiist.sales_channel_enum]
+      WHEN v_product_type = 'food_drink' THEN ARRAY['fast-pos'::neiist.sales_channel_enum]
       ELSE COALESCE(v_channels, ARRAY['web'::neiist.sales_channel_enum, 'pos'::neiist.sales_channel_enum])
-    END,
-    NULLIF(p_data->>'event_id', ''),
-    NULLIF(p_data->>'event_hook', '')::neiist.event_hook_enum
+    END
   )
   RETURNING id INTO v_id;
+
+  IF v_product_type = 'merchandise' THEN
+    INSERT INTO neiist.merchandise_products (product_id, estimated_delivery, size_guide)
+    VALUES (
+      v_id,
+      NULLIF(p_data->>'estimated_delivery', ''),
+      NULLIF(p_data->>'size_guide', '')
+    );
+  ELSIF v_product_type = 'event_ticket' THEN
+    v_event_id := NULLIF(p_data->>'event_id', '');
+    IF v_event_id IS NULL THEN
+      RAISE EXCEPTION 'event_id is required for event_ticket products';
+    END IF;
+    INSERT INTO neiist.event_ticket_products (product_id, event_id, event_hook)
+    VALUES (
+      v_id,
+      v_event_id,
+      COALESCE(NULLIF(p_data->>'event_hook', '')::neiist.event_hook_enum, 'default_signup'::neiist.event_hook_enum)
+    );
+  END IF;
 
   RETURN QUERY SELECT * FROM neiist.get_products(v_id, NULL, TRUE);
 END;
@@ -2506,10 +2665,30 @@ RETURNS SETOF neiist.product_record AS $$
 DECLARE
   v_cat_id INTEGER;
   v_channels neiist.sales_channel_enum[];
+  v_existing_type neiist.product_type_enum;
+  v_effective_stock_type neiist.shop_stock_type_enum;
+  v_event_id TEXT;
 BEGIN
   IF p_product_id IS NULL THEN
     RAISE EXCEPTION 'Product ID cannot be null';
   END IF;
+
+  SELECT product_type, stock_type INTO v_existing_type, v_effective_stock_type
+  FROM neiist.products WHERE id = p_product_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Product % not found', p_product_id;
+  END IF;
+
+  IF p_data ? 'product_type' AND NULLIF(p_data->>'product_type', '') IS NOT NULL
+     AND (p_data->>'product_type')::neiist.product_type_enum <> v_existing_type THEN
+    RAISE EXCEPTION 'Cannot change product_type of existing product %', p_product_id;
+  END IF;
+
+  v_effective_stock_type := CASE
+    WHEN v_existing_type = 'food_drink' THEN 'untracked'::neiist.shop_stock_type_enum
+    WHEN p_data ? 'stock_type' THEN (p_data->>'stock_type')::neiist.shop_stock_type_enum
+    ELSE v_effective_stock_type
+  END;
 
   IF p_data ? 'category' AND p_data->>'category' IS NOT NULL AND BTRIM(p_data->>'category') <> '' THEN
     SELECT category_id INTO v_cat_id FROM neiist.get_or_create_category(p_data->>'category');
@@ -2529,45 +2708,39 @@ BEGIN
     price = CASE WHEN p_data ? 'price' THEN (p_data->>'price')::NUMERIC(10,2) ELSE price END,
     unit_cost = CASE WHEN p_data ? 'unit_cost' THEN NULLIF(p_data->>'unit_cost', '')::NUMERIC(10,2) ELSE unit_cost END,
     images = CASE WHEN p_data ? 'images' THEN COALESCE(ARRAY(SELECT jsonb_array_elements_text(p_data->'images')), '{}') ELSE images END,
-    stock_type = CASE
-      WHEN (CASE WHEN p_data ? 'product_type' THEN (p_data->>'product_type')::neiist.product_type_enum ELSE product_type END) = 'food_drink' THEN 'untracked'::neiist.shop_stock_type_enum
-      WHEN p_data ? 'stock_type' THEN (p_data->>'stock_type')::neiist.shop_stock_type_enum
-      ELSE stock_type
-    END,
+    stock_type = v_effective_stock_type,
     stock_quantity = CASE
-      WHEN (CASE
-        WHEN (CASE WHEN p_data ? 'product_type' THEN (p_data->>'product_type')::neiist.product_type_enum ELSE product_type END) = 'food_drink' THEN 'untracked'::neiist.shop_stock_type_enum
-        WHEN p_data ? 'stock_type' THEN (p_data->>'stock_type')::neiist.shop_stock_type_enum
-        ELSE stock_type
-      END) IN ('on_demand', 'untracked') THEN NULL
+      WHEN v_effective_stock_type IN ('on_demand', 'untracked') THEN NULL
       WHEN p_data ? 'stock_quantity' THEN NULLIF(p_data->>'stock_quantity', '')::INTEGER
       ELSE stock_quantity
     END,
     order_start = CASE WHEN p_data ? 'order_start' THEN NULLIF(p_data->>'order_start', '')::TIMESTAMPTZ ELSE order_start END,
-    order_deadline = CASE
-      WHEN (CASE
-        WHEN (CASE WHEN p_data ? 'product_type' THEN (p_data->>'product_type')::neiist.product_type_enum ELSE product_type END) = 'food_drink' THEN 'untracked'::neiist.shop_stock_type_enum
-        WHEN p_data ? 'stock_type' THEN (p_data->>'stock_type')::neiist.shop_stock_type_enum
-        ELSE stock_type
-      END) = 'limited' THEN NULL
-      WHEN p_data ? 'order_deadline' THEN NULLIF(p_data->>'order_deadline', '')::TIMESTAMPTZ
-      ELSE order_deadline
-    END,
-    estimated_delivery = CASE WHEN p_data ? 'estimated_delivery' THEN NULLIF(p_data->>'estimated_delivery', '') ELSE estimated_delivery END,
-    size_guide = CASE WHEN p_data ? 'size_guide' THEN NULLIF(p_data->>'size_guide', '') ELSE size_guide END,
+    order_deadline = CASE WHEN p_data ? 'order_deadline' THEN NULLIF(p_data->>'order_deadline', '')::TIMESTAMPTZ ELSE order_deadline END,
     active = CASE WHEN p_data ? 'active' THEN (p_data->>'active')::BOOLEAN ELSE active END,
-    product_type = CASE WHEN p_data ? 'product_type' THEN (p_data->>'product_type')::neiist.product_type_enum ELSE product_type END,
     channels = CASE
-      WHEN (CASE WHEN p_data ? 'product_type' THEN (p_data->>'product_type')::neiist.product_type_enum ELSE product_type END) = 'food_drink' THEN ARRAY['fast-pos'::neiist.sales_channel_enum]
+      WHEN v_existing_type = 'food_drink' THEN ARRAY['fast-pos'::neiist.sales_channel_enum]
       WHEN p_data ? 'channels' THEN COALESCE(v_channels, channels)
       ELSE channels
-    END,
-    event_id = CASE WHEN p_data ? 'event_id' THEN NULLIF(p_data->>'event_id', '') ELSE event_id END,
-    event_hook = CASE WHEN p_data ? 'event_hook' THEN NULLIF(p_data->>'event_hook', '')::neiist.event_hook_enum ELSE event_hook END
+    END
   WHERE id = p_product_id;
 
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'Product % not found', p_product_id;
+  IF v_existing_type = 'merchandise' THEN
+    INSERT INTO neiist.merchandise_products (product_id, estimated_delivery, size_guide)
+    VALUES (
+      p_product_id,
+      NULLIF(p_data->>'estimated_delivery', ''),
+      NULLIF(p_data->>'size_guide', '')
+    )
+    ON CONFLICT (product_id) DO UPDATE SET
+      estimated_delivery = CASE WHEN p_data ? 'estimated_delivery' THEN NULLIF(p_data->>'estimated_delivery', '') ELSE neiist.merchandise_products.estimated_delivery END,
+      size_guide = CASE WHEN p_data ? 'size_guide' THEN NULLIF(p_data->>'size_guide', '') ELSE neiist.merchandise_products.size_guide END;
+  ELSIF v_existing_type = 'event_ticket' THEN
+    v_event_id := NULLIF(p_data->>'event_id', '');
+    UPDATE neiist.event_ticket_products
+    SET
+      event_id = CASE WHEN p_data ? 'event_id' AND v_event_id IS NOT NULL THEN v_event_id ELSE event_id END,
+      event_hook = CASE WHEN p_data ? 'event_hook' AND NULLIF(p_data->>'event_hook', '') IS NOT NULL THEN (p_data->>'event_hook')::neiist.event_hook_enum ELSE event_hook END
+    WHERE product_id = p_product_id;
   END IF;
 
   RETURN QUERY SELECT * FROM neiist.get_products(p_product_id, NULL, TRUE);
@@ -3030,8 +3203,8 @@ BEGIN
           'product_name', oi.product_name,
           'product_type', p.product_type,
           'stock_type', p.stock_type,
-          'event_id', p.event_id,
-          'event_hook', p.event_hook,
+          'event_id', etp.event_id,
+          'event_hook', etp.event_hook,
           'variant_id', oi.variant_id,
           'variant_label', oi.variant_label,
           'variant_options', oi.variant_options,
@@ -3046,6 +3219,7 @@ BEGIN
       ), '[]'::jsonb)
       FROM neiist.order_items oi
       LEFT JOIN neiist.products p ON p.id = oi.product_id
+      LEFT JOIN neiist.event_ticket_products etp ON etp.product_id = p.id
       WHERE oi.order_number = o.order_number
     ) AS items,
     (
@@ -3081,7 +3255,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
 
--- Shop Overview Data noPII pre filtered
+-- Shop Overview Data noPII pre-filtered
 CREATE OR REPLACE FUNCTION neiist.get_shop_overview(
   p_from TIMESTAMPTZ DEFAULT NULL,
   p_to TIMESTAMPTZ DEFAULT NULL,
@@ -3723,11 +3897,12 @@ BEGIN
       RAISE EXCEPTION 'Invalid quantity for product_id %', v_pid;
     END IF;
 
-    SELECT p.name, p.price, p.stock_type, p.product_type, p.channels, p.event_id, p.stock_quantity,
+    SELECT p.name, p.price, p.stock_type, p.product_type, p.channels, etp.event_id, p.stock_quantity,
       p.order_start, p.order_deadline
     INTO v_pname, v_base, v_stock_type, v_prod_type, v_channels, v_event_id, v_p_stock,
       v_order_start, v_order_deadline
     FROM neiist.products p
+    LEFT JOIN neiist.event_ticket_products etp ON etp.product_id = p.id
     WHERE p.id = v_pid AND p.active = TRUE;
 
     IF v_pname IS NULL THEN
@@ -3738,7 +3913,7 @@ BEGIN
       IF v_order_start IS NOT NULL AND NOW() < v_order_start THEN
         RAISE EXCEPTION 'Orders have not started yet for product %', v_pname;
       END IF;
-      IF v_stock_type <> 'limited' AND v_order_deadline IS NOT NULL AND NOW() > v_order_deadline THEN
+      IF v_order_deadline IS NOT NULL AND NOW() > v_order_deadline THEN
         RAISE EXCEPTION 'Order deadline has passed for product %', v_pname;
       END IF;
     END IF;
@@ -4780,7 +4955,7 @@ BEGIN
 END;
 $$;
 
--- Open Shift (returns SETOF pos_shift_record)
+-- Open shift
 CREATE OR REPLACE FUNCTION neiist.open_pos_shift(
   p_station_id UUID,
   p_opened_by TEXT,
@@ -4817,7 +4992,7 @@ BEGIN
 END;
 $$;
 
--- Close Shift (returns SETOF pos_shift_record)
+-- Close Shift
 CREATE OR REPLACE FUNCTION neiist.close_pos_shift(
   p_shift_id UUID,
   p_final_cash_counted NUMERIC(10,2),
@@ -5149,7 +5324,7 @@ BEGIN
 END;
 $$;
 
--- Get Game Leaderboard (Top N scores, no PII)
+-- Get Game Leaderboard
 CREATE OR REPLACE FUNCTION neiist.get_game_leaderboard(
   p_limit INT DEFAULT 5
 ) RETURNS TABLE (
@@ -5240,7 +5415,7 @@ BEGIN
     FROM neiist.activities_sign_up s
     JOIN neiist.activities act ON act.id = s.event_id
     WHERE s.user_istid = p_user_istid
-      AND act.type = 'Advent of Code'
+      AND act.type = 'advent_of_code'
       AND EXTRACT(YEAR FROM act.start) = p_year
   ) THEN
     RAISE EXCEPTION 'AOC_USER_ALREADY_LINKED' USING ERRCODE = '23505';
@@ -5312,7 +5487,7 @@ CREATE OR REPLACE FUNCTION neiist.get_signed_up_aoc_users(
   WITH active_aoc AS (
     SELECT id
     FROM neiist.activities
-    WHERE type = 'Advent of Code'
+    WHERE type = 'advent_of_code'
       AND EXTRACT(YEAR FROM start) = p_year
     ORDER BY start DESC NULLS LAST, created_at DESC
     LIMIT 1
