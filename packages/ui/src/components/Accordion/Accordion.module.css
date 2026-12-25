@@ -16,40 +16,54 @@
 
 .item {
   interpolate-size: allow-keywords;
-  transition: background-color var(--ui-transition);
 }
 
 .item:not(:last-child) {
   border-block-end: 1px solid var(--ui-border);
 }
 
-.accordion:not(.flush) .item:hover {
-  background-color: var(--ui-bg-hover);
-}
-
 .flush .item {
   border-radius: var(--ui-radius-sm);
-}
-
-.flush .item:hover {
-  background-color: var(--ui-hover);
 }
 
 .trigger {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 0.75rem;
   padding-block: 1rem;
   padding-inline: 1.25rem;
   font-size: 1rem;
   font-weight: var(--ui-font-weight-semibold);
   color: var(--ui-fg);
+  border-radius: calc(var(--ui-radius-lg) - 1px);
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--ui-transition);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .accordion:not(.flush) .trigger:hover {
+    background-color: var(--ui-bg-hover);
+  }
+
+  .flush .trigger:hover {
+    background-color: var(--ui-hover);
+  }
+}
+
+.triggerContent {
+  flex: 1;
+  min-inline-size: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
 }
 
 .trigger:focus-visible {
   outline: 2px solid var(--ui-primary);
-  outline-offset: -2px;
+  outline-offset: -3px;
 }
 
 .trigger:disabled {

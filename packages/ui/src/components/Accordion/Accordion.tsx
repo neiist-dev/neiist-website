@@ -77,7 +77,7 @@ export type AccordionTriggerProps = React.ComponentPropsWithRef<"summary">;
 export function AccordionTrigger({ children, className, ref, ...props }: AccordionTriggerProps) {
   return (
     <summary ref={ref} className={cn(styles.trigger, className)} {...props}>
-      <span>{children}</span>
+      <span className={styles.triggerContent}>{children}</span>
       <FiChevronDown className={styles.chevron} aria-hidden="true" />
     </summary>
   );
