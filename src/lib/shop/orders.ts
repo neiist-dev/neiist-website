@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { getDictionary } from "@/i18n/dictionaries";
 import { defaultLocale, isValidLocale } from "@/i18n/i18n-config";
-import type { SignupFormResponses } from "@/types/events";
+import { ActivityType, type SignupFormResponses } from "@/types/events";
+import { ProductType } from "@/types/shop/product";
 import {
   getActivityByIdNoCache,
   signUpToEventNoCache,
@@ -215,7 +216,7 @@ export async function executeEventTicketHook(job: EventHookJob): Promise<void> {
       recipientEmail,
       ticketCode,
       formResponses: job.form_responses ?? undefined,
-      signupFields: activity.signupFields,
+      signupFields: activity.type === ActivityType._EVENT ? activity.signupFields : null,
       orderNumber: job.order_number,
     });
   } catch (emailErr) {
@@ -264,10 +265,12 @@ export async function computeReservationExpiryMs(
         deadlineMs = Math.min(deadlineMs, orderDeadlineMs);
     }
 
-    const eventId = item.event_id || product?.event_id;
+    const eventId =
+      item.event_id ||
+      (product?.product_type === ProductType._EVENT_TICKET ? product.event_id : undefined);
     if (eventId) {
       const activity = await getActivityByIdNoCache(eventId);
-      if (activity?.signupDeadline) {
+      if (activity && activity.type !== ActivityType._MEETING && activity.signupDeadline) {
         const signupDeadlineMs = new Date(activity.signupDeadline).getTime();
         if (Number.isFinite(signupDeadlineMs) && signupDeadlineMs > nowMs)
           deadlineMs = Math.min(deadlineMs, signupDeadlineMs);

@@ -1,3 +1,4 @@
+import { isTicketOrderItem } from "@/utils/shop/orderStatusUtils";
 import {
   formatCampus,
   getCampusLocation,
@@ -553,10 +554,7 @@ export function getEventTicketPaidTemplate(
   const tp = copy.ticketPaid;
   const greetingName = escapeHtml(customerName?.trim() || copy.defaultCustomer);
   const safeOrderNumber = escapeHtml(orderNumber);
-  const ticketItem =
-    items.find(
-      (i) => (i as { product_type?: string }).product_type === "event_ticket" || i.event_id
-    ) || items[0];
+  const ticketItem = items.find(isTicketOrderItem) || items[0];
   const eventTitle = escapeHtml(ticketItem?.product_name || tp.defaultTitle);
 
   const content = `
@@ -714,11 +712,7 @@ export function getPendingOrderEmailTemplate(
   isTicket?: boolean,
   locale: Locale = "pt"
 ): string {
-  const isTicketOrder =
-    isTicket ??
-    items.some(
-      (i) => (i as { product_type?: string }).product_type === "event_ticket" || i.event_id
-    );
+  const isTicketOrder = isTicket ?? items.some(isTicketOrderItem);
 
   if (isTicketOrder) {
     return getEventTicketPendingTemplate(
@@ -759,11 +753,7 @@ export function getPaidOrderEmailTemplate(
   pickupDeadline?: string | null,
   locale: Locale = "pt"
 ): string {
-  const isTicketOrder =
-    isTicket ??
-    items.some(
-      (i) => (i as { product_type?: string }).product_type === "event_ticket" || i.event_id
-    );
+  const isTicketOrder = isTicket ?? items.some(isTicketOrderItem);
 
   if (isTicketOrder) {
     return getEventTicketPaidTemplate(

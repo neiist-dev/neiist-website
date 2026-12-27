@@ -6,6 +6,7 @@ import { getDictionary } from "@/i18n/dictionaries";
 import { defaultLocale, isValidLocale } from "@/i18n/i18n-config";
 import { handleApiError } from "@/utils/apiErrorUtils";
 import { resolveFormResponses } from "@/utils/calendarUtils";
+import { ActivityType } from "@/types/events";
 import { escapeSpreadsheetCell } from "@/utils/exportUtils";
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -27,8 +28,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
     if (!event) return NextResponse.json({ error: "Atividade não encontrada" }, { status: 404 });
 
+    const eventFields = event.type === ActivityType._EVENT ? event.signupFields : null;
     const dataToExport = roster.map((item) => {
-      const responsesStr = resolveFormResponses(item.form_responses, event.signupFields, {
+      const responsesStr = resolveFormResponses(item.form_responses, eventFields, {
         yes: d.yes,
         no: d.no,
       })

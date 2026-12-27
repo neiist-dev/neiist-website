@@ -3,13 +3,7 @@
 import { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Alert } from "@neiist/ui";
-import {
-  Product,
-  ProductType,
-  ProductVariant,
-  StockType,
-  ProductChannel,
-} from "@/types/shop/product";
+import { ProductInput, ProductType, ProductVariant, ProductChannel } from "@/types/shop/product";
 import { Category } from "@/types/shop/category";
 import { isColorKey, joinNameHex, splitNameHex } from "@/utils/shop/shopUtils";
 import { variantValue } from "@/components/shop/manage/product-form/VariantOptionsEditor";
@@ -22,7 +16,11 @@ import { createCategoryAction } from "@/actions/shop/categories";
 import type { Dictionary } from "@/i18n/dictionaries";
 
 export type ImageFile = { file: File; preview: string };
-export type VariantDefinition = { id: string; name: string; values: variantValue[] };
+export type VariantDefinition = {
+  id: string;
+  name: string;
+  values: variantValue[];
+};
 export type GroupSlot = {
   existing: string[];
   newFiles: ImageFile[];
@@ -130,7 +128,10 @@ async function uploadShopFiles(files: File[]): Promise<string[]> {
     files.map(async (file) => {
       const fd = new FormData();
       fd.append("files", file);
-      const res = await fetch("/api/shop/uploads", { method: "POST", body: fd });
+      const res = await fetch("/api/shop/uploads", {
+        method: "POST",
+        body: fd,
+      });
       if (!res.ok) {
         const errorData = await res.json().catch(() => ({}));
         throw new Error(
@@ -152,7 +153,7 @@ export function useProductForm({
   categories: initialCategories,
   dict,
 }: {
-  product?: Partial<Product>;
+  product?: ProductInput;
   isEdit?: boolean;
   backHref?: string;
   categories: Category[];
@@ -166,11 +167,12 @@ export function useProductForm({
     price: product?.price ?? 0,
     unit_cost: product?.unit_cost != null ? String(product.unit_cost) : "",
     category: product?.category ?? "",
-    product_type: (product?.product_type as ProductType) ?? "merchandise",
-    channels: (product?.channels as ProductChannel[]) ?? ["web", "pos"],
+    active: product?.active ?? true,
+    product_type: product?.product_type ?? ProductType._MERCHANDISE,
+    channels: product?.channels ?? (["web", "pos"] as ProductChannel[]),
     event_id: product?.event_id ?? "",
     event_hook: (product?.event_hook as "default_signup") ?? "default_signup",
-    stock_type: (product?.stock_type as StockType) ?? "limited",
+    stock_type: product?.stock_type ?? "limited",
     stock_quantity: product?.stock_quantity ?? 0,
     order_start: product?.order_start ? new Date(product.order_start) : undefined,
     order_deadline: product?.order_deadline ? new Date(product.order_deadline) : undefined,
@@ -185,7 +187,10 @@ export function useProductForm({
   const [allCategories, setAllCategories] = useState<Category[]>(initialCategories);
   const [uploading, setUploading] = useState(false);
 
-  const [productImages, setProductImages] = useState<{ existing: string[]; new: ImageFile[] }>({
+  const [productImages, setProductImages] = useState<{
+    existing: string[];
+    new: ImageFile[];
+  }>({
     existing: product?.images ?? [],
     new: [],
   });
@@ -325,86 +330,98 @@ export function useProductForm({
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!form.name.trim()) {
+  const prepareProductPayload = async (overrides?: {
+    name?: string;
+    description?: string;
+  }): Promise<SaveProductInput | null> => {
+    const effectiveName = (overrides?.name ?? form.name).trim();
+    const effectiveDescription = (overrides?.description ?? form.description).trim();
+    if (!effectiveName) {
       Alert.error(dict.product_name_label);
-      return;
+      return null;
     }
 
-    setUploading(true);
-    try {
-      const newGlobalPaths = await uploadShopFiles(productImages.new.map((img) => img.file));
-      const finalGlobalImages = [...productImages.existing, ...newGlobalPaths];
-      const currentVariantIds = new Set(variants.map((v) => v.id).filter(Boolean) as number[]);
-      const variantsToDelete = Array.from(initialVariantIdsRef.current).filter(
-        (id) => !currentVariantIds.has(id)
+    const trimmedCost = form.unit_cost.trim().replace(",", ".");
+    const parsedCost = trimmedCost === "" ? null : Number(trimmedCost);
+    if (parsedCost !== null && (!Number.isFinite(parsedCost) || parsedCost < 0)) {
+      Alert.error(dict.cost_invalid);
+      return null;
+    }
+
+    const newGlobalPaths = await uploadShopFiles(productImages.new.map((img) => img.file));
+    const finalGlobalImages = [...productImages.existing, ...newGlobalPaths];
+    const currentVariantIds = new Set(variants.map((v) => v.id).filter(Boolean) as number[]);
+    const variantsToDelete = Array.from(initialVariantIdsRef.current).filter(
+      (id) => !currentVariantIds.has(id)
+    );
+
+    const uploadCache = new Map<File, Promise<string>>();
+    const uploadOnce = (files: File[]) =>
+      Promise.all(
+        files.map((file) => {
+          let p = uploadCache.get(file);
+          if (!p) {
+            p = uploadShopFiles([file]).then((paths) => paths[0]);
+            uploadCache.set(file, p);
+          }
+          return p;
+        })
       );
 
-      const uploadCache = new Map<File, Promise<string>>();
-      const uploadOnce = (files: File[]) =>
-        Promise.all(
-          files.map((file) => {
-            let p = uploadCache.get(file);
-            if (!p) {
-              p = uploadShopFiles([file]).then((paths) => paths[0]);
-              uploadCache.set(file, p);
-            }
-            return p;
-          })
-        );
+    const variantsPayload = [];
+    for (const variant of variants) {
+      const newVariantPaths = await uploadOnce(variant.newImages.map((img) => img.file));
 
-      const variantsPayload = [];
-      for (const variant of variants) {
-        const newVariantPaths = await uploadOnce(variant.newImages.map((img) => img.file));
+      variantsPayload.push({
+        id: variant.id,
+        sku: variant.sku ?? null,
+        images: [...variant.existingImages, ...newVariantPaths],
+        price_modifier: Number(variant.price_modifier) || 0,
+        cost_modifier: Number(variant.cost_modifier) || 0,
+        stock_quantity: form.stock_type === "limited" ? Number(variant.stock_quantity) || 0 : null,
+        active: variant.active,
+        options: variant.options,
+      });
+    }
 
-        variantsPayload.push({
-          id: variant.id,
-          sku: variant.sku ?? null,
-          images: [...variant.existingImages, ...newVariantPaths],
-          price_modifier: Number(variant.price_modifier) || 0,
-          cost_modifier: Number(variant.cost_modifier) || 0,
-          stock_quantity:
-            form.stock_type === "limited" ? Number(variant.stock_quantity) || 0 : null,
-          active: variant.active,
-          options: variant.options,
-        });
-      }
+    return {
+      name: effectiveName,
+      description: effectiveDescription,
+      price: Number(form.price) || 0,
+      unit_cost: parsedCost,
+      category: form.category,
+      active: form.active,
+      product_type: form.product_type,
+      channels: form.channels,
+      event_id:
+        form.product_type === ProductType._EVENT_TICKET ? form.event_id.trim() || null : null,
+      event_hook: form.product_type === ProductType._EVENT_TICKET ? form.event_hook : null,
+      stock_type: form.stock_type,
+      stock_quantity:
+        form.stock_type === "limited"
+          ? hasVariants
+            ? totalVariantStock
+            : Number(form.stock_quantity) || 0
+          : null,
+      images: finalGlobalImages,
+      variants: variantsPayload,
+      variantsToDelete,
+      order_start: form.order_start?.toISOString() ?? null,
+      order_deadline:
+        form.stock_type === "limited" && form.product_type !== ProductType._EVENT_TICKET
+          ? null
+          : (form.order_deadline?.toISOString() ?? null),
+      estimated_delivery: form.estimated_delivery.trim() || null,
+      size_guide: form.size_guide.trim() || null,
+    };
+  };
 
-      const trimmedCost = form.unit_cost.trim().replace(",", ".");
-      const parsedCost = trimmedCost === "" ? null : Number(trimmedCost);
-      if (parsedCost !== null && (!Number.isFinite(parsedCost) || parsedCost < 0)) {
-        Alert.error(dict.cost_invalid);
-        setUploading(false);
-        return;
-      }
-
-      const payload: SaveProductInput = {
-        name: form.name.trim(),
-        description: form.description.trim(),
-        price: Number(form.price) || 0,
-        unit_cost: parsedCost,
-        category: form.category,
-        product_type: form.product_type,
-        channels: form.channels,
-        event_id: form.product_type === "event_ticket" ? form.event_id.trim() || null : null,
-        event_hook: form.product_type === "event_ticket" ? form.event_hook : null,
-        stock_type: form.stock_type,
-        stock_quantity:
-          form.stock_type === "limited"
-            ? hasVariants
-              ? totalVariantStock
-              : Number(form.stock_quantity) || 0
-            : null,
-        images: finalGlobalImages,
-        variants: variantsPayload,
-        variantsToDelete,
-        order_start: form.order_start?.toISOString() ?? null,
-        order_deadline:
-          form.stock_type === "limited" ? null : (form.order_deadline?.toISOString() ?? null),
-        estimated_delivery: form.estimated_delivery.trim() || null,
-        size_guide: form.size_guide.trim() || null,
-      };
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setUploading(true);
+    try {
+      const payload = await prepareProductPayload();
+      if (!payload) return;
 
       if (isEdit && product?.id) {
         await updateProductAction(product.id, payload);
@@ -440,6 +457,7 @@ export function useProductForm({
     totalVariantStock,
     allGlobalImages,
     uploading,
+    prepareProductPayload,
     handleSubmit,
     router,
   };

@@ -1,11 +1,16 @@
 import { buildProductImageUrl, restoreVariantOptionOrder } from "@/utils/shop/shopUtils";
 import { parseDbNumeric } from "@/utils/shop/moneyUtils";
 
-export type ProductType = "merchandise" | "event_ticket" | "food_drink";
+export enum ProductType {
+  _MERCHANDISE = "merchandise",
+  _EVENT_TICKET = "event_ticket",
+  _FOOD_DRINK = "food_drink",
+}
+
 export type ProductChannel = "web" | "pos" | "fast-pos";
 export type StockType = "limited" | "on_demand" | "untracked";
 
-export interface Product {
+interface ProductFields {
   id: number;
   name: string;
   description?: string | null;
@@ -13,19 +18,32 @@ export interface Product {
   unit_cost?: number | null;
   images: string[];
   category?: string | null;
-  product_type: ProductType;
   channels: ProductChannel[];
   stock_type: StockType;
   stock_quantity?: number | null;
-  event_id?: string | null;
-  event_hook?: string | null;
   order_start?: string | null;
   order_deadline?: string | null;
-  estimated_delivery?: string | null;
-  size_guide?: string | null;
   active?: boolean;
   variants: ProductVariant[];
 }
+
+export interface MerchandiseProduct extends ProductFields {
+  product_type: ProductType._MERCHANDISE;
+  estimated_delivery?: string | null;
+  size_guide?: string | null;
+}
+
+export interface EventTicketProduct extends ProductFields {
+  product_type: ProductType._EVENT_TICKET;
+  event_id?: string | null;
+  event_hook?: string | null;
+}
+
+export interface FoodDrinkProduct extends ProductFields {
+  product_type: ProductType._FOOD_DRINK;
+}
+
+export type Product = MerchandiseProduct | EventTicketProduct | FoodDrinkProduct;
 
 export interface dbProduct {
   id: number;
@@ -74,23 +92,14 @@ export interface dbProductVariant {
   label: string | null;
 }
 
-export interface ProductVariantInput {
-  id?: number;
-  sku?: string | null;
-  images?: string[];
-  options?: Record<string, string>;
-  price_modifier?: number;
-  cost_modifier?: number | null;
-  stock_quantity?: number | null;
-  active?: boolean;
-}
+export type ProductVariantInput = Partial<ProductVariant>;
 
-export type CreateProductInput = Partial<Product> & {
-  name: string;
-  price: number;
-  stock_type: Product["stock_type"];
-  active?: boolean;
-};
+export type ProductInput = Partial<
+  Omit<MerchandiseProduct, "product_type"> & Omit<EventTicketProduct, "product_type">
+> & { product_type?: ProductType };
+
+export type CreateProductInput = ProductInput &
+  Pick<ProductFields, "name" | "price" | "stock_type">;
 
 export type ProductInventoryStatus =
   "sales_disabled" | "scheduled" | "closed" | "sold_out" | "on_sale";
@@ -140,7 +149,7 @@ export function mapdbProductToProduct(row: dbProduct): Product {
     label: variant.label ?? undefined,
   }));
 
-  return {
+  const base: ProductFields = {
     id: row.id,
     name: row.name,
     description: row.description ?? undefined,
@@ -148,17 +157,30 @@ export function mapdbProductToProduct(row: dbProduct): Product {
     unit_cost: row.unit_cost != null ? parseDbNumeric(row.unit_cost) : undefined,
     images: (row.images ?? []).map(buildProductImageUrl),
     category: row.category ?? undefined,
-    product_type: (row.product_type as ProductType) || "merchandise",
     channels: parseProductChannels(row.channels),
-    stock_type: (row.stock_type as Product["stock_type"]) || "limited",
+    stock_type: (row.stock_type as StockType) || "limited",
     stock_quantity: row.stock_quantity ?? undefined,
-    event_id: row.event_id ?? undefined,
-    event_hook: row.event_hook ?? undefined,
     order_start: row.order_start ?? undefined,
     order_deadline: row.order_deadline ?? undefined,
-    estimated_delivery: row.estimated_delivery ?? undefined,
-    size_guide: row.size_guide ?? undefined,
     active: row.active ?? true,
     variants: restoreVariantOptionOrder(mappedVariants),
+  };
+
+  if (row.product_type === ProductType._EVENT_TICKET)
+    return {
+      ...base,
+      product_type: ProductType._EVENT_TICKET,
+      event_id: row.event_id ?? undefined,
+      event_hook: row.event_hook ?? undefined,
+    };
+
+  if (row.product_type === ProductType._FOOD_DRINK)
+    return { ...base, product_type: ProductType._FOOD_DRINK };
+
+  return {
+    ...base,
+    product_type: ProductType._MERCHANDISE,
+    estimated_delivery: row.estimated_delivery ?? undefined,
+    size_guide: row.size_guide ?? undefined,
   };
 }

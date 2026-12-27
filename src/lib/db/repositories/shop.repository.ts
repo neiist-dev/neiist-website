@@ -27,6 +27,7 @@ import {
   mapdbProductToProduct,
   Product,
   ProductChannel,
+  ProductInput,
   ProductVariantInput,
   StockChangeInput,
 } from "@/types/shop/product";
@@ -161,7 +162,7 @@ export const syncProductVariants = async (
 
 export const updateProduct = async (
   productId: number,
-  updates: Partial<Product>
+  updates: ProductInput
 ): Promise<Product | null> => {
   const {
     rows: [row],

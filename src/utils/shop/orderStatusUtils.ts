@@ -1,3 +1,4 @@
+import { ProductType } from "@/types/shop/product";
 import {
   ORDER_STATUS_CONFIG,
   type OrderStatus,
@@ -23,7 +24,11 @@ export function isTicketOrderItem(item: {
   event_id?: string | null;
   event_hook?: string | null;
 }): boolean {
-  return item.product_type === "event_ticket" || Boolean(item.event_id) || Boolean(item.event_hook);
+  return (
+    item.product_type === ProductType._EVENT_TICKET ||
+    Boolean(item.event_id) ||
+    Boolean(item.event_hook)
+  );
 }
 
 export function isTicketOrder(order: {

@@ -1,8 +1,9 @@
-import type {
-  CartItem,
-  Product,
-  ProductInventoryStatus,
-  ProductVariant,
+import {
+  ProductType,
+  type CartItem,
+  type Product,
+  type ProductInventoryStatus,
+  type ProductVariant,
 } from "@/types/shop/product";
 import { Order, OrderItem } from "@/types/shop/order";
 import { PaymentMethod } from "@/types/shop/payment";
@@ -521,6 +522,8 @@ export function formatProductPriceRange(product: Pick<Product, "price" | "varian
 export function filterVisibleShopProducts(products: Product[]): Product[] {
   return products.filter(
     (product) =>
-      !(product.product_type === "event_ticket" && getProductPriceRange(product).max <= 0)
+      !(
+        product.product_type === ProductType._EVENT_TICKET && getProductPriceRange(product).max <= 0
+      )
   );
 }
