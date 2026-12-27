@@ -5,6 +5,7 @@
 }
 
 .tooltip {
+  display: none;
   position: absolute;
   background: var(--ui-fg);
   color: var(--ui-bg);
@@ -13,19 +14,30 @@
   border-radius: var(--ui-radius-sm);
   font-size: var(--ui-font-xs);
   font-weight: var(--ui-font-weight-medium);
-  white-space: nowrap;
+  inline-size: max-content;
+  max-inline-size: min(16rem, calc(100vw - 2rem));
+  text-align: center;
   opacity: 0;
   pointer-events: none;
   transition:
     opacity 0.2s ease,
-    transform 0.2s ease;
+    transform 0.2s ease,
+    display 0.2s allow-discrete;
   z-index: 100;
   box-shadow: var(--ui-shadow-md);
 }
 
 .container:hover .tooltip,
 .container:focus-within .tooltip {
+  display: block;
   opacity: 1;
+}
+
+@starting-style {
+  .container:hover .tooltip,
+  .container:focus-within .tooltip {
+    opacity: 0;
+  }
 }
 
 .top {
