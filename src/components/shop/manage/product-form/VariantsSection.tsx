@@ -2,11 +2,20 @@
 
 import { useState, useMemo, useEffect, Dispatch, SetStateAction } from "react";
 import { FaPlus, FaTrash, FaLayerGroup } from "react-icons/fa";
-import { Badge, Input, Tabs, ToggleSwitch } from "@neiist/ui";
+import { FiTag } from "react-icons/fi";
+import {
+  Accordion,
+  Badge,
+  Button,
+  Checkbox,
+  ColorSwatch,
+  Input,
+  Tabs,
+  ToggleSwitch,
+} from "@neiist/ui";
 import VariantOptionsEditor from "./VariantOptionsEditor";
 import { isColorKey, joinNameHex, splitNameHex } from "@/utils/shop/shopUtils";
 import { unitPriceMoney } from "@/utils/shop/moneyUtils";
-import { ItemCard } from "./ItemCard";
 import { ImageGrid } from "./ImageGrid";
 import {
   VariantDefinition,
@@ -96,13 +105,39 @@ export function VariantsSection({
 
   const addGroupImage = (g: (typeof groupKeys)[0], slot: GroupSlot, file: File) => {
     const img: ImageFile = { file, preview: URL.createObjectURL(file) };
-    setGroupImages((p) => ({ ...p, [g.key]: { ...slot, newFiles: [...slot.newFiles, img] } }));
+    setGroupImages((p) => ({
+      ...p,
+      [g.key]: { ...slot, newFiles: [...slot.newFiles, img] },
+    }));
     setVariants((p) =>
       p.map((v) =>
         optValMatches(g.type, v.options[g.type] ?? "", g.val)
           ? { ...v, newImages: [...v.newImages, img] }
           : v
       )
+    );
+  };
+
+  const handleAccordionChange = (nextValue: string | string[]) => {
+    setExpandedKey(typeof nextValue === "string" && nextValue ? nextValue : null);
+  };
+
+  const handleRemoveVariantImage = (variantIndex: number, imageIndex: number) => {
+    setVariants((prev) =>
+      prev.map((existingVariant, idx) => {
+        if (idx !== variantIndex) return existingVariant;
+        if (imageIndex < existingVariant.existingImages.length) {
+          return {
+            ...existingVariant,
+            existingImages: existingVariant.existingImages.filter((_, i) => i !== imageIndex),
+          };
+        }
+        const newImageIndex = imageIndex - existingVariant.existingImages.length;
+        return {
+          ...existingVariant,
+          newImages: existingVariant.newImages.filter((_, i) => i !== newImageIndex),
+        };
+      })
     );
   };
 
@@ -123,7 +158,10 @@ export function VariantsSection({
       p.map((v) => {
         if (!optValMatches(g.type, v.options[g.type] ?? "", g.val)) return v;
         return isExisting
-          ? { ...v, existingImages: v.existingImages.filter((img) => img !== removed) }
+          ? {
+              ...v,
+              existingImages: v.existingImages.filter((img) => img !== removed),
+            }
           : { ...v, newImages: v.newImages.filter((img) => img !== removed) };
       })
     );
@@ -141,8 +179,8 @@ export function VariantsSection({
       <div className={styles.col}>
         {variantDefinitions.map((def, idx) => (
           <div key={def.id} className={styles.variantDefRow}>
-            <input
-              className={styles.field}
+            <Input
+              className={styles.variantNameInput}
               value={def.name}
               onChange={(e) =>
                 setVariantDefinitions((p) =>
@@ -167,19 +205,25 @@ export function VariantsSection({
                 isColor={isColorKey(def.name)}
               />
             </div>
-            <button
+            <Button
               type="button"
-              className={styles.btnDanger}
+              variant="ghost"
+              color="danger"
+              size="icon"
+              className={styles.variantRemoveBtn}
               onClick={() => setVariantDefinitions((p) => p.filter((_, i) => i !== idx))}
               aria-label="Remover variante">
               <FaTrash />
-            </button>
+            </Button>
           </div>
         ))}
         {variantDefinitions.length < MAX_VARIANTS && (
-          <button
+          <Button
             type="button"
-            className={`${styles.btnPrimary} ${styles.addVariantButton}`}
+            variant="solid"
+            color="primary"
+            size="sm"
+            className={styles.addVariantButton}
             onClick={() =>
               setVariantDefinitions((p) => [
                 ...p,
@@ -187,7 +231,7 @@ export function VariantsSection({
               ])
             }>
             <FaPlus size={12} /> {dict.add_variant_button}
-          </button>
+          </Button>
         )}
       </div>
 
@@ -221,75 +265,104 @@ export function VariantsSection({
                             />
                           </div>
                         )}
-                        {visibleGroups.map((g) => {
-                          const slot = groupImages[g.key] ?? emptyGroupSlot();
-                          const updateGroupModifier = (
-                            field: "price_modifier" | "cost_modifier",
-                            val: number
-                          ) => {
-                            setGroupImages((p) => ({
-                              ...p,
-                              [g.key]: { ...slot, [field]: val },
-                            }));
-                            setVariants((p) =>
-                              p.map((v) =>
-                                optValMatches(g.type, v.options[g.type] ?? "", g.val)
-                                  ? { ...v, [field]: val }
-                                  : v
-                              )
+                        <Accordion
+                          type="single"
+                          value={expandedKey ?? ""}
+                          onValueChange={handleAccordionChange}>
+                          {visibleGroups.map((group) => {
+                            const slot = groupImages[group.key] ?? emptyGroupSlot();
+                            const updateGroupModifier = (
+                              field: "price_modifier" | "cost_modifier",
+                              modifierValue: number
+                            ) => {
+                              setGroupImages((prev) => ({
+                                ...prev,
+                                [group.key]: { ...slot, [field]: modifierValue },
+                              }));
+                              setVariants((prev) =>
+                                prev.map((variant) =>
+                                  optValMatches(
+                                    group.type,
+                                    variant.options[group.type] ?? "",
+                                    group.val
+                                  )
+                                    ? { ...variant, [field]: modifierValue }
+                                    : variant
+                                )
+                              );
+                            };
+                            return (
+                              <Accordion.Item key={group.key} value={group.key}>
+                                <Accordion.Trigger>
+                                  <span className={styles.itemHeaderLeft}>
+                                    {group.hex ? (
+                                      <ColorSwatch color={group.hex} size="sm" />
+                                    ) : (
+                                      <FiTag
+                                        size={14}
+                                        className={styles.itemMeta}
+                                        aria-hidden="true"
+                                      />
+                                    )}
+                                    <span>{group.label}</span>
+                                  </span>
+                                  {slot.price_modifier ? (
+                                    <span className={styles.itemMeta}>
+                                      {unitPriceMoney(basePrice, slot.price_modifier).toFixed(2)}€
+                                    </span>
+                                  ) : null}
+                                </Accordion.Trigger>
+                                <Accordion.Content>
+                                  <div className={styles.col}>
+                                    <div className={styles.row}>
+                                      <div className={styles.fieldWrap}>
+                                        <span className={styles.subLabel}>
+                                          {dict.price_modifier_label}
+                                        </span>
+                                        <Input
+                                          type="number"
+                                          step="0.01"
+                                          value={slot.price_modifier || ""}
+                                          onChange={(e) =>
+                                            updateGroupModifier(
+                                              "price_modifier",
+                                              Number(e.target.value)
+                                            )
+                                          }
+                                        />
+                                      </div>
+                                      <div className={styles.fieldWrap}>
+                                        <span className={styles.subLabel}>
+                                          {dict.cost_modifier_label}
+                                        </span>
+                                        <Input
+                                          type="number"
+                                          step="0.01"
+                                          placeholder="0.00"
+                                          value={slot.cost_modifier || ""}
+                                          onChange={(e) =>
+                                            updateGroupModifier(
+                                              "cost_modifier",
+                                              Number(e.target.value)
+                                            )
+                                          }
+                                        />
+                                      </div>
+                                    </div>
+                                    <ImageGrid
+                                      hint={dict.variant_images_hint}
+                                      images={slotImages(slot)}
+                                      onAdd={(imageFile) => addGroupImage(group, slot, imageFile)}
+                                      onRemove={(imageIndex) =>
+                                        removeGroupImage(group, slot, imageIndex)
+                                      }
+                                    />
+                                  </div>
+                                </Accordion.Content>
+                              </Accordion.Item>
                             );
-                          };
-                          return (
-                            <ItemCard
-                              key={g.key}
-                              isOpen={expandedKey === g.key}
-                              onToggle={() => setExpandedKey((p) => (p === g.key ? null : g.key))}
-                              title={g.label}
-                              typeTag={!g.hex ? g.type[0].toUpperCase() : null}
-                              hex={g.hex}
-                              meta={
-                                slot.price_modifier
-                                  ? `${unitPriceMoney(basePrice, slot.price_modifier).toFixed(2)}€`
-                                  : null
-                              }>
-                              <div className={styles.row}>
-                                <div className={styles.fieldWrap}>
-                                  <span className={styles.subLabel}>
-                                    {dict.price_modifier_label}
-                                  </span>
-                                  <Input
-                                    type="number"
-                                    step="0.01"
-                                    value={slot.price_modifier || ""}
-                                    onChange={(e) =>
-                                      updateGroupModifier("price_modifier", Number(e.target.value))
-                                    }
-                                  />
-                                </div>
-                                <div className={styles.fieldWrap}>
-                                  <span className={styles.subLabel}>
-                                    {dict.cost_modifier_label}
-                                  </span>
-                                  <Input
-                                    type="number"
-                                    step="0.01"
-                                    placeholder="0.00"
-                                    value={slot.cost_modifier || ""}
-                                    onChange={(e) =>
-                                      updateGroupModifier("cost_modifier", Number(e.target.value))
-                                    }
-                                  />
-                                </div>
-                              </div>
-                              <ImageGrid
-                                hint={dict.variant_images_hint}
-                                images={slotImages(slot)}
-                                onAdd={(f) => addGroupImage(g, slot, f)}
-                                onRemove={(i) => removeGroupImage(g, slot, i)}
-                              />
-                            </ItemCard>
-                          );
-                        })}
+                          })}
+                        </Accordion>
                       </div>
                     ),
                   },
@@ -302,114 +375,150 @@ export function VariantsSection({
                     name: `${dict.combos_tab} (${variants.filter((v) => v.active).length})`,
                     content: (
                       <div className={styles.col}>
-                        {variants.map((v, i) => {
-                          const vId = v.id ? String(v.id) : `new-${i}`;
-                          const imgs = [...v.existingImages, ...v.newImages.map((f) => f.preview)];
-                          const colKey = optionTypes.find(isColorKey);
-                          const updateVariant = (updates: Partial<VariantForm>) =>
-                            setVariants((p) =>
-                              p.map((vr, idx) => (idx === i ? { ...vr, ...updates } : vr))
-                            );
-
-                          return (
-                            <ItemCard
-                              key={vId}
-                              isOpen={expandedKey === vId}
-                              onToggle={() => setExpandedKey((p) => (p === vId ? null : vId))}
-                              isActive={v.active}
-                              onActiveToggle={() => updateVariant({ active: !v.active })}
-                              title={optionTypes
-                                .map((t) =>
-                                  isColorKey(t)
-                                    ? splitNameHex(v.options[t]).name || v.options[t]
-                                    : v.options[t]
+                        <Accordion
+                          type="single"
+                          value={expandedKey ?? ""}
+                          onValueChange={handleAccordionChange}>
+                          {variants.map((variant, variantIndex) => {
+                            const variantKey = variant.id
+                              ? String(variant.id)
+                              : `new-${variantIndex}`;
+                            const comboImages = [
+                              ...variant.existingImages,
+                              ...variant.newImages.map((image) => image.preview),
+                            ];
+                            const colorKey = optionTypes.find(isColorKey);
+                            const hex = colorKey
+                              ? splitNameHex(variant.options[colorKey]).hex
+                              : undefined;
+                            const comboTitle = optionTypes
+                              .map((optionType) =>
+                                isColorKey(optionType)
+                                  ? splitNameHex(variant.options[optionType]).name ||
+                                    variant.options[optionType]
+                                  : variant.options[optionType]
+                              )
+                              .join(" • ");
+                            const updateVariant = (updates: Partial<VariantForm>) =>
+                              setVariants((prev) =>
+                                prev.map((existingVariant, idx) =>
+                                  idx === variantIndex
+                                    ? { ...existingVariant, ...updates }
+                                    : existingVariant
                                 )
-                                .join(" • ")}
-                              hex={colKey ? splitNameHex(v.options[colKey]).hex : undefined}
-                              meta={
-                                v.price_modifier || v.stock_quantity ? (
-                                  <>
-                                    {v.price_modifier
-                                      ? `${unitPriceMoney(basePrice, v.price_modifier).toFixed(2)}€`
-                                      : null}
-                                    {v.stock_quantity ? (
-                                      <Badge variant="secondary" size="sm">
-                                        {v.stock_quantity}
-                                      </Badge>
-                                    ) : null}
-                                  </>
-                                ) : null
-                              }>
-                              <div className={styles.row}>
-                                <div className={styles.fieldWrap}>
-                                  <span className={styles.subLabel}>
-                                    {dict.price_modifier_label}
+                              );
+
+                            return (
+                              <Accordion.Item
+                                key={variantKey}
+                                value={variantKey}
+                                className={!variant.active ? styles.itemCardInactive : undefined}>
+                                <Accordion.Trigger>
+                                  <span className={styles.itemHeaderLeft}>
+                                    <span onClick={(e) => e.stopPropagation()}>
+                                      <Checkbox
+                                        checked={variant.active}
+                                        onChange={() => updateVariant({ active: !variant.active })}
+                                      />
+                                    </span>
+                                    {hex && <ColorSwatch color={hex} size="sm" />}
+                                    <span>{comboTitle}</span>
                                   </span>
-                                  <Input
-                                    type="number"
-                                    step="0.01"
-                                    value={v.price_modifier || ""}
-                                    onChange={(e) =>
-                                      updateVariant({ price_modifier: Number(e.target.value) })
-                                    }
-                                    disabled={!v.active}
-                                  />
-                                </div>
-                                <div className={styles.fieldWrap}>
-                                  <span className={styles.subLabel}>{dict.combo_stock_label}</span>
-                                  <Input
-                                    type="number"
-                                    value={v.stock_quantity || ""}
-                                    onChange={(e) =>
-                                      updateVariant({ stock_quantity: Number(e.target.value) })
-                                    }
-                                    disabled={!v.active || stockType === "on_demand"}
-                                  />
-                                </div>
-                                <div className={styles.fieldWrap}>
-                                  <span className={styles.subLabel}>
-                                    {dict.cost_modifier_label}
-                                  </span>
-                                  <Input
-                                    type="number"
-                                    step="0.01"
-                                    placeholder="0.00"
-                                    value={v.cost_modifier || ""}
-                                    onChange={(e) =>
-                                      updateVariant({ cost_modifier: Number(e.target.value) })
-                                    }
-                                    disabled={!v.active}
-                                  />
-                                </div>
-                              </div>
-                              <ImageGrid
-                                hint={dict.specific_images_hint}
-                                images={imgs}
-                                onAdd={(f) =>
-                                  updateVariant({
-                                    newImages: [
-                                      ...v.newImages,
-                                      { file: f, preview: URL.createObjectURL(f) },
-                                    ],
-                                  })
-                                }
-                                onRemove={(idx) =>
-                                  idx < v.existingImages.length
-                                    ? updateVariant({
-                                        existingImages: v.existingImages.filter(
-                                          (_, k) => k !== idx
-                                        ),
-                                      })
-                                    : updateVariant({
-                                        newImages: v.newImages.filter(
-                                          (_, k) => k !== idx - v.existingImages.length
-                                        ),
-                                      })
-                                }
-                              />
-                            </ItemCard>
-                          );
-                        })}
+                                  {(variant.price_modifier || variant.stock_quantity) && (
+                                    <span className={styles.itemHeaderRight}>
+                                      {variant.price_modifier ? (
+                                        <span className={styles.itemMeta}>
+                                          {unitPriceMoney(
+                                            basePrice,
+                                            variant.price_modifier
+                                          ).toFixed(2)}
+                                          €
+                                        </span>
+                                      ) : null}
+                                      {variant.stock_quantity ? (
+                                        <Badge variant="secondary" size="sm">
+                                          {variant.stock_quantity}
+                                        </Badge>
+                                      ) : null}
+                                    </span>
+                                  )}
+                                </Accordion.Trigger>
+                                <Accordion.Content>
+                                  <div className={styles.col}>
+                                    <div className={styles.row}>
+                                      <div className={styles.fieldWrap}>
+                                        <span className={styles.subLabel}>
+                                          {dict.price_modifier_label}
+                                        </span>
+                                        <Input
+                                          type="number"
+                                          step="0.01"
+                                          value={variant.price_modifier || ""}
+                                          onChange={(e) =>
+                                            updateVariant({
+                                              price_modifier: Number(e.target.value),
+                                            })
+                                          }
+                                          disabled={!variant.active}
+                                        />
+                                      </div>
+                                      <div className={styles.fieldWrap}>
+                                        <span className={styles.subLabel}>
+                                          {dict.combo_stock_label}
+                                        </span>
+                                        <Input
+                                          type="number"
+                                          value={variant.stock_quantity || ""}
+                                          onChange={(e) =>
+                                            updateVariant({
+                                              stock_quantity: Number(e.target.value),
+                                            })
+                                          }
+                                          disabled={!variant.active || stockType !== "limited"}
+                                        />
+                                      </div>
+                                      <div className={styles.fieldWrap}>
+                                        <span className={styles.subLabel}>
+                                          {dict.cost_modifier_label}
+                                        </span>
+                                        <Input
+                                          type="number"
+                                          step="0.01"
+                                          placeholder="0.00"
+                                          value={variant.cost_modifier || ""}
+                                          onChange={(e) =>
+                                            updateVariant({
+                                              cost_modifier: Number(e.target.value),
+                                            })
+                                          }
+                                          disabled={!variant.active}
+                                        />
+                                      </div>
+                                    </div>
+                                    <ImageGrid
+                                      hint={dict.specific_images_hint}
+                                      images={comboImages}
+                                      onAdd={(imageFile) =>
+                                        updateVariant({
+                                          newImages: [
+                                            ...variant.newImages,
+                                            {
+                                              file: imageFile,
+                                              preview: URL.createObjectURL(imageFile),
+                                            },
+                                          ],
+                                        })
+                                      }
+                                      onRemove={(imageIndex) =>
+                                        handleRemoveVariantImage(variantIndex, imageIndex)
+                                      }
+                                    />
+                                  </div>
+                                </Accordion.Content>
+                              </Accordion.Item>
+                            );
+                          })}
+                        </Accordion>
                       </div>
                     ),
                   },

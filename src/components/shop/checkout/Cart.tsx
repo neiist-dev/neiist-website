@@ -5,7 +5,7 @@ import Image from "next/image";
 import { FiMinus, FiPlus, FiTrash2 } from "react-icons/fi";
 import { Button, Drawer, EmptyState, Stack } from "@neiist/ui";
 import { useCartPopup } from "@/context/ShopContext";
-import { CartItem } from "@/types/shop/product";
+import { CartItem, ProductType } from "@/types/shop/product";
 import VariantTags from "@/components/shop/VariantTags";
 import {
   getCartItemVariant,
@@ -74,7 +74,7 @@ export default function Cart({ dict, basePath }: CartProps) {
             const variantObj = getCartItemVariant(item);
             const price = getCartItemUnitPrice(item);
             const imageSrc = getItemImage(item.product, variantObj);
-            const isEventTicket = item.product.product_type === "event_ticket";
+            const isEventTicket = item.product.product_type === ProductType._EVENT_TICKET;
 
             const stock = getProductStock(item.product, variantObj);
 

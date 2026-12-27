@@ -15,6 +15,7 @@ import {
 import TicketPass from "@/components/activities/TicketPass";
 import TicketDownloadIcsButton from "@/components/activities/TicketDownloadIcsButton";
 import { getDictionary } from "@/i18n/dictionaries";
+import { ActivityType } from "@/types/events";
 import { defaultLocale, isValidLocale } from "@/i18n/i18n-config";
 import GlobalLoading from "@/app/loading";
 import styles from "@/styles/pages/Ticket.module.css";
@@ -52,10 +53,14 @@ async function TicketContent({ params, searchParams }: TicketPageProps) {
 
   if (!ticketPass || !activity || (ticketPass.event_id && ticketPass.event_id !== id)) notFound();
 
-  const resolvedResponses = resolveFormResponses(ticketPass.form_responses, activity.signupFields, {
-    yes: dict.ticket_pass.yes,
-    no: dict.ticket_pass.no,
-  });
+  const resolvedResponses = resolveFormResponses(
+    ticketPass.form_responses,
+    activity.type === ActivityType._EVENT ? activity.signupFields : null,
+    {
+      yes: dict.ticket_pass.yes,
+      no: dict.ticket_pass.no,
+    }
+  );
 
   const startVal = activity.start;
   const endVal = activity.end;
@@ -91,6 +96,11 @@ async function TicketContent({ params, searchParams }: TicketPageProps) {
             <Badge variant={ticketPass.is_paid ? "primary" : "outline"} size="md">
               {ticketPass.is_paid ? dict.ticket_pass.paid_ticket : dict.ticket_pass.free_signup}
             </Badge>
+            {ticketPass.variant_label && (
+              <Badge variant="secondary" size="md">
+                {ticketPass.variant_label}
+              </Badge>
+            )}
           </header>
 
           <div className={styles.metaList}>

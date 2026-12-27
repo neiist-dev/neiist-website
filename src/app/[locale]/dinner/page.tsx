@@ -21,6 +21,7 @@ import { getAllProducts } from "@/lib/db/repositories/shop.repository";
 import { getActivitiesEvents, getUserEventTicket } from "@/lib/db/repositories/event.repository";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { checkRoles, UserRole } from "@/types/roles";
+import { ProductType } from "@/types/shop/product";
 import { getDictionary, Dictionary } from "@/i18n/dictionaries";
 import { defaultLocale, isValidLocale, LocaleParams } from "@/i18n/i18n-config";
 import GlobalLoading from "@/app/loading";
@@ -128,7 +129,8 @@ async function DinnerContent({ params }: { params: LocaleParams }) {
   const isUnlocked = now >= unlockDate;
 
   const dinnerProduct = Array.from(products.values()).find(
-    (product) => product.event_id === dinnerActivity.id
+    (product) =>
+      product.product_type === ProductType._EVENT_TICKET && product.event_id === dinnerActivity.id
   );
   const isSaleOpen = Boolean(
     dinnerProduct && (!dinnerProduct.order_deadline || new Date(dinnerProduct.order_deadline) > now)

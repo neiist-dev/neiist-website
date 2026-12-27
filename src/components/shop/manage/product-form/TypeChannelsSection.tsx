@@ -1,54 +1,52 @@
 "use client";
 
-import React from "react";
-import { Field, Select, Checkbox, Badge } from "@neiist/ui";
+import { Field, Select, Checkbox } from "@neiist/ui";
 import { FaLayerGroup } from "react-icons/fa";
 import { ProductType, ProductChannel, StockType } from "@/types/shop/product";
-import { Activity } from "@/types/events";
 import styles from "@/styles/components/shop/manage/ProductForm.module.css";
 
 interface TypeChannelsSectionProps {
   productType: ProductType;
   channels: ProductChannel[];
-  eventId: string;
-  eventHook: string;
-  events?: Activity[];
+  isEdit?: boolean;
   onUpdate: (_updates: {
     product_type?: ProductType;
     channels?: ProductChannel[];
     stock_type?: StockType;
-    event_id?: string;
-    event_hook?: "default_signup";
   }) => void;
 }
 
 export function TypeChannelsSection({
   productType,
   channels,
-  eventId,
-  eventHook: _eventHook,
-  events,
+  isEdit = false,
   onUpdate,
 }: TypeChannelsSectionProps) {
-  const eventOptions = React.useMemo(() => {
-    const list = [
-      { label: "Nenhuma atividade associada", value: "" },
-      ...(events?.map((ev) => {
-        const dateStr = ev.start ? new Date(ev.start).toLocaleDateString("pt-PT") : "";
-        const title = ev.title || "Sem título";
-        return {
-          label: dateStr ? `${title} (${dateStr})` : title,
-          value: ev.id,
-        };
-      }) ?? []),
-    ];
-
-    if (eventId && !list.some((opt) => opt.value === eventId)) {
-      list.push({ label: `Evento Atual (${eventId})`, value: eventId });
+  const handleProductTypeChange = (value: string) => {
+    const nextProductType = value as ProductType;
+    if (nextProductType === ProductType._FOOD_DRINK) {
+      onUpdate({
+        product_type: nextProductType,
+        channels: ["fast-pos"],
+        stock_type: "untracked",
+      });
+      return;
     }
+    onUpdate({ product_type: nextProductType });
+  };
 
-    return list;
-  }, [events, eventId]);
+  const handleToggleChannel = (channel: ProductChannel, checked: boolean) => {
+    const remaining = channels.filter((item) => item !== channel);
+    const nextChannels = checked ? [...remaining, channel] : remaining;
+    const fallbackChannel = channel === "fast-pos" ? "pos" : channel;
+
+    onUpdate({
+      channels: nextChannels.length > 0 ? nextChannels : [fallbackChannel],
+      ...(channel === "fast-pos" && checked ? { stock_type: "untracked" } : {}),
+    });
+  };
+
+  const isFoodDrink = productType === ProductType._FOOD_DRINK;
 
   return (
     <div className={styles.stackBlock}>
@@ -59,29 +57,12 @@ export function TypeChannelsSection({
       <Field label="Tipo de Produto">
         <Select
           options={[
-            { label: "Artigo / Merchandising", value: "merchandise" },
-            { label: "Bilhete de Evento", value: "event_ticket" },
-            { label: "Comida & Bebida / Festival", value: "food_drink" },
+            { label: "Artigo / Merchandising", value: ProductType._MERCHANDISE },
+            { label: "Comida & Bebida / Festival", value: ProductType._FOOD_DRINK },
           ]}
           value={productType}
-          onChange={(val) => {
-            const pt = val as ProductType;
-            if (pt === "food_drink") {
-              onUpdate({
-                product_type: pt,
-                channels: ["fast-pos"],
-                stock_type: "untracked",
-              });
-            } else if (pt === "event_ticket") {
-              onUpdate({
-                product_type: pt,
-                channels: channels.filter((c) => c !== "fast-pos"),
-                event_hook: "default_signup",
-              });
-            } else {
-              onUpdate({ product_type: pt });
-            }
-          }}
+          disabled={isEdit}
+          onChange={handleProductTypeChange}
         />
       </Field>
 
@@ -90,77 +71,23 @@ export function TypeChannelsSection({
           <Checkbox
             label="Loja Online (Web)"
             checked={channels.includes("web")}
-            disabled={productType === "food_drink"}
-            onChange={(e) => {
-              const checked = e.target.checked;
-              const next: ProductChannel[] = checked
-                ? [...channels.filter((c) => c !== "web"), "web"]
-                : channels.filter((c) => c !== "web");
-              onUpdate({ channels: next.length > 0 ? next : ["web"] });
-            }}
+            disabled={isFoodDrink}
+            onChange={(e) => handleToggleChannel("web", e.target.checked)}
           />
           <Checkbox
             label="Balcão Presencial (POS)"
             checked={channels.includes("pos")}
-            disabled={productType === "food_drink"}
-            onChange={(e) => {
-              const checked = e.target.checked;
-              const next: ProductChannel[] = checked
-                ? [...channels.filter((c) => c !== "pos"), "pos"]
-                : channels.filter((c) => c !== "pos");
-              onUpdate({ channels: next.length > 0 ? next : ["pos"] });
-            }}
+            disabled={isFoodDrink}
+            onChange={(e) => handleToggleChannel("pos", e.target.checked)}
           />
           <Checkbox
             label="Balcão Rápido (Fast POS)"
             checked={channels.includes("fast-pos")}
-            disabled={productType === "event_ticket" || productType === "food_drink"}
-            onChange={(e) => {
-              const checked = e.target.checked;
-              const next: ProductChannel[] = checked
-                ? [...channels.filter((c) => c !== "fast-pos"), "fast-pos"]
-                : channels.filter((c) => c !== "fast-pos");
-              onUpdate({
-                channels: next.length > 0 ? next : ["pos"],
-                ...(checked ? { stock_type: "untracked" } : {}),
-              });
-            }}
+            disabled={isFoodDrink}
+            onChange={(e) => handleToggleChannel("fast-pos", e.target.checked)}
           />
         </div>
       </Field>
-
-      {productType === "event_ticket" && (
-        <div className={styles.col}>
-          <Field label="Atividade / Evento Associado">
-            <Select
-              placeholder="Selecionar Atividade / Evento..."
-              value={eventId || ""}
-              onChange={(val) => {
-                const nextId = (val as string) || "";
-                onUpdate({
-                  event_id: nextId,
-                  event_hook: nextId ? "default_signup" : undefined,
-                });
-              }}
-              options={eventOptions}
-            />
-          </Field>
-
-          {eventId ? (
-            <div className={styles.eventBox}>
-              <Badge variant="primary">default_signup</Badge>
-              <span className={styles.eventBoxText}>
-                Inscrição automática na atividade confirmada ao efetuar a compra do bilhete.
-              </span>
-            </div>
-          ) : (
-            <p className={styles.eventHelpText}>
-              Seleciona uma atividade para associar a emissão deste bilhete à inscrição de
-              participantes.
-            </p>
-          )}
-        </div>
-      )}
     </div>
   );
 }

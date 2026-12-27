@@ -64,6 +64,7 @@ function getStatusBadgeVariant(
 }
 
 function getPaymentDisplay(order: Order, dict: Dictionary["order_details"]) {
+  if (isTicketOrder(order) && order.total_amount === 0) return dict.free_ticket_label;
   if (!order.payment_method) return "";
 
   return getPaymentLabel(order.payment_method, dict.payment_methods);
@@ -749,13 +750,16 @@ export default function OrderDetailOverlay({
                   color="danger"
                   onClick={() =>
                     setPendingConfirm({
-                      title: dict.cancel_order,
+                      title:
+                        isTicket && order.total_amount === 0
+                          ? dict.cancel_signup
+                          : dict.cancel_order,
                       message: dict.confirm_cancel,
                       isDestructive: true,
                       onConfirm: handleUserCancel,
                     })
                   }>
-                  {dict.cancel_order}
+                  {isTicket && order.total_amount === 0 ? dict.cancel_signup : dict.cancel_order}
                 </Button>
               )}
             </div>

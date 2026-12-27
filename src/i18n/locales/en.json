@@ -313,6 +313,8 @@
     "back": "Back",
     "cancel": "Cancel",
     "cancel_order": "Cancel Order",
+    "cancel_signup": "Cancel Registration",
+    "free_ticket_label": "Free",
     "error_declined": "Payment declined by card issuer. Try again, use another card, or choose to reserve and pay at the Banca.",
     "error_expired": "Authorization expired. Try again to generate a new payment session.",
     "error_unconfirmed": "Could not confirm payment after bank authorization.",
@@ -511,7 +513,8 @@
       "shop": "Shop"
     },
     "labels": {
-      "quantity": "Quantity"
+      "quantity": "Quantity",
+      "free": "Free"
     },
     "buttons": {
       "add_to_cart": "Add to Cart",
@@ -519,6 +522,17 @@
       "register": "Register",
       "coming_soon": "Coming Soon",
       "unavailable": "Unavailable"
+    },
+    "ticket_form": {
+      "enable_ticket_label": "Enable Ticket / Sign-ups",
+      "sales_active_label": "Sign-ups / Sales Open",
+      "channels_section": "Sales Channels",
+      "channels_label": "Available Channels",
+      "channel_web": "Online Shop (Web)",
+      "channel_pos": "In-Person Desk (POS)",
+      "add_ticket": "Add Ticket",
+      "add_ticket_tooltip": "Create a separate ticket product for this event (e.g. External)",
+      "new_ticket": "New Ticket"
     },
     "product_form": {
       "back": "Back",
@@ -545,7 +559,6 @@
       "total_quantity_hint": "Managed by the sum of variants.",
       "deadline_label": "Deadline",
       "deadline_placeholder": "Select a date",
-      "ticket_stock_managed_by_activity": "Deadline and capacity are defined on the activity.",
       "variants_title": "Variants",
       "variant_name_placeholder": "Name (Ex: Color)",
       "color_value_placeholder": "Color name (ex: Blue)",
@@ -1140,6 +1153,9 @@
     "discounts_link": "Discount Codes",
     "schedules_link": "Campus Schedules",
     "add_product": "Add Product",
+    "add_ticket": "Add Ticket",
+    "tabs_products": "Products",
+    "tabs_tickets": "Event Tickets",
     "search_placeholder": "Search product...",
     "filters_button": "Filters",
     "close_filters": "Close filters",
@@ -1410,6 +1426,8 @@
     "mark_ready": "Mark as Ready",
     "mark_delivered": "Mark as Delivered",
     "cancel_order": "Cancel Order",
+    "cancel_signup": "Cancel Registration",
+    "free_ticket_label": "Free",
     "status_updated": "Order status updated successfully.",
     "order_cancelled": "Order cancelled successfully.",
     "item_updated": "Item updated successfully.",
@@ -2207,6 +2225,11 @@
     ]
   },
   "activities_management": {
+    "types": {
+      "event": "Event",
+      "meeting": "Meeting",
+      "advent_of_code": "Advent of Code"
+    },
     "title": "Activities Management",
     "subtitle": "Event management, Notion calendar synchronization, and entrance scanners",
     "sync_notion": "Sync with Notion",
@@ -2246,6 +2269,7 @@
       "col_istid": "IST ID",
       "col_email": "Email",
       "col_ticket": "Ticket",
+      "col_variant": "Variant",
       "col_signup_date": "Registration Date",
       "col_checkin": "Admission",
       "col_checkin_time": "Check-in Time",
@@ -2316,15 +2340,12 @@
       "public_label": "Public Event (visible to all students)",
       "signup_enabled_label": "Enable Sign-ups",
       "create_ticket_button": "Create Ticket in Shop",
-      "edit_ticket_button": "Edit Ticket",
-      "ticket_product_required_hint": "To enable sign-ups, first create or link a ticket product for this activity in Shop Management.",
-      "ticket_product_required_error": "Select or create a shop ticket product first to enable sign-ups.",
       "signup_deadline_label": "Sign-up Deadline",
-      "max_attendees_label": "Max Attendees (capacity)",
-      "max_attendees_placeholder": "No attendee limit",
       "add_icon": "Add icon",
       "remove_icon": "Remove icon",
-      "signup_fields_title": "Custom Registration Questions (Dynamic Fields)",
+      "signup_fields_title": "Registration Questions",
+      "manage_questions": "Manage Questions",
+      "no_questions_hint": "No questions.",
       "add_field": "+ Add Question",
       "remove_field": "Remove Question",
       "field_label": "Question / Label",
@@ -2541,7 +2562,6 @@
       "all": "All",
       "badge_deadline": "Past Deadline",
       "badge_sold_out": "Sold Out",
-      "badge_named": "Named Ticket",
       "badge_on_demand": "Made to Order",
       "badge_units": "{count} units",
       "no_image": "No image"
@@ -2784,7 +2804,11 @@
     "prizes": [
       { "rank": "1st Place", "title": "GTA VI", "detail": "Any format" },
       { "rank": "2nd Place", "title": "Fnac Gift Card", "detail": "30€" },
-      { "rank": "3rd Place", "title": "NEIIST Sweatshirt", "detail": "Your choice" }
+      {
+        "rank": "3rd Place",
+        "title": "NEIIST Sweatshirt",
+        "detail": "Your choice"
+      }
     ],
     "sign_up": "Sign Up",
     "signed_up": "Signed Up",

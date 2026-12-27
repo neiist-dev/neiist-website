@@ -4,9 +4,8 @@ import React, { useState } from "react";
 import { Badge, type BadgeProps, Text } from "@neiist/ui";
 import { Product } from "@/types/shop/product";
 import ProductImage from "@/components/shop/catalog/ProductImage";
-import { formatMoney } from "@/utils/shop/moneyUtils";
 import { getProductPosAvailability } from "@/utils/shop/posUtils";
-import { getProductStock } from "@/utils/shop/shopUtils";
+import { formatProductPriceRange, getProductStock } from "@/utils/shop/shopUtils";
 import styles from "@/styles/components/shop/pos/PosProductCard.module.css";
 import type { Dictionary } from "@/i18n/dictionaries";
 
@@ -45,7 +44,10 @@ export default function PosProductCard({
   const [now] = useState(() => Date.now());
   const { isDeadlinePassed, isOutOfStock } = getProductPosAvailability(product, now);
 
-  let resolvedBadge: { label: React.ReactNode; variant: BadgeProps["variant"] } | null = null;
+  let resolvedBadge: {
+    label: React.ReactNode;
+    variant: BadgeProps["variant"];
+  } | null = null;
 
   if (badge !== undefined) {
     resolvedBadge = badge ? { label: badge.label, variant: badge.variant ?? "secondary" } : null;
@@ -54,8 +56,6 @@ export default function PosProductCard({
       resolvedBadge = { label: dict.badge_deadline, variant: "secondary" };
     } else if (isOutOfStock) {
       resolvedBadge = { label: dict.badge_sold_out, variant: "secondary" };
-    } else if (product.product_type === "event_ticket") {
-      resolvedBadge = { label: dict.badge_named, variant: "secondary" };
     } else if (product.stock_type === "on_demand") {
       resolvedBadge = { label: dict.badge_on_demand, variant: "secondary" };
     } else if (product.stock_type === "limited") {
@@ -70,7 +70,7 @@ export default function PosProductCard({
   }
 
   const isDisabled = !canOverride && (isOutOfStock || isDeadlinePassed);
-  const formattedPrice = formatMoney(product.price);
+  const formattedPrice = formatProductPriceRange(product);
   const resolvedNoImageLabel = noImageLabel ?? dict.no_image;
 
   return (

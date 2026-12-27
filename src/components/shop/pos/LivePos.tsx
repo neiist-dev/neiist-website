@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useCallback } from "react";
 import { Alert, Field, Input } from "@neiist/ui";
-import { CartItem, Product, ProductVariant } from "@/types/shop/product";
+import { CartItem, Product, ProductType, ProductVariant } from "@/types/shop/product";
 import { PosStation } from "@/types/shop/pos";
 import { User } from "@/types/user";
 import { useUser } from "@/context/UserContext";
@@ -62,9 +62,10 @@ export default function LivePos({
 
   const fastProducts = useMemo(() => {
     return products.filter(
-      (p) =>
-        (p.channels?.includes("fast-pos") || p.product_type === "food_drink") &&
-        p.stock_type === "untracked"
+      (product) =>
+        (product.channels?.includes("fast-pos") ||
+          product.product_type === ProductType._FOOD_DRINK) &&
+        product.stock_type === "untracked"
     );
   }, [products]);
 

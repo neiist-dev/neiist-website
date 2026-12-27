@@ -9,7 +9,7 @@ import { getEventIcon } from "@/components/activities/EventIcons";
 import Linkify from "linkify-react";
 import { Alert, Modal, Button, Badge } from "@neiist/ui";
 import { useUser } from "@/context/UserContext";
-import type { Activity } from "@/types/events";
+import { ActivityType, type Activity } from "@/types/events";
 import styles from "@/styles/components/activities/EventDetails.module.css";
 import type { Dictionary } from "@/i18n/dictionaries";
 
@@ -48,12 +48,14 @@ export default function EventDetails({
   const { startDate, endDate, startTime, endTime, isAllDay } = formatEventDateTime(act);
 
   const subscriberCount = act.subscriberCount ?? 0;
-  const signupEnabled = act.signupEnabled;
-  const signupDeadline = act.signupDeadline;
-  const maxAttendees = act.maxAttendees;
-  const ticketProductId = act.ticketProductId;
-  const ticketPrice = act.ticketPrice;
-  const isAdventOfCode = act.type === "Advent of Code";
+  const signupActivity = act.type !== ActivityType._MEETING ? act : null;
+  const eventActivity = act.type === ActivityType._EVENT ? act : null;
+  const signupEnabled = Boolean(signupActivity?.signupEnabled);
+  const signupDeadline = signupActivity?.signupDeadline ?? null;
+  const maxAttendees = signupActivity?.maxAttendees ?? null;
+  const ticketProductId = eventActivity?.ticketProductId ?? null;
+  const ticketPrice = eventActivity?.ticketPrice ?? null;
+  const isAdventOfCode = act.type === ActivityType._ADVENT_OF_CODE;
 
   const maxAttendeesNum = maxAttendees ? Number(maxAttendees) : Infinity;
   const isDeadlinePassed = Boolean(

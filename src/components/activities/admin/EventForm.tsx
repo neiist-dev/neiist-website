@@ -1,38 +1,45 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Field,
-  Input,
-  Textarea,
-  DateInput,
-  HourInput,
-  Select,
-  ToggleSwitch,
-  Button,
-  Tooltip,
   Alert,
+  Badge,
+  Button,
+  Card,
+  Checkbox,
   ColorfulText,
+  DateInput,
+  Field,
+  HourInput,
+  Input,
+  Modal,
+  PillSelector,
+  Select,
+  Stack,
+  Text,
+  Textarea,
+  ToggleSwitch,
+  Tooltip,
 } from "@neiist/ui";
-import {
-  FiEdit3,
-  FiClock,
-  FiHelpCircle,
-  FiCheckSquare,
-  FiTrash2,
-  FiShoppingBag,
-} from "react-icons/fi";
-import { FaArrowLeft, FaPlus, FaSave } from "react-icons/fa";
-import { getEventIcon } from "@/components/activities/EventIcons";
 import { pt } from "date-fns/locale";
-import IconPicker from "./IconPicker";
-import VariantOptionsEditor from "@/components/shop/manage/product-form/VariantOptionsEditor";
-import { EVENT_TYPES } from "@/types/events";
-import type { Activity, SignupField } from "@/types/events";
+import { FaArrowLeft, FaLayerGroup, FaPlus, FaSave } from "react-icons/fa";
+import { FiCheckSquare, FiClock, FiEdit3, FiHelpCircle } from "react-icons/fi";
 import { saveActivityAction } from "@/actions/activities";
+import { getEventIcon } from "@/components/activities/EventIcons";
+import IconPicker from "@/components/activities/admin/IconPicker";
+import SignupFieldsEditor from "@/components/activities/admin/SignupFieldsEditor";
+import { BasicsSection } from "@/components/shop/manage/product-form/BasicsSection";
+import { ImagesSection } from "@/components/shop/manage/product-form/ImagesSection";
+import { StockSection } from "@/components/shop/manage/product-form/StockSection";
+import { VariantsSection } from "@/components/shop/manage/product-form/VariantsSection";
+import { useProductForm } from "@/hooks/shop/manage/product-form/useProductForm";
 import type { Dictionary } from "@/i18n/dictionaries";
 import styles from "@/styles/components/activities/admin/EventForm.module.css";
+import productStyles from "@/styles/components/shop/manage/ProductForm.module.css";
+import { ActivityType, type Activity, type SignupField } from "@/types/events";
+import type { Category } from "@/types/shop/category";
+import { ProductType, type EventTicketProduct, type ProductChannel } from "@/types/shop/product";
 
 function renderSelectedIcon(iconName: string, size = 22) {
   const Icon = getEventIcon(iconName);
@@ -41,68 +48,70 @@ function renderSelectedIcon(iconName: string, size = 22) {
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-function formatIsoDateTime(date?: Date, timeStr?: string): string | undefined {
+function formatIsoDateTime(date?: Date, timeStr?: string, endOfDay = false): string | undefined {
   if (!date) return undefined;
   const d = new Date(date);
   if (timeStr && timeStr.includes(":")) {
     const [h, m] = timeStr.split(":").map(Number);
     d.setHours(h || 0, m || 0, 0, 0);
+  } else if (endOfDay) {
+    d.setHours(23, 59, 59, 999);
   } else {
     d.setHours(0, 0, 0, 0);
   }
   return d.toISOString();
 }
 
-function formatIsoDateTimeEnd(date?: Date, timeStr?: string): string | undefined {
-  if (!date) return undefined;
-  const d = new Date(date);
-  if (timeStr && timeStr.includes(":")) {
-    const [h, m] = timeStr.split(":").map(Number);
-    d.setHours(h || 0, m || 0, 0, 0);
-  } else {
-    d.setHours(23, 59, 59, 999);
-  }
-  return d.toISOString();
-}
-
 interface EventFormProps {
   event?: Activity;
+  ticketProduct?: EventTicketProduct;
+  ticketProducts?: EventTicketProduct[];
+  categories: Category[];
+  initialWithTicket?: boolean;
   isEdit?: boolean;
   backHref?: string;
   onBackAction?: () => void;
   dict: Dictionary["activities_management"];
   iconDict: Dictionary["activities"]["details"]["icon_picker"];
-  locale?: string;
+  productFormDict: Dictionary["shop"]["product_form"];
+  ticketDict: Dictionary["shop"]["ticket_form"];
 }
 
 export default function EventForm({
   event,
+  ticketProduct,
+  ticketProducts = ticketProduct ? [ticketProduct] : [],
+  categories,
+  initialWithTicket = false,
   isEdit = false,
   backHref = "/activities/manage",
   onBackAction,
   dict,
   iconDict,
-  locale = "pt",
+  productFormDict,
+  ticketDict,
 }: EventFormProps) {
   const router = useRouter();
 
-  const initialSignupFields = event?.signupFields ?? [];
+  const initStart = useMemo(
+    () => (event?.start ? new Date(event.start) : new Date()),
+    [event?.start]
+  );
+  const initEnd = useMemo(
+    () => (event?.end ? new Date(event.end) : new Date(Date.now() + 2 * 3600000)),
+    [event?.end]
+  );
+  const signupActivity = event && event.type !== ActivityType._MEETING ? event : null;
+  const eventActivity = event?.type === ActivityType._EVENT ? event : null;
 
-  const initStart = useMemo(() => {
-    return event?.start ? new Date(event.start) : new Date();
-  }, [event?.start]);
-
-  const initEnd = useMemo(() => {
-    return event?.end ? new Date(event.end) : new Date(Date.now() + 2 * 3600000);
-  }, [event?.end]);
-
-  const initDeadline = useMemo(() => {
-    return event?.signupDeadline ? new Date(event.signupDeadline) : undefined;
-  }, [event?.signupDeadline]);
+  const initDeadline = useMemo(
+    () => (signupActivity?.signupDeadline ? new Date(signupActivity.signupDeadline) : undefined),
+    [signupActivity?.signupDeadline]
+  );
 
   const [title, setTitle] = useState(event?.title || "");
   const [description, setDescription] = useState(event?.description || "");
-  const [type, setType] = useState(event?.type || "Event");
+  const [type, setType] = useState<ActivityType>(event?.type ?? ActivityType._EVENT);
   const [location, setLocation] = useState(
     Array.isArray(event?.location) ? event.location.join(", ") : event?.location || ""
   );
@@ -118,46 +127,119 @@ export default function EventForm({
     () => `${pad(initEnd.getHours())}:${pad(initEnd.getMinutes())}`
   );
 
-  const [signupEnabled, setSignupEnabled] = useState(Boolean(event?.signupEnabled));
+  const [signupEnabled, setSignupEnabled] = useState(Boolean(signupActivity?.signupEnabled));
   const [signupDeadlineDate, setSignupDeadlineDate] = useState<Date | undefined>(initDeadline);
   const [signupDeadlineTime, setSignupDeadlineTime] = useState<string>(() =>
     initDeadline ? `${pad(initDeadline.getHours())}:${pad(initDeadline.getMinutes())}` : "23:59"
   );
-  const [maxAttendees, setMaxAttendees] = useState(
-    event?.maxAttendees ? String(event.maxAttendees) : ""
-  );
 
   const [customIcon, setCustomIcon] = useState(event?.customIcon || "");
-  const [signupFields, setSignupFields] = useState<SignupField[]>(initialSignupFields);
-
   const [isIconPickerOpen, setIsIconPickerOpen] = useState(false);
+  const [isQuestionsOpen, setIsQuestionsOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleAddQuestion = () => {
-    const newField: SignupField = {
-      id: `q_${Date.now()}`,
-      label: "",
-      type: "text",
-      required: false,
-    };
-    setSignupFields((prev) => [...prev, newField]);
-  };
+  const [hasTicket, setHasTicket] = useState(Boolean(ticketProduct) || Boolean(initialWithTicket));
+  const [signupFields, setSignupFields] = useState<SignupField[]>(
+    () => eventActivity?.signupFields ?? []
+  );
 
-  const handleUpdateQuestion = (index: number, updates: Partial<SignupField>) => {
-    setSignupFields((prev) => {
-      const updated = [...prev];
-      updated[index] = { ...updated[index], ...updates };
-      return updated;
+  const {
+    form: ticketForm,
+    updateForm: updateTicketForm,
+    categoryOptions,
+    handleCategoryCreate,
+    productImages,
+    setProductImages,
+    variantDefinitions,
+    setVariantDefinitions,
+    variants,
+    setVariants,
+    groupImages,
+    setGroupImages,
+    hasVariants,
+    totalVariantStock,
+    allGlobalImages,
+    prepareProductPayload,
+  } = useProductForm({
+    product: ticketProduct ?? {
+      name: event?.title ?? "",
+      description: event?.description ?? "",
+      price: 0,
+      product_type: ProductType._EVENT_TICKET,
+      channels: ["web", "pos"],
+      event_id: event?.id ?? "",
+      event_hook: "default_signup",
+      stock_type: "limited",
+      stock_quantity: 0,
+      active: true,
+    },
+    isEdit: Boolean(ticketProduct),
+    backHref,
+    categories,
+    dict: productFormDict,
+  });
+
+  const isAoc = type === ActivityType._ADVENT_OF_CODE;
+  const isEvent = type === ActivityType._EVENT;
+  const hasPersistedTicket = ticketProducts.length > 0;
+  const showTicketName = ticketProducts.length > 1 || (!ticketProduct && ticketProducts.length > 0);
+
+  const switchTicket = (nextTicketId: string) => {
+    if (!event?.id) return;
+    const params = new URLSearchParams();
+    params.set("ticketId", nextTicketId);
+    if (backHref && backHref !== "/activities/manage") params.set("returnTo", backHref);
+
+    router.replace(`/activities/manage/${event.id}/edit?${params.toString()}`, {
+      scroll: false,
     });
   };
 
-  const handleRemoveQuestion = (index: number) => {
-    setSignupFields((prev) => {
-      const updated = [...prev];
-      updated.splice(index, 1);
-      return updated;
+  const handleToggleHasTicket = (next: boolean) => {
+    if (hasPersistedTicket && !next) return;
+    setHasTicket(next);
+    if (next && !ticketProduct && !ticketForm.name.trim() && title.trim()) {
+      updateTicketForm({
+        name: title.trim(),
+        description: description.trim(),
+      });
+    }
+  };
+
+  const handleOpenQuestionsModal = () => {
+    if (signupFields.length === 0)
+      setSignupFields([{ id: `q_${Date.now()}`, label: "", type: "text", required: false }]);
+
+    setIsQuestionsOpen(true);
+  };
+
+  const handleCloseQuestionsModal = () => {
+    setSignupFields((prev) => prev.filter((question) => question.label.trim().length > 0));
+    setIsQuestionsOpen(false);
+  };
+
+  const handleToggleChannel = (channel: ProductChannel, checked: boolean) => {
+    const remaining = ticketForm.channels.filter((item) => item !== channel);
+    const nextChannels = checked ? [...remaining, channel] : remaining;
+    updateTicketForm({
+      channels: nextChannels.length > 0 ? nextChannels : [channel],
     });
   };
+
+  const handleSelectIcon = (iconName: string) => {
+    setCustomIcon(iconName);
+    setIsIconPickerOpen(false);
+  };
+
+  const submitLabel = isSubmitting ? dict.form.saving : isEdit ? dict.form.save : dict.create_event;
+
+  const ticketSelectorOptions = [
+    ...ticketProducts.map((ticket) => ({
+      id: String(ticket.id),
+      label: ticket.name,
+    })),
+    ...(!ticketProduct ? [{ id: "new", label: ticketDict.new_ticket }] : []),
+  ];
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -172,16 +254,11 @@ export default function EventForm({
       return;
     }
 
-    if (signupEnabled && type !== "Advent of Code" && !event?.ticketProductId) {
-      Alert.error(dict.form.ticket_product_required_error);
-      return;
-    }
-
     const isoStart = allDay
       ? formatIsoDateTime(startDate)
       : formatIsoDateTime(startDate, startTime);
     const isoEnd = allDay
-      ? formatIsoDateTimeEnd(endDate || startDate)
+      ? formatIsoDateTime(endDate || startDate, undefined, true)
       : formatIsoDateTime(endDate || startDate, endTime);
     const isoDeadline = signupDeadlineDate
       ? formatIsoDateTime(signupDeadlineDate, signupDeadlineTime)
@@ -191,6 +268,26 @@ export default function EventForm({
     const alertId = Alert.loading(dict.form.saving);
 
     try {
+      let ticketPayload: {
+        productId?: number;
+        product: NonNullable<Awaited<ReturnType<typeof prepareProductPayload>>>;
+      } | null = null;
+      if (isEvent && hasTicket) {
+        const prepared = await prepareProductPayload({
+          name: showTicketName ? ticketForm.name.trim() || title.trim() : title.trim(),
+          description: description.trim(),
+        });
+        if (!prepared) {
+          Alert.dismiss(alertId);
+          setIsSubmitting(false);
+          return;
+        }
+        ticketPayload = {
+          productId: ticketProduct?.id,
+          product: prepared,
+        };
+      }
+
       await saveActivityAction({
         eventId: isEdit && event?.id ? event.id : undefined,
         title: title.trim(),
@@ -198,17 +295,25 @@ export default function EventForm({
         type,
         location: location
           .split(",")
-          .map((s) => s.trim())
+          .map((segment) => segment.trim())
           .filter(Boolean),
         start: isoStart,
         end: isoEnd,
         allDay,
         public: isPublic,
-        signupEnabled,
-        signupDeadline: signupEnabled ? isoDeadline : null,
-        maxAttendees: signupEnabled && maxAttendees ? parseInt(maxAttendees, 10) : null,
+        ...(isAoc
+          ? {
+              signupEnabled,
+              signupDeadline: signupEnabled ? isoDeadline : null,
+            }
+          : {}),
+        ...(isEvent
+          ? {
+              signupFields: hasTicket && signupFields.length > 0 ? signupFields : null,
+              ticket: ticketPayload,
+            }
+          : {}),
         customIcon: customIcon || null,
-        signupFields: signupFields.length > 0 ? signupFields : null,
       });
 
       Alert.success(dict.form.save);
@@ -226,37 +331,20 @@ export default function EventForm({
     }
   };
 
-  const isAoc = type === "Advent of Code";
-  const canToggleSignup = isAoc || Boolean(event?.ticketProductId);
-  const signupToggleRow = (
-    <div
-      className={`${styles.toggleRow} ${!canToggleSignup ? styles.toggleRowDisabled : ""}`}
-      onClick={() => {
-        if (canToggleSignup) setSignupEnabled(!signupEnabled);
-      }}>
-      <ToggleSwitch
-        checked={signupEnabled}
-        onChange={setSignupEnabled}
-        disabled={!canToggleSignup}
-        aria-label={dict.form.signup_enabled_label}
-      />
-      <span className={styles.toggleLabel}>{dict.form.signup_enabled_label}</span>
-    </div>
-  );
-
   return (
-    <form onSubmit={handleSubmit} className={styles.container}>
-      <header className={styles.header}>
+    <form onSubmit={handleSubmit} className={productStyles.container}>
+      <header className={productStyles.header}>
         <Button
           type="button"
           variant="ghost"
           color="neutral"
+          className={productStyles.headerBack}
           onClick={onBackAction ?? (() => router.push(backHref))}>
           <FaArrowLeft /> {dict.form.back}
         </Button>
         <ColorfulText
           as="h2"
-          className={styles.title}
+          className={productStyles.title}
           text={isEdit ? dict.edit_event : dict.create_event}
           chunk={true}
         />
@@ -264,17 +352,18 @@ export default function EventForm({
           type="submit"
           variant="solid"
           color="primary"
+          className={productStyles.headerSave}
           disabled={!title.trim() || isSubmitting}
           loading={isSubmitting}>
           {isEdit ? <FaSave /> : <FaPlus />}
-          {isSubmitting ? dict.form.saving : isEdit ? dict.form.save : dict.create_event}
+          {submitLabel}
         </Button>
       </header>
 
-      <div className={styles.grid}>
+      <div className={productStyles.grid}>
         <div className={styles.col}>
           <div className={styles.sectionTitleRow}>
-            <div className={styles.sectionTitle}>
+            <div className={productStyles.sectionTitle}>
               {customIcon ? (
                 <button
                   type="button"
@@ -285,7 +374,7 @@ export default function EventForm({
                   {renderSelectedIcon(customIcon, 22)}
                 </button>
               ) : (
-                <FiEdit3 className={styles.sectionTitleIcon} />
+                <FiEdit3 className={productStyles.sectionTitleIcon} />
               )}
               <span>{dict.form.section_general}</span>
             </div>
@@ -333,17 +422,22 @@ export default function EventForm({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder={dict.form.desc_placeholder}
-              rows={4}
+              rows={3}
             />
           </Field>
 
-          <Field label={dict.form.type_label}>
-            <Select
-              value={type}
-              onChange={(val) => setType(val)}
-              options={EVENT_TYPES.map((t) => ({ label: t, value: t }))}
-            />
-          </Field>
+          {!hasPersistedTicket && (
+            <Field label={dict.form.type_label}>
+              <Select
+                value={type}
+                onChange={(val) => setType(val as ActivityType)}
+                options={Object.values(ActivityType).map((t) => ({
+                  label: dict.types[t],
+                  value: t,
+                }))}
+              />
+            </Field>
+          )}
 
           <Field label={dict.form.location_label}>
             <Input
@@ -366,8 +460,8 @@ export default function EventForm({
         </div>
 
         <div className={styles.col}>
-          <div className={styles.sectionTitle}>
-            <FiClock className={styles.sectionTitleIcon} />
+          <div className={productStyles.sectionTitle}>
+            <FiClock className={productStyles.sectionTitleIcon} />
             <span>{dict.form.section_period}</span>
           </div>
 
@@ -382,219 +476,318 @@ export default function EventForm({
             </div>
 
             <Field label={dict.form.start_label} required>
-              <div className={styles.dateTimeRow}>
+              {allDay ? (
                 <DateInput
                   value={startDate}
-                  onChange={(d) => setStartDate(d)}
+                  onChange={setStartDate}
                   placeholder="dd/mm/aaaa"
                   mobileDrawerTitle={dict.form.start_label}
                   locale={pt}
                 />
-                {!allDay && (
+              ) : (
+                <div className={styles.dateTimeRow}>
+                  <DateInput
+                    value={startDate}
+                    onChange={setStartDate}
+                    placeholder="dd/mm/aaaa"
+                    mobileDrawerTitle={dict.form.start_label}
+                    locale={pt}
+                  />
                   <HourInput
                     value={startTime}
-                    onChange={(t) => setStartTime(t)}
+                    onChange={setStartTime}
                     format="24h"
                     placeholder="HH:mm"
                   />
-                )}
-              </div>
+                </div>
+              )}
             </Field>
 
             <Field label={dict.form.end_label} required>
-              <div className={styles.dateTimeRow}>
+              {allDay ? (
                 <DateInput
                   value={endDate}
-                  onChange={(d) => setEndDate(d)}
+                  onChange={setEndDate}
                   placeholder="dd/mm/aaaa"
                   mobileDrawerTitle={dict.form.end_label}
                   locale={pt}
                 />
-                {!allDay && (
-                  <HourInput
-                    value={endTime}
-                    onChange={(t) => setEndTime(t)}
-                    format="24h"
-                    placeholder="HH:mm"
-                  />
-                )}
-              </div>
-            </Field>
-          </div>
-
-          <div className={styles.sectionTitle}>
-            <FiCheckSquare className={styles.sectionTitleIcon} />
-            <span>{dict.form.section_signups}</span>
-          </div>
-
-          {canToggleSignup ? (
-            signupToggleRow
-          ) : (
-            <Tooltip content={dict.form.ticket_product_required_hint}>{signupToggleRow}</Tooltip>
-          )}
-
-          {!isAoc && event?.ticketProductId && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className={styles.ticketAction}
-              onClick={() => router.push(`/${locale}/shop/manage/${event.ticketProductId}/edit`)}>
-              <FiShoppingBag size={14} /> {dict.form.edit_ticket_button}
-            </Button>
-          )}
-
-          {!isAoc && !event?.ticketProductId && isEdit && event?.id && (
-            <Tooltip content={dict.form.ticket_product_required_hint}>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  const returnTo = encodeURIComponent(
-                    `/${locale}/activities/manage/${event.id}/edit`
-                  );
-                  router.push(
-                    `/${locale}/shop/manage/new?eventId=${event.id}&returnTo=${returnTo}`
-                  );
-                }}>
-                <FiShoppingBag size={14} /> {dict.form.create_ticket_button}
-              </Button>
-            </Tooltip>
-          )}
-
-          {signupEnabled && canToggleSignup && (
-            <>
-              <Field label={dict.form.signup_deadline_label}>
+              ) : (
                 <div className={styles.dateTimeRow}>
                   <DateInput
-                    value={signupDeadlineDate}
-                    onChange={(d) => setSignupDeadlineDate(d)}
+                    value={endDate}
+                    onChange={setEndDate}
                     placeholder="dd/mm/aaaa"
-                    mobileDrawerTitle={dict.form.signup_deadline_label}
+                    mobileDrawerTitle={dict.form.end_label}
                     locale={pt}
                   />
                   <HourInput
-                    value={signupDeadlineTime}
-                    onChange={(t) => setSignupDeadlineTime(t)}
+                    value={endTime}
+                    onChange={setEndTime}
                     format="24h"
                     placeholder="HH:mm"
                   />
                 </div>
-              </Field>
+              )}
+            </Field>
+          </div>
 
-              <Field label={dict.form.max_attendees_label}>
-                <Input
-                  type="number"
-                  min="1"
-                  value={maxAttendees}
-                  onChange={(e) => setMaxAttendees(e.target.value)}
-                  placeholder={dict.form.max_attendees_placeholder}
-                />
-              </Field>
+          {isEvent && hasTicket && (
+            <>
+              <div className={productStyles.sectionTitle}>
+                <FiHelpCircle className={productStyles.sectionTitleIcon} />
+                <span>{dict.form.signup_fields_title}</span>
+              </div>
+              <Card variant="flat">
+                <Card.Body>
+                  <Stack direction="row" align="center" justify="between" gap="sm" wrap>
+                    {signupFields.length === 0 ? (
+                      <Text size="sm" variant="muted">
+                        {dict.form.no_questions_hint}
+                      </Text>
+                    ) : (
+                      <Stack direction="row" align="center" gap="sm" wrap>
+                        {signupFields.slice(0, 3).map((question) => (
+                          <Badge key={question.id} variant="outline" size="sm">
+                            {question.label || dict.form.field_label}
+                            {question.required ? " *" : ""}
+                          </Badge>
+                        ))}
+                        {signupFields.length > 3 && (
+                          <Badge variant="outline" size="sm">
+                            +{signupFields.length - 3}
+                          </Badge>
+                        )}
+                      </Stack>
+                    )}
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      color="primary"
+                      size="sm"
+                      onClick={handleOpenQuestionsModal}>
+                      {signupFields.length > 0 ? (
+                        <>
+                          <FiEdit3 size={14} /> {dict.form.manage_questions} ({signupFields.length})
+                        </>
+                      ) : (
+                        dict.form.add_field
+                      )}
+                    </Button>
+                  </Stack>
+                </Card.Body>
+              </Card>
             </>
           )}
 
-          <div className={styles.sectionTitle}>
-            <FiHelpCircle className={styles.sectionTitleIcon} />
-            <span>{dict.form.signup_fields_title}</span>
-          </div>
-
-          <div className={styles.customOptionsList}>
-            {signupFields.map((field, idx) => (
-              <div key={field.id} className={styles.customOptionRow}>
-                <div className={styles.customOptionTop}>
-                  <Field label={dict.form.field_label}>
-                    <Input
-                      placeholder={dict.form.field_label}
-                      value={field.label}
-                      onChange={(e) => handleUpdateQuestion(idx, { label: e.target.value })}
-                    />
-                  </Field>
-
-                  <Field label={dict.form.field_type}>
-                    <Select
-                      value={field.type}
-                      onChange={(val) =>
-                        handleUpdateQuestion(idx, {
-                          type: val as "text" | "select" | "checkbox",
-                        })
-                      }
-                      options={[
-                        { label: dict.form.type_text, value: "text" },
-                        { label: dict.form.type_select, value: "select" },
-                        { label: dict.form.type_checkbox, value: "checkbox" },
-                      ]}
-                    />
-                  </Field>
-
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    color="danger"
-                    size="icon"
-                    onClick={() => handleRemoveQuestion(idx)}
-                    title={dict.form.remove_field}
-                    aria-label={dict.form.remove_field}>
-                    <FiTrash2 size={16} />
-                  </Button>
-                </div>
-
-                {field.type === "select" && (
-                  <Field label={dict.form.field_options}>
-                    <VariantOptionsEditor
-                      value={field.options || []}
-                      onChange={(tags) =>
-                        handleUpdateQuestion(idx, {
-                          options: tags.map((t) => (typeof t === "string" ? t : t.name)),
-                        })
-                      }
-                      placeholder={dict.form.chips_placeholder}
-                    />
-                  </Field>
-                )}
-
-                <div className={styles.customOptionBottom}>
-                  <div
-                    className={styles.toggleRow}
-                    onClick={() =>
-                      handleUpdateQuestion(idx, {
-                        required: !field.required,
-                      })
-                    }>
-                    <ToggleSwitch
-                      size="sm"
-                      checked={Boolean(field.required)}
-                      onChange={(checked) => handleUpdateQuestion(idx, { required: checked })}
-                      aria-label={dict.form.field_required}
-                    />
-                    <span className={styles.toggleLabel}>{dict.form.field_required}</span>
-                  </div>
-                </div>
+          {isEvent && !hasTicket && (
+            <>
+              <div className={productStyles.sectionTitle}>
+                <FiCheckSquare className={productStyles.sectionTitleIcon} />
+                <span>{dict.form.section_signups}</span>
               </div>
-            ))}
 
-            <Button
-              type="button"
-              variant="outline"
-              color="primary"
-              size="md"
-              className={styles.addOptionBtn}
-              onClick={handleAddQuestion}>
-              <FaPlus size={14} />
-              <span>{dict.form.add_field.replace(/^\+\s*/, "")}</span>
-            </Button>
-          </div>
+              <div className={styles.toggleRow} onClick={() => handleToggleHasTicket(!hasTicket)}>
+                <ToggleSwitch
+                  checked={hasTicket}
+                  onChange={handleToggleHasTicket}
+                  aria-label={ticketDict.enable_ticket_label}
+                />
+                <span className={styles.toggleLabel}>{ticketDict.enable_ticket_label}</span>
+              </div>
+            </>
+          )}
+
+          {isAoc && (
+            <>
+              <div className={productStyles.sectionTitle}>
+                <FiCheckSquare className={productStyles.sectionTitleIcon} />
+                <span>{dict.form.section_signups}</span>
+              </div>
+
+              <div className={styles.toggleRow} onClick={() => setSignupEnabled(!signupEnabled)}>
+                <ToggleSwitch
+                  checked={signupEnabled}
+                  onChange={setSignupEnabled}
+                  aria-label={dict.form.signup_enabled_label}
+                />
+                <span className={styles.toggleLabel}>{dict.form.signup_enabled_label}</span>
+              </div>
+
+              {signupEnabled && (
+                <Field label={dict.form.signup_deadline_label}>
+                  <div className={styles.dateTimeRow}>
+                    <DateInput
+                      value={signupDeadlineDate}
+                      onChange={setSignupDeadlineDate}
+                      placeholder="dd/mm/aaaa"
+                      mobileDrawerTitle={dict.form.signup_deadline_label}
+                      locale={pt}
+                    />
+                    <HourInput
+                      value={signupDeadlineTime}
+                      onChange={setSignupDeadlineTime}
+                      format="24h"
+                      placeholder="HH:mm"
+                    />
+                  </div>
+                </Field>
+              )}
+            </>
+          )}
         </div>
       </div>
+
+      {isEvent && hasTicket && (
+        <section className={styles.ticketBand}>
+          <div className={styles.ticketBandHeader}>
+            <div className={productStyles.sectionTitle}>
+              <FiCheckSquare className={productStyles.sectionTitleIcon} />
+              <span>{dict.form.section_signups}</span>
+            </div>
+
+            {isEdit && event?.id && ticketProducts.length > 0 ? (
+              <div className={styles.ticketTabsRow}>
+                {ticketSelectorOptions.length > 1 && (
+                  <PillSelector
+                    size="sm"
+                    value={ticketProduct ? String(ticketProduct.id) : "new"}
+                    onChange={switchTicket}
+                    options={ticketSelectorOptions}
+                  />
+                )}
+                {ticketProduct && (
+                  <Tooltip content={ticketDict.add_ticket_tooltip}>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      color="primary"
+                      onClick={() => switchTicket("new")}>
+                      <FaPlus size={10} /> {ticketDict.add_ticket}
+                    </Button>
+                  </Tooltip>
+                )}
+              </div>
+            ) : (
+              !hasPersistedTicket && (
+                <div className={styles.toggleRow} onClick={() => handleToggleHasTicket(!hasTicket)}>
+                  <ToggleSwitch
+                    checked={hasTicket}
+                    onChange={handleToggleHasTicket}
+                    aria-label={ticketDict.enable_ticket_label}
+                  />
+                  <span className={styles.toggleLabel}>{ticketDict.enable_ticket_label}</span>
+                </div>
+              )
+            )}
+          </div>
+
+          <div className={styles.ticketGrid}>
+            <div className={styles.col}>
+              <div
+                className={styles.toggleRow}
+                onClick={() => updateTicketForm({ active: !ticketForm.active })}>
+                <ToggleSwitch
+                  checked={ticketForm.active}
+                  onChange={(active) => updateTicketForm({ active })}
+                  aria-label={ticketDict.sales_active_label}
+                />
+                <span className={styles.toggleLabel}>{ticketDict.sales_active_label}</span>
+              </div>
+
+              <BasicsSection
+                name={ticketForm.name}
+                description={ticketForm.description}
+                category={ticketForm.category}
+                price={ticketForm.price}
+                unitCost={ticketForm.unit_cost}
+                categoryOptions={categoryOptions}
+                hideName={!showTicketName}
+                hideDescription
+                onUpdate={updateTicketForm}
+                onCategoryCreate={handleCategoryCreate}
+                dict={productFormDict}
+              />
+
+              <div className={productStyles.stackBlock}>
+                <div className={productStyles.sectionTitle}>
+                  <FaLayerGroup /> {ticketDict.channels_section}
+                </div>
+
+                <Field label={ticketDict.channels_label}>
+                  <div className={productStyles.channelRow}>
+                    <Checkbox
+                      label={ticketDict.channel_web}
+                      checked={ticketForm.channels.includes("web")}
+                      onChange={(e) => handleToggleChannel("web", e.target.checked)}
+                    />
+                    <Checkbox
+                      label={ticketDict.channel_pos}
+                      checked={ticketForm.channels.includes("pos")}
+                      onChange={(e) => handleToggleChannel("pos", e.target.checked)}
+                    />
+                  </div>
+                </Field>
+              </div>
+
+              <StockSection
+                stockType={ticketForm.stock_type}
+                stockQuantity={ticketForm.stock_quantity}
+                orderStart={ticketForm.order_start}
+                orderDeadline={ticketForm.order_deadline}
+                hasVariants={hasVariants}
+                totalVariantStock={totalVariantStock}
+                productType={ProductType._EVENT_TICKET}
+                channels={ticketForm.channels}
+                uploading={isSubmitting}
+                onUpdate={updateTicketForm}
+                dict={productFormDict}
+              />
+            </div>
+
+            <div className={styles.col}>
+              <VariantsSection
+                variantDefinitions={variantDefinitions}
+                setVariantDefinitions={setVariantDefinitions}
+                variants={variants}
+                setVariants={setVariants}
+                groupImages={groupImages}
+                setGroupImages={setGroupImages}
+                hasVariants={hasVariants}
+                basePrice={ticketForm.price}
+                stockType={ticketForm.stock_type}
+                dict={productFormDict}
+              />
+
+              <ImagesSection
+                productImages={productImages}
+                setProductImages={setProductImages}
+                allGlobalImages={allGlobalImages}
+                dict={productFormDict}
+              />
+            </div>
+          </div>
+        </section>
+      )}
+
+      <Modal
+        open={isQuestionsOpen}
+        onClose={handleCloseQuestionsModal}
+        title={dict.form.signup_fields_title}
+        size="lg">
+        <SignupFieldsEditor
+          fields={signupFields}
+          onChange={setSignupFields}
+          dict={dict.form}
+          hideTitle
+        />
+      </Modal>
 
       {isIconPickerOpen && (
         <IconPicker
           value={customIcon || null}
-          onChange={(iconName) => {
-            setCustomIcon(iconName);
-            setIsIconPickerOpen(false);
-          }}
+          onChange={handleSelectIcon}
           onClose={() => setIsIconPickerOpen(false)}
           dict={iconDict}
         />

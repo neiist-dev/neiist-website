@@ -23,8 +23,7 @@ import { TbFilter } from "react-icons/tb";
 import { FiEye } from "react-icons/fi";
 import { pt } from "date-fns/locale";
 import EventDetails from "@/components/activities/EventDetails";
-import { EVENT_TYPES } from "@/types/events";
-import type { Activity } from "@/types/events";
+import { ActivityType, type Activity } from "@/types/events";
 import { deleteActivityAction } from "@/actions/activities";
 import { useUser } from "@/context/UserContext";
 import type { Dictionary } from "@/i18n/dictionaries";
@@ -128,17 +127,26 @@ export default function ActivitiesManagement({
   };
 
   const distinctTypes = useMemo(() => {
-    const set = new Set<string>(EVENT_TYPES);
-    for (const evt of events) {
-      if (evt.type) set.add(evt.type);
+    const set = new Set<string>(Object.values(ActivityType));
+    for (const event of events) {
+      if (event.type) set.add(event.type);
     }
     return Array.from(set).sort();
   }, [events]);
 
+  const typeOptions = useMemo(
+    () =>
+      distinctTypes.map((type) => ({
+        value: type,
+        label: dict.types[type as ActivityType] ?? type,
+      })),
+    [distinctTypes, dict.types]
+  );
+
   const filteredAndSortedEvents = useMemo(() => {
     const list = events.filter((evt) => {
       const isPub = evt.public;
-      const isSignupEnabled = evt.signupEnabled;
+      const isSignupEnabled = evt.type !== ActivityType._MEETING && evt.signupEnabled;
       const evtType = evt.type || "";
 
       if (filters.visibility.length > 0) {
@@ -205,7 +213,7 @@ export default function ActivitiesManagement({
           typeFilterRef.current = ref.current;
           setTypeFilterOpen((v) => !v);
         },
-        cell: (row) => row.type || "—",
+        cell: (row) => (row.type ? (dict.types[row.type] ?? row.type) : "—"),
       },
       {
         id: "date",
@@ -262,7 +270,7 @@ export default function ActivitiesManagement({
           setStatusFilterOpen((v) => !v);
         },
         cell: (row) => {
-          const isSignUp = row.signupEnabled;
+          const isSignUp = row.type !== ActivityType._MEETING && row.signupEnabled;
           return (
             <Badge variant={isSignUp ? "secondary" : "outline"} size="sm">
               {isSignUp ? dict.table.open_badge : dict.table.closed_badge}
@@ -275,7 +283,7 @@ export default function ActivitiesManagement({
         header: dict.table.attendees,
         dataLabel: dict.table.attendees,
         cell: (row) => {
-          const maxAttendees = row.maxAttendees;
+          const maxAttendees = row.type !== ActivityType._MEETING ? row.maxAttendees : null;
           const subCount = row.subscriberCount ?? 0;
           return (
             <span>
@@ -394,7 +402,7 @@ export default function ActivitiesManagement({
               id: "type",
               label: "Tipo",
               values: filters.type,
-              getDisplayValue: (t) => t,
+              getDisplayValue: (t) => dict.types[t as ActivityType] ?? t,
             },
             {
               id: "visibility",
@@ -471,6 +479,7 @@ export default function ActivitiesManagement({
           isOpen={typeFilterOpen}
           onClose={() => setTypeFilterOpen(false)}
           options={distinctTypes}
+          getLabel={(type) => dict.types[type as ActivityType] ?? type}
           selected={filters.type}
           onChange={(types) => setFilters((p) => ({ ...p, type: types }))}
           buttonRef={typeFilterRef}
@@ -486,11 +495,11 @@ export default function ActivitiesManagement({
           onClose={() => setVisibilityFilterOpen(false)}
           options={["public", "internal"]}
           selected={filters.visibility}
-          onChange={(vis) => setFilters((p) => ({ ...p, visibility: vis }))}
+          onChange={(visible) => setFilters((product) => ({ ...product, visibility: visible }))}
           buttonRef={visibilityFilterRef}
           title={dict.table.visibility}
-          getLabel={(val) =>
-            val === "public" ? dict.table.public_badge : dict.table.internal_badge
+          getLabel={(value) =>
+            value === "public" ? dict.table.public_badge : dict.table.internal_badge
           }
           clearLabel={dict.table.clear_all}
           applyLabel="Aplicar"
@@ -503,10 +512,10 @@ export default function ActivitiesManagement({
           onClose={() => setStatusFilterOpen(false)}
           options={["open", "closed"]}
           selected={filters.status}
-          onChange={(st) => setFilters((p) => ({ ...p, status: st }))}
+          onChange={(status) => setFilters((product) => ({ ...product, status: status }))}
           buttonRef={statusFilterRef}
           title={dict.table.status}
-          getLabel={(val) => (val === "open" ? dict.table.open_badge : dict.table.closed_badge)}
+          getLabel={(value) => (value === "open" ? dict.table.open_badge : dict.table.closed_badge)}
           clearLabel={dict.table.clear_all}
           applyLabel="Aplicar"
         />
@@ -528,7 +537,7 @@ export default function ActivitiesManagement({
           {
             id: "type",
             title: dict.table.type,
-            options: distinctTypes,
+            options: typeOptions,
             selected: filters.type,
           },
           {

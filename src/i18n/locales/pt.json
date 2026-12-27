@@ -313,6 +313,8 @@
     "back": "Voltar",
     "cancel": "Cancelar",
     "cancel_order": "Cancelar Encomenda",
+    "cancel_signup": "Cancelar Inscrição",
+    "free_ticket_label": "Gratuito",
     "error_declined": "Pagamento recusado pelo emissor do cartão. Tenta novamente, usa outro cartão, ou escolhe reservar e pagar na Banca.",
     "error_expired": "A autorização expirou. Tenta novamente para gerar uma nova sessão de pagamento.",
     "error_unconfirmed": "Não foi possível confirmar o pagamento após autorização bancária.",
@@ -511,7 +513,8 @@
       "shop": "Loja"
     },
     "labels": {
-      "quantity": "Quantidade"
+      "quantity": "Quantidade",
+      "free": "Grátis"
     },
     "buttons": {
       "add_to_cart": "Adicionar ao Carrinho",
@@ -519,6 +522,17 @@
       "register": "Inscrever",
       "coming_soon": "Brevemente",
       "unavailable": "Indisponível"
+    },
+    "ticket_form": {
+      "enable_ticket_label": "Ativar Bilhete / Inscrições",
+      "sales_active_label": "Inscrições / Vendas Abertas",
+      "channels_section": "Canais de Venda",
+      "channels_label": "Canais Disponíveis",
+      "channel_web": "Loja Online (Web)",
+      "channel_pos": "Balcão Presencial (POS)",
+      "add_ticket": "Adicionar Bilhete",
+      "add_ticket_tooltip": "Criar outro bilhete separado para este evento (ex.: Externos)",
+      "new_ticket": "Novo Bilhete"
     },
     "product_form": {
       "back": "Voltar",
@@ -545,7 +559,6 @@
       "total_quantity_hint": "Gerido pela soma das variantes.",
       "deadline_label": "Data Limite",
       "deadline_placeholder": "Selecione uma data",
-      "ticket_stock_managed_by_activity": "Data limite e lotação definidas na atividade.",
       "variants_title": "Variantes",
       "variant_name_placeholder": "Nome (Ex: Cor)",
       "color_value_placeholder": "Nome da cor (ex: Azul)",
@@ -1140,6 +1153,9 @@
     "discounts_link": "Códigos de Desconto",
     "schedules_link": "Horários dos Campi",
     "add_product": "Adicionar Produto",
+    "add_ticket": "Adicionar Bilhete",
+    "tabs_products": "Produtos",
+    "tabs_tickets": "Bilhetes de Eventos",
     "search_placeholder": "Pesquisar produto...",
     "filters_button": "Filtros",
     "close_filters": "Fechar filtros",
@@ -1410,6 +1426,8 @@
     "mark_ready": "Marcar como Pronto",
     "mark_delivered": "Marcar como Entregue",
     "cancel_order": "Cancelar Encomenda",
+    "cancel_signup": "Cancelar Inscrição",
+    "free_ticket_label": "Gratuito",
     "status_updated": "Estado da encomenda alterado com sucesso.",
     "order_cancelled": "Encomenda cancelada com sucesso.",
     "item_updated": "Artigo atualizado com sucesso.",
@@ -2207,6 +2225,11 @@
     ]
   },
   "activities_management": {
+    "types": {
+      "event": "Evento",
+      "meeting": "Reunião",
+      "advent_of_code": "Advent of Code"
+    },
     "title": "Gestão de Atividades",
     "subtitle": "Administração de eventos, sincronização com o Notion e scanners de porta",
     "sync_notion": "Sincronizar com Notion",
@@ -2246,6 +2269,7 @@
       "col_istid": "IST ID",
       "col_email": "Email",
       "col_ticket": "Bilhete",
+      "col_variant": "Variante",
       "col_signup_date": "Data de Inscrição",
       "col_checkin": "Entrada",
       "col_checkin_time": "Data/Hora de Entrada",
@@ -2316,15 +2340,12 @@
       "public_label": "Evento Público (visível para todos os estudantes)",
       "signup_enabled_label": "Ativar Inscrições",
       "create_ticket_button": "Criar Bilhete na Loja",
-      "edit_ticket_button": "Editar Bilhete",
-      "ticket_product_required_hint": "Para ativar inscrições, cria ou associa primeiro um bilhete a esta atividade na gestão da loja.",
-      "ticket_product_required_error": "Seleciona ou cria primeiro um bilhete na loja para ativar inscrições.",
       "signup_deadline_label": "Data Limite para Inscrições",
-      "max_attendees_label": "Lotação Máxima (vagas)",
-      "max_attendees_placeholder": "Sem limite de vagas",
       "add_icon": "Adicionar ícone",
       "remove_icon": "Remover ícone",
-      "signup_fields_title": "Perguntas Personalizadas na Inscrição (Campos Dinâmicos)",
+      "signup_fields_title": "Perguntas na Inscrição",
+      "manage_questions": "Gerir Perguntas",
+      "no_questions_hint": "Sem perguntas.",
       "add_field": "+ Adicionar Pergunta",
       "remove_field": "Remover Pergunta",
       "field_label": "Pergunta / Rótulo",
@@ -2541,7 +2562,6 @@
       "all": "Todos",
       "badge_deadline": "Fora de Prazo",
       "badge_sold_out": "Esgotado",
-      "badge_named": "Nominativo",
       "badge_on_demand": "Sob encomenda",
       "badge_units": "{count} un.",
       "no_image": "Sem imagem"

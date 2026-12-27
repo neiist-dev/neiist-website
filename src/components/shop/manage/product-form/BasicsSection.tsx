@@ -9,6 +9,8 @@ interface BasicsSectionProps {
   unitCost: string;
   category: string;
   categoryOptions: string[];
+  hideName?: boolean;
+  hideDescription?: boolean;
   onUpdate: (_updates: {
     name?: string;
     description?: string;
@@ -27,30 +29,36 @@ export function BasicsSection({
   unitCost,
   category,
   categoryOptions,
+  hideName = false,
+  hideDescription = false,
   onUpdate,
   onCategoryCreate,
   dict,
 }: BasicsSectionProps) {
   return (
     <div className={styles.stackBlock}>
-      <Field label={dict.product_name_label}>
-        <Input
-          value={name}
-          onChange={(e) => onUpdate({ name: e.target.value })}
-          placeholder={dict.product_name_placeholder}
-          required
-          requiredMessage={dict.field_required}
-        />
-      </Field>
+      {!hideName && (
+        <Field label={dict.product_name_label}>
+          <Input
+            value={name}
+            onChange={(e) => onUpdate({ name: e.target.value })}
+            placeholder={dict.product_name_placeholder}
+            required
+            requiredMessage={dict.field_required}
+          />
+        </Field>
+      )}
 
-      <Field label={dict.description_label}>
-        <Textarea
-          value={description}
-          onChange={(e) => onUpdate({ description: e.target.value })}
-          placeholder={dict.description_placeholder}
-          rows={3}
-        />
-      </Field>
+      {!hideDescription && (
+        <Field label={dict.description_label}>
+          <Textarea
+            value={description}
+            onChange={(e) => onUpdate({ description: e.target.value })}
+            placeholder={dict.description_placeholder}
+            rows={3}
+          />
+        </Field>
+      )}
 
       <Field label={dict.category_label}>
         <MultiSelect

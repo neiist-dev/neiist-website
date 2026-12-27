@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { FaTruck, FaRulerHorizontal, FaEye, FaTrash } from "react-icons/fa";
-import { Field, Input, ConfirmDialog } from "@neiist/ui";
+import { Button, ConfirmDialog, Field, Input, Stack } from "@neiist/ui";
 import SizeGuideOverlay from "@/components/shop/catalog/SizeGuideOverlay";
 import SizeGuideEditor from "./SizeGuideEditor";
 import styles from "@/styles/components/shop/manage/ProductForm.module.css";
@@ -27,6 +27,11 @@ export function DeliveryAndSizeGuideSection({
   const [showSizeGuideEditor, setShowSizeGuideEditor] = useState(false);
   const [showDeleteSizeGuideConfirm, setShowDeleteSizeGuideConfirm] = useState(false);
 
+  const handleConfirmDeleteSizeGuide = () => {
+    onUpdateSizeGuide("");
+    setShowDeleteSizeGuideConfirm(false);
+  };
+
   return (
     <>
       <div className={styles.stackBlock}>
@@ -48,30 +53,36 @@ export function DeliveryAndSizeGuideSection({
             <span className={styles.inputIcon}>
               <FaRulerHorizontal />
             </span>
-            <div className={styles.fieldActions}>
-              <button
+            <Stack direction="row" align="center" gap="sm" wrap>
+              <Button
                 type="button"
-                className={styles.actionBtnSmall}
+                size="sm"
+                variant="solid"
+                color="primary"
                 onClick={() => setShowSizeGuideEditor(true)}>
                 {dict.edit_button}
-              </button>
+              </Button>
               {sizeGuide && (
                 <>
-                  <button
+                  <Button
                     type="button"
-                    className={styles.actionBtnSmall}
+                    size="sm"
+                    variant="outline"
+                    color="primary"
                     onClick={() => setShowSizeGuidePreview(true)}>
                     <FaEye size={12} /> {dict.preview_button}
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
-                    className={`${styles.actionBtnSmall} ${styles.actionBtnDanger}`}
+                    size="sm"
+                    variant="outline"
+                    color="danger"
                     onClick={() => setShowDeleteSizeGuideConfirm(true)}>
                     <FaTrash size={11} /> {dict.remove_button}
-                  </button>
+                  </Button>
                 </>
               )}
-            </div>
+            </Stack>
           </div>
         </Field>
       </div>
@@ -92,10 +103,7 @@ export function DeliveryAndSizeGuideSection({
         message={dict.delete_size_guide_confirm}
         confirmLabel={dict.remove_button}
         cancelLabel={dict.back}
-        onConfirm={() => {
-          onUpdateSizeGuide("");
-          setShowDeleteSizeGuideConfirm(false);
-        }}
+        onConfirm={handleConfirmDeleteSizeGuide}
         onCancel={() => setShowDeleteSizeGuideConfirm(false)}
       />
     </>

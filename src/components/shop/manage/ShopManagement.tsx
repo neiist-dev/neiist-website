@@ -27,6 +27,7 @@ import {
   EmptyState,
   SearchInput,
   Stack,
+  Tabs,
   TableToolbar,
   TableFilterMultiSelect,
   TableFiltersDrawer,
@@ -42,7 +43,12 @@ import { useSearch } from "@/hooks/useSearch";
 import type { Dictionary } from "@/i18n/dictionaries";
 import styles from "@/styles/components/shop/manage/ShopManagement.module.css";
 import type { Category } from "@/types/shop/category";
-import type { Product, ProductInventoryStatus, StockChangeInput } from "@/types/shop/product";
+import {
+  ProductType,
+  type Product,
+  type ProductInventoryStatus,
+  type StockChangeInput,
+} from "@/types/shop/product";
 import {
   formatProductPriceRange,
   getInventoryStatus,
@@ -107,6 +113,7 @@ export default function ShopManagement({
 }: ShopManagementProps) {
   const router = useRouter();
   const [productList, setProductList] = useState(products);
+  const [activeTab, setActiveTab] = useState<"products" | "tickets">("products");
   const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS);
   const [openFilter, setOpenFilter] = useState<FilterKey | null>(null);
   const [showMobileFilters, setShowMobileFilters] = useState(false);
@@ -216,6 +223,9 @@ export default function ShopManagement({
 
   const filteredProducts = useMemo(() => {
     const filtered = searchedProducts.filter((p) => {
+      if (activeTab === "tickets" && p.product_type !== ProductType._EVENT_TICKET) return false;
+      if (activeTab === "products" && p.product_type === ProductType._EVENT_TICKET) return false;
+
       if (filters.category.length > 0 && !filters.category.includes(p.category || "")) return false;
 
       if (filters.productType.length > 0 && !filters.productType.includes(p.product_type))
@@ -240,7 +250,18 @@ export default function ShopManagement({
       if (sortField === "price") return (a.price - b.price) * dir;
       return (getStockSortValue(a) - getStockSortValue(b)) * dir;
     });
-  }, [searchedProducts, filters, sortField, sortDirection]);
+  }, [searchedProducts, activeTab, filters, sortField, sortDirection]);
+
+  const getProductEditHref = useCallback(
+    (product: Product) => {
+      const manageRoot = `${basePath || ""}/shop/manage`;
+      if (product.product_type === ProductType._EVENT_TICKET && product.event_id)
+        return `${basePath || ""}/activities/manage/${product.event_id}/edit?ticketId=${product.id}&returnTo=${encodeURIComponent(manageRoot)}`;
+
+      return `${manageRoot}/${product.id}/edit`;
+    },
+    [basePath]
+  );
 
   const stockDrawerProduct = useMemo(
     () => optimisticProducts.find((p) => p.id === stockDrawerProductId) ?? null,
@@ -458,7 +479,7 @@ export default function ShopManagement({
         <>
           <DropdownMenu.Item
             icon={<FaEdit size={14} />}
-            onClick={() => router.push(`${basePath || ""}/shop/manage/${product.id}/edit`)}>
+            onClick={() => router.push(getProductEditHref(product))}>
             {dict.edit}
           </DropdownMenu.Item>
           <DropdownMenu.Item
@@ -470,13 +491,23 @@ export default function ShopManagement({
           {salesEnabled ? (
             <DropdownMenu.Item
               icon={<FiEyeOff size={14} />}
-              onClick={() => setPendingAction({ type: "disable_sales", productId: product.id })}>
+              onClick={() =>
+                setPendingAction({
+                  type: "disable_sales",
+                  productId: product.id,
+                })
+              }>
               {dict.disable_sales}
             </DropdownMenu.Item>
           ) : (
             <DropdownMenu.Item
               icon={<FiEye size={14} />}
-              onClick={() => setPendingAction({ type: "enable_sales", productId: product.id })}>
+              onClick={() =>
+                setPendingAction({
+                  type: "enable_sales",
+                  productId: product.id,
+                })
+              }>
               {dict.enable_sales}
             </DropdownMenu.Item>
           )}
@@ -491,7 +522,7 @@ export default function ShopManagement({
         </>
       );
     },
-    [basePath, dict, router]
+    [dict, getProductEditHref, router]
   );
 
   const activeFilterConfig = openFilter ? filterConfigs[openFilter] : null;
@@ -514,12 +545,26 @@ export default function ShopManagement({
         product={stockDrawerProduct}
         onClose={() => setStockDrawerProductId(null)}
         onSave={handleStockSave}
-        onEdit={(productId) => router.push(`${basePath || ""}/shop/manage/${productId}/edit`)}
+        onEdit={(productId) => {
+          const prod = optimisticProducts.find((p) => p.id === productId);
+          router.push(
+            prod ? getProductEditHref(prod) : `${basePath || ""}/shop/manage/${productId}/edit`
+          );
+        }}
         dict={dict}
       />
 
       <main className={styles.container}>
         <ColorfulText as="h1" className={styles.title} text={dict.title} />
+
+        <Tabs
+          tabs={[
+            { id: "products", name: dict.tabs_products, content: null },
+            { id: "tickets", name: dict.tabs_tickets, content: null },
+          ]}
+          value={activeTab}
+          onChange={(tab) => setActiveTab(tab as "products" | "tickets")}
+        />
 
         {optimisticProducts.length === 0 ? (
           <EmptyState
@@ -578,8 +623,14 @@ export default function ShopManagement({
                 <Button
                   variant="primary"
                   size="sm"
-                  onClick={() => router.push(`${basePath || ""}/shop/manage/new`)}>
-                  <FaPlus /> {dict.add_product}
+                  onClick={() =>
+                    router.push(
+                      activeTab === "tickets"
+                        ? `${basePath || ""}/activities/manage/new?withTicket=1&returnTo=${encodeURIComponent(`${basePath || ""}/shop/manage`)}`
+                        : `${basePath || ""}/shop/manage/new`
+                    )
+                  }>
+                  <FaPlus /> {activeTab === "tickets" ? dict.add_ticket : dict.add_product}
                 </Button>
               </div>
             </div>

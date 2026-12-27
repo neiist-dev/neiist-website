@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { Tabs, EmptyState } from "@neiist/ui";
-import { Product } from "@/types/shop/product";
+import { Product, ProductType } from "@/types/shop/product";
 import { Category } from "@/types/shop/category";
 import PosProductCard from "@/components/shop/pos/PosProductCard";
 import VariantDrilldown from "@/components/shop/VariantDrilldown";
@@ -60,8 +60,8 @@ export default function PosCatalogGrid({
         if (filterAvailable) {
           const isAvailableInPos =
             product.channels?.includes("pos") ||
-            product.product_type === "merchandise" ||
-            product.product_type === "event_ticket";
+            product.product_type === ProductType._MERCHANDISE ||
+            product.product_type === ProductType._EVENT_TICKET;
           if (!isAvailableInPos) return false;
         }
         return !(tab.id !== "all" && product.category !== tab.id);

@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { FiChevronDown, FiImage } from "react-icons/fi";
 import { useRouter } from "next/navigation";
-import { Product, CartItem } from "@/types/shop/product";
+import { Product, ProductType, CartItem } from "@/types/shop/product";
 import styles from "@/styles/components/shop/catalog/ProductDetail.module.css";
 import {
   getColorFromOptions,
@@ -31,7 +31,7 @@ interface ProductDetailProps {
 
 export default function ProductDetail({ product, dict, basePath }: ProductDetailProps) {
   const router = useRouter();
-  const isEventTicket = product.product_type === "event_ticket";
+  const isEventTicket = product.product_type === ProductType._EVENT_TICKET;
   const unavailableToastId = `product-detail-unavailable-${product.id}`;
 
   useEffect(() => {
@@ -114,6 +114,10 @@ export default function ProductDetail({ product, dict, basePath }: ProductDetail
     router.push(`${basePath || ""}/shop`);
   };
 
+  const merchandiseProduct = product.product_type === ProductType._MERCHANDISE ? product : null;
+  const sizeGuide = merchandiseProduct?.size_guide;
+  const estimatedDelivery = merchandiseProduct?.estimated_delivery;
+
   return (
     <div className={styles.container}>
       <div className={styles.breadcrumbs}>
@@ -160,7 +164,9 @@ export default function ProductDetail({ product, dict, basePath }: ProductDetail
 
         <div className={styles.infoSection}>
           <h1 className={styles.title}>{product.name}</h1>
-          <div className={styles.price}>{formatMoney(price)}</div>
+          <div className={styles.price}>
+            {isEventTicket && price === 0 ? dict.labels.free : formatMoney(price)}
+          </div>
           <div className={styles.description}>
             <ReactMarkdown
               components={{
@@ -174,6 +180,7 @@ export default function ProductDetail({ product, dict, basePath }: ProductDetail
             const isColor = isColorKey(optionName);
             const values = availableValues[optionName] ?? [];
             const priorOptions = optionNames.slice(0, idx);
+
             return (
               <div key={optionName}>
                 <span className={styles.label}>{optionName}</span>
@@ -187,6 +194,7 @@ export default function ProductDetail({ product, dict, basePath }: ProductDetail
                           normalizeOptionValue(v.options?.[prior]) ===
                           normalizeOptionValue(selected[prior])
                       );
+
                       return (
                         priorMatch &&
                         normalizeOptionValue(v.options?.[optionName]) ===
@@ -197,6 +205,7 @@ export default function ProductDetail({ product, dict, basePath }: ProductDetail
 
                     if (isColor) {
                       const color = getColorFromOptions({ [optionName]: val }, undefined);
+
                       return (
                         <button
                           key={val}
@@ -266,9 +275,9 @@ export default function ProductDetail({ product, dict, basePath }: ProductDetail
             </div>
           </div>
 
-          {(product.size_guide || product.estimated_delivery || !isEventTicket) && (
+          {(sizeGuide || estimatedDelivery || !isEventTicket) && (
             <div className={styles.asideDetails}>
-              {product.size_guide && (
+              {sizeGuide && (
                 <>
                   <details className={styles.detailsBlock}>
                     <summary>
@@ -293,18 +302,18 @@ export default function ProductDetail({ product, dict, basePath }: ProductDetail
                     open={showSizeGuide}
                     onClose={() => setShowSizeGuide(false)}
                     title={product.name ? `${dict.size_guide_title} ${product.name}` : undefined}
-                    customContent={product.size_guide}
+                    customContent={sizeGuide}
                   />
                 </>
               )}
 
-              {product.estimated_delivery && (
+              {estimatedDelivery && (
                 <details className={styles.detailsBlock}>
                   <summary>
                     <span>{dict.delivery_title}</span>
                     <FiChevronDown className={styles.detailIcon} aria-hidden />
                   </summary>
-                  <p>{product.estimated_delivery}</p>
+                  <p>{estimatedDelivery}</p>
                 </details>
               )}
 

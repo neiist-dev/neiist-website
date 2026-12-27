@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Button, EmptyState, SearchInput } from "@neiist/ui";
 import { LuTicket, LuCalendar } from "react-icons/lu";
 import type { Ticket } from "@/types/events";
-import type { Product } from "@/types/shop/product";
+import { ProductType, type Product } from "@/types/shop/product";
 import type { Order } from "@/types/shop/order";
 import type { Dictionary } from "@/i18n/dictionaries";
 import { useSearch } from "@/hooks/useSearch";
@@ -52,9 +52,10 @@ export default function MyTicketsList({
       if (order?.items && order.items.length > 0) {
         const item =
           order.items.find(
-            (i) => i.event_id === ticket.event_id || i.product_type === "event_ticket"
+            (item) =>
+              item.event_id === ticket.event_id || item.product_type === ProductType._EVENT_TICKET
           ) || order.items[0];
-        const product = products.find((p) => String(p.id) === String(item.product_id));
+        const product = products.find((product) => String(product.id) === String(item.product_id));
         if (product) {
           const variantObj = findItemVariant(product, {
             variant_id: item.variant_id,
@@ -64,15 +65,6 @@ export default function MyTicketsList({
           if (img) return img;
         }
       }
-    }
-
-    if (
-      ticket.event_custom_icon &&
-      (ticket.event_custom_icon.startsWith("/") ||
-        ticket.event_custom_icon.startsWith("http://") ||
-        ticket.event_custom_icon.startsWith("https://"))
-    ) {
-      return ticket.event_custom_icon;
     }
 
     return null;

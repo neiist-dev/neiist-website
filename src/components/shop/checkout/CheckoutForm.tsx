@@ -45,7 +45,7 @@ import {
   RESERVATION,
   ONLINE_PAYMENT_METHODS,
 } from "@/types/shop/payment";
-import { CartItem } from "@/types/shop/product";
+import { CartItem, ProductType } from "@/types/shop/product";
 import Image from "next/image";
 import { User } from "@/types/user";
 import type {
@@ -161,15 +161,22 @@ export default function CheckoutForm({
   const isFreeOrder = total === 0;
   const subtotal = fromCents(Math.round(toCents(cartTotal) / 1.23)); // Price without IVA
   const taxes = subtractMoney(cartTotal, subtotal); // IVA amount (23% of subtotal)
-  const hasTickets = cart.some((item) => item.product.product_type === "event_ticket");
-  const hasMerchandise = cart.some((item) => item.product.product_type !== "event_ticket");
+  const hasTickets = cart.some((item) => item.product.product_type === ProductType._EVENT_TICKET);
+  const hasMerchandise = cart.some(
+    (item) => item.product.product_type !== ProductType._EVENT_TICKET
+  );
   const isMixedInvalid = hasTickets && hasMerchandise;
   const postCheckoutSection = hasTickets ? "my-tickets" : "my-orders";
   const postCheckoutLabel = hasTickets
     ? checkoutOverlayDict.view_my_tickets
     : checkoutOverlayDict.view_my_orders;
-  const ticketEventId =
-    cart.find((item) => item.product.product_type === "event_ticket")?.product.event_id ?? null;
+  let ticketEventId: string | null = null;
+  for (const item of cart) {
+    if (item.product.product_type === ProductType._EVENT_TICKET) {
+      ticketEventId = item.product.event_id ?? null;
+      break;
+    }
+  }
 
   const { signupFields, formResponses, setFormResponse } = useActivitySignupFields(ticketEventId);
 
@@ -471,7 +478,10 @@ export default function CheckoutForm({
 
   const deliveryMap = new Map<number, { id: number; name: string; estimate: string }>();
   for (const item of cart) {
-    const estimate = item.product.estimated_delivery?.trim();
+    const estimate =
+      item.product.product_type === ProductType._MERCHANDISE
+        ? item.product.estimated_delivery?.trim()
+        : undefined;
     if (estimate && !deliveryMap.has(item.product.id)) {
       deliveryMap.set(item.product.id, {
         id: item.product.id,

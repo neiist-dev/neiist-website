@@ -36,7 +36,7 @@ import { formatEventDateTime } from "@/utils/calendarUtils";
 import { getEventIcon } from "@/components/activities/EventIcons";
 import EmailComposerModal from "@/components/general/EmailComposerModal";
 import { sendEventParticipantsEmailAction } from "@/actions/activities";
-import type { Activity, Ticket } from "@/types/events";
+import { ActivityType, type Activity, type Ticket } from "@/types/events";
 import type { Dictionary } from "@/i18n/dictionaries";
 import { resolveFormResponses } from "@/utils/calendarUtils";
 import styles from "@/styles/components/activities/admin/ActivityDetailsView.module.css";
@@ -60,8 +60,8 @@ export default function ActivityDetailsView({
   locale = "pt",
 }: ActivityDetailsViewProps) {
   const router = useRouter();
-  const d = dict.details;
-  const rm = dict.roster_modal;
+  const details = dict.details;
+  const roasterModal = dict.roster_modal;
 
   const [currentRoster, setCurrentRoster] = useState<Ticket[]>(roster);
 
@@ -77,7 +77,7 @@ export default function ActivityDetailsView({
     if (!emailTargetISTids) return null;
     return emailTargetISTids === "all"
       ? currentRoster
-      : currentRoster.filter((r) => emailTargetISTids.includes(r.istid));
+      : currentRoster.filter((roaster) => emailTargetISTids.includes(roaster.istid));
   }, [emailTargetISTids, currentRoster]);
 
   const dateTime = useMemo(() => formatEventDateTime(event), [event]);
@@ -97,12 +97,14 @@ export default function ActivityDetailsView({
     [currentRoster]
   );
 
-  const maxAttendeesVal = event.maxAttendees;
+  const signupActivity = event.type !== ActivityType._MEETING ? event : null;
+  const eventActivity = event.type === ActivityType._EVENT ? event : null;
+  const maxAttendeesVal = signupActivity?.maxAttendees ?? null;
 
   const handleToggleCheckin = useCallback(
     async (attendee: Ticket) => {
       if (!attendee.ticket_code) {
-        Alert.error(d.checkin_error);
+        Alert.error(details.checkin_error);
         return;
       }
       const isCheckedIn = Boolean(attendee.checked_in_at);
@@ -118,7 +120,7 @@ export default function ActivityDetailsView({
         });
         if (!res.ok) {
           const errData = await res.json().catch(() => ({}));
-          throw new Error(errData.error || d.checkin_error);
+          throw new Error(errData.error || details.checkin_error);
         }
         const data = await res.json();
         const checkedInAt = targetCheckin
@@ -134,26 +136,26 @@ export default function ActivityDetailsView({
         );
         Alert.success(
           targetCheckin
-            ? d.checkin_success.replace("{name}", attendee.name)
-            : d.undo_checkin_success.replace("{name}", attendee.name)
+            ? details.checkin_success.replace("{name}", attendee.name)
+            : details.undo_checkin_success.replace("{name}", attendee.name)
         );
       } catch (err: unknown) {
-        Alert.error(err instanceof Error ? err.message : d.checkin_error);
+        Alert.error(err instanceof Error ? err.message : details.checkin_error);
       }
     },
-    [event.id, d]
+    [event.id, details]
   );
 
   const copyToClipboard = useCallback(
     async (text: string, label: string) => {
       try {
         await navigator.clipboard.writeText(text);
-        Alert.success(d.copied_success.replace("{label}", label));
+        Alert.success(details.copied_success.replace("{label}", label));
       } catch {
-        Alert.error(d.copied_error.replace("{label}", label.toLowerCase()));
+        Alert.error(details.copied_error.replace("{label}", label.toLowerCase()));
       }
     },
-    [d]
+    [details]
   );
 
   const [isExporting, setIsExporting] = useState(false);
@@ -172,10 +174,10 @@ export default function ActivityDetailsView({
       a.click();
       a.remove();
       window.URL.revokeObjectURL(url);
-      Alert.success(d.export_success);
+      Alert.success(details.export_success);
     } catch (err) {
       console.error("Export error:", err);
-      Alert.error(d.export_error);
+      Alert.error(details.export_error);
     } finally {
       setIsExporting(false);
     }
@@ -189,47 +191,47 @@ export default function ActivityDetailsView({
           <DropdownMenu.Item
             icon={<FiMail size={14} />}
             onClick={() => setEmailTargetISTids([attendee.istid])}>
-            {d.send_email}
+            {details.send_email}
           </DropdownMenu.Item>
           <DropdownMenu.Item
             icon={isCheckedIn ? <FiXCircle size={14} /> : <FiCheckCircle size={14} />}
             onClick={() => handleToggleCheckin(attendee)}>
-            {isCheckedIn ? d.undo_checkin : d.checkin}
+            {isCheckedIn ? details.undo_checkin : details.checkin}
           </DropdownMenu.Item>
           {attendee.form_responses && Object.keys(attendee.form_responses).length > 0 && (
             <DropdownMenu.Item
               icon={<FiFileText size={14} />}
               onClick={() => setResponsesModalItem(attendee)}>
-              {d.view_responses}
+              {details.view_responses}
             </DropdownMenu.Item>
           )}
           {(attendee.ticket_code || attendee.email) && <DropdownMenu.Divider />}
           {attendee.ticket_code && (
             <DropdownMenu.Item
               icon={<FiCopy size={14} />}
-              onClick={() => copyToClipboard(attendee.ticket_code, d.ticket_code)}>
-              {d.copy_ticket}
+              onClick={() => copyToClipboard(attendee.ticket_code, details.ticket_code)}>
+              {details.copy_ticket}
             </DropdownMenu.Item>
           )}
           {attendee.email && (
             <DropdownMenu.Item
               icon={<FiCopy size={14} />}
-              onClick={() => copyToClipboard(attendee.email || "", d.email)}>
-              {d.copy_email}
+              onClick={() => copyToClipboard(attendee.email || "", details.email)}>
+              {details.copy_email}
             </DropdownMenu.Item>
           )}
         </>
       );
     },
-    [handleToggleCheckin, copyToClipboard, d]
+    [handleToggleCheckin, copyToClipboard, details]
   );
 
   const columns = useMemo<ColumnDef<Ticket>[]>(
     () => [
       {
         id: "name",
-        header: rm.col_name,
-        dataLabel: rm.col_name,
+        header: roasterModal.col_name,
+        dataLabel: roasterModal.col_name,
         isCardHeader: true,
         cell: (row) => (
           <div className={styles.attendeeCell}>
@@ -243,35 +245,41 @@ export default function ActivityDetailsView({
       },
       {
         id: "istid",
-        header: rm.col_istid,
-        dataLabel: rm.col_istid,
+        header: roasterModal.col_istid,
+        dataLabel: roasterModal.col_istid,
         cell: (row) => row.istid,
       },
       {
         id: "ticket_code",
-        header: rm.col_ticket,
-        dataLabel: rm.col_ticket,
+        header: roasterModal.col_ticket,
+        dataLabel: roasterModal.col_ticket,
         cell: (row) => row.ticket_code || "—",
       },
       {
+        id: "variant_label",
+        header: roasterModal.col_variant,
+        dataLabel: roasterModal.col_variant,
+        cell: (row) => row.variant_label || "—",
+      },
+      {
         id: "checked_in",
-        header: rm.col_checkin,
-        dataLabel: rm.col_checkin,
+        header: roasterModal.col_checkin,
+        dataLabel: roasterModal.col_checkin,
         cell: (row) =>
           row.checked_in_at ? (
             <Badge variant="primary">
-              <FiCheckCircle size={12} /> {rm.checked_in}
+              <FiCheckCircle size={12} /> {roasterModal.checked_in}
             </Badge>
           ) : (
             <Badge variant="outline">
-              <FiXCircle size={12} /> {rm.not_checked_in}
+              <FiXCircle size={12} /> {roasterModal.not_checked_in}
             </Badge>
           ),
       },
       {
         id: "responses",
-        header: rm.col_responses,
-        dataLabel: rm.col_responses,
+        header: roasterModal.col_responses,
+        dataLabel: roasterModal.col_responses,
         cell: (row) => {
           const hasResponses = row.form_responses && Object.keys(row.form_responses).length > 0;
           if (!hasResponses) return "—";
@@ -284,13 +292,13 @@ export default function ActivityDetailsView({
                 e.stopPropagation();
                 setResponsesModalItem(row);
               }}>
-              <FiFileText size={14} /> {d.view_responses}
+              <FiFileText size={14} /> {details.view_responses}
             </Button>
           );
         },
       },
     ],
-    [rm, d]
+    [roasterModal, details]
   );
 
   return (
@@ -301,7 +309,7 @@ export default function ActivityDetailsView({
         color="neutral"
         className={styles.backBtn}
         onClick={() => router.push(`/${locale}/activities/manage`)}>
-        <FaArrowLeft /> {d.back_to_events}
+        <FaArrowLeft /> {details.back_to_events}
       </Button>
 
       <header className={styles.header}>
@@ -311,10 +319,10 @@ export default function ActivityDetailsView({
               {renderEventIcon(event.customIcon ?? undefined)}
             </span>
             <ColorfulText as="h1" text={event.title} className={styles.title} />
-            {event.signupEnabled ? (
-              <Badge variant="primary">{d.signups_open}</Badge>
+            {signupActivity?.signupEnabled ? (
+              <Badge variant="primary">{details.signups_open}</Badge>
             ) : (
-              <Badge variant="outline">{d.signups_closed}</Badge>
+              <Badge variant="outline">{details.signups_closed}</Badge>
             )}
           </div>
 
@@ -323,7 +331,9 @@ export default function ActivityDetailsView({
               <span className={styles.metaItem}>
                 <FiClock size={14} />
                 {dateTime.startDate}{" "}
-                {dateTime.isAllDay ? d.all_day : d.at_time.replace("{time}", dateTime.startTime)}
+                {dateTime.isAllDay
+                  ? details.all_day
+                  : details.at_time.replace("{time}", dateTime.startTime)}
               </span>
             )}
             {Array.isArray(event.location) && event.location.length > 0 && (
@@ -334,7 +344,7 @@ export default function ActivityDetailsView({
             )}
             <span className={styles.metaItem}>
               {event.public ? <FiGlobe size={14} /> : <FiLock size={14} />}
-              {event.public ? d.public : d.unlisted}
+              {event.public ? details.public : details.unlisted}
             </span>
             {event.type && (
               <span className={styles.metaItem}>
@@ -352,7 +362,7 @@ export default function ActivityDetailsView({
             color="primary"
             size="sm"
             onClick={() => router.push(`/${locale}/activities/${event.id}/checkin`)}>
-            <LuQrCode size={14} /> {d.open_scanner}
+            <LuQrCode size={14} /> {details.open_scanner}
           </Button>
 
           <Button
@@ -360,7 +370,7 @@ export default function ActivityDetailsView({
             variant="outline"
             size="sm"
             onClick={() => router.push(`/${locale}/activities/manage/${event.id}/edit`)}>
-            <LuPencil size={14} /> {d.edit}
+            <LuPencil size={14} /> {details.edit}
           </Button>
 
           <Button
@@ -369,7 +379,7 @@ export default function ActivityDetailsView({
             size="sm"
             onClick={() => setEmailTargetISTids("all")}
             disabled={currentRoster.length === 0}>
-            <FiMail size={14} /> {d.send_email}
+            <FiMail size={14} /> {details.send_email}
           </Button>
 
           <Button
@@ -379,14 +389,14 @@ export default function ActivityDetailsView({
             onClick={handleExportExcel}
             loading={isExporting}
             disabled={currentRoster.length === 0 || isExporting}>
-            <TbTableExport size={14} /> {d.export_excel}
+            <TbTableExport size={14} /> {details.export_excel}
           </Button>
         </div>
       </header>
 
       <section className={styles.metricsGrid}>
         <div className={styles.metricCard}>
-          <span className={styles.metricLabel}>{d.total_attendees}</span>
+          <span className={styles.metricLabel}>{details.total_attendees}</span>
           <span className={styles.metricValue}>
             {currentRoster.length}
             {maxAttendeesVal ? ` / ${maxAttendeesVal}` : ""}
@@ -394,7 +404,7 @@ export default function ActivityDetailsView({
         </div>
 
         <div className={styles.metricCard}>
-          <span className={styles.metricLabel}>{d.checked_in_attendees}</span>
+          <span className={styles.metricLabel}>{details.checked_in_attendees}</span>
           <span className={styles.metricValue}>
             {checkedInCount} / {currentRoster.length}
           </span>
@@ -404,7 +414,7 @@ export default function ActivityDetailsView({
       <div className={styles.controlsRow}>
         <div className={styles.searchWrapper}>
           <SearchInput
-            placeholder={d.search_placeholder}
+            placeholder={details.search_placeholder}
             value={searchQuery}
             onChange={setSearchQuery}
           />
@@ -414,9 +424,9 @@ export default function ActivityDetailsView({
       <TableToolbar
         selection={{
           count: selectedISTids.size,
-          label: selectedISTids.size === 1 ? d.selected_count : d.selected_count_plural,
+          label: selectedISTids.size === 1 ? details.selected_count : details.selected_count_plural,
           onClear: () => setSelectedISTids(new Set()),
-          clearLabel: d.clear_selection,
+          clearLabel: details.clear_selection,
           actions: (
             <Button
               type="button"
@@ -426,7 +436,7 @@ export default function ActivityDetailsView({
               onClick={() =>
                 setEmailTargetISTids(selectedISTids.size > 0 ? Array.from(selectedISTids) : "all")
               }>
-              <FiMail size={14} /> {d.send_email_selected}
+              <FiMail size={14} /> {details.send_email_selected}
             </Button>
           ),
         }}
@@ -440,9 +450,9 @@ export default function ActivityDetailsView({
         onSelectionChange={setSelectedISTids}
         getRowId={(row) => row.istid}
         rowActions={renderAttendeeMenuItems}
-        actionsTitle={d.attendee_actions}
+        actionsTitle={details.attendee_actions}
         responsive="cards"
-        emptyMessage={<EmptyState title={d.empty_title} description={d.empty_desc} />}
+        emptyMessage={<EmptyState title={details.empty_title} description={details.empty_desc} />}
       />
 
       {emailTargetAttendees && (
@@ -507,12 +517,12 @@ export default function ActivityDetailsView({
         <Modal
           open={Boolean(responsesModalItem)}
           onClose={() => setResponsesModalItem(null)}
-          title={d.responses_title.replace("{name}", responsesModalItem.name)}
+          title={details.responses_title.replace("{name}", responsesModalItem.name)}
           size="md">
           <div className={styles.responsesList}>
-            {resolveFormResponses(responsesModalItem.form_responses, event.signupFields, {
-              yes: d.yes,
-              no: d.no,
+            {resolveFormResponses(responsesModalItem.form_responses, eventActivity?.signupFields, {
+              yes: details.yes,
+              no: details.no,
             }).map(({ key, label, value }) => (
               <div key={key} className={styles.responseItem}>
                 <span className={styles.responseQuestion}>{label}</span>
@@ -526,7 +536,7 @@ export default function ActivityDetailsView({
               variant="outline"
               size="sm"
               onClick={() => setResponsesModalItem(null)}>
-              {d.close}
+              {details.close}
             </Button>
           </div>
         </Modal>

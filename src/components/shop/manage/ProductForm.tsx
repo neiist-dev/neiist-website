@@ -1,9 +1,9 @@
 "use client";
 
 import { FaArrowLeft, FaPlus, FaSave } from "react-icons/fa";
-import { Product } from "@/types/shop/product";
+import { ProductInput, ProductType } from "@/types/shop/product";
 import { Category } from "@/types/shop/category";
-import { ColorfulText } from "@neiist/ui";
+import { Button, ColorfulText } from "@neiist/ui";
 import styles from "@/styles/components/shop/manage/ProductForm.module.css";
 import type { Dictionary } from "@/i18n/dictionaries";
 
@@ -15,15 +15,12 @@ import { VariantsSection } from "./product-form/VariantsSection";
 import { DeliveryAndSizeGuideSection } from "./product-form/DeliveryAndSizeGuideSection";
 import { ImagesSection } from "./product-form/ImagesSection";
 
-import { Activity } from "@/types/events";
-
 export interface ProductFormProps {
-  product?: Partial<Product>;
+  product?: ProductInput;
   isEdit?: boolean;
   onBackAction?: () => void;
   backHref?: string;
   categories: Category[];
-  events?: Activity[];
   dict: Dictionary["shop"]["product_form"];
 }
 
@@ -33,7 +30,6 @@ export default function ProductForm({
   onBackAction,
   backHref = "/shop/manage",
   categories,
-  events,
   dict,
 }: ProductFormProps) {
   const {
@@ -63,26 +59,29 @@ export default function ProductForm({
     dict,
   });
 
-  const linkedEvent =
-    form.product_type === "event_ticket" && form.event_id
-      ? events?.find((ev) => ev.id === form.event_id)
-      : undefined;
-
   return (
     <div className={styles.container}>
       <form onSubmit={handleSubmit}>
         <div className={styles.header}>
-          <button
+          <Button
             type="button"
-            className={styles.btnSecondary}
+            variant="ghost"
+            color="neutral"
+            className={styles.headerBack}
             onClick={onBackAction ?? (() => router.push(backHref))}>
             <FaArrowLeft /> {dict.back}
-          </button>
+          </Button>
           <ColorfulText className={styles.title} text={isEdit ? dict.title_edit : dict.title_new} />
-          <button type="submit" className={styles.btnPrimary} disabled={uploading}>
+          <Button
+            type="submit"
+            variant="solid"
+            color="primary"
+            className={styles.headerSave}
+            disabled={uploading}
+            loading={uploading}>
             {isEdit ? <FaSave /> : <FaPlus />}
             {uploading ? dict.saving : isEdit ? dict.save_changes : dict.create_product}
-          </button>
+          </Button>
         </div>
 
         <div className={styles.grid}>
@@ -102,9 +101,7 @@ export default function ProductForm({
             <TypeChannelsSection
               productType={form.product_type}
               channels={form.channels}
-              eventId={form.event_id}
-              eventHook={form.event_hook}
-              events={events}
+              isEdit={isEdit}
               onUpdate={updateForm}
             />
 
@@ -118,7 +115,6 @@ export default function ProductForm({
               productType={form.product_type}
               channels={form.channels}
               uploading={uploading}
-              linkedEvent={linkedEvent}
               onUpdate={updateForm}
               dict={dict}
             />
@@ -138,13 +134,15 @@ export default function ProductForm({
               dict={dict}
             />
 
-            <DeliveryAndSizeGuideSection
-              estimatedDelivery={form.estimated_delivery}
-              sizeGuide={form.size_guide}
-              onUpdateDelivery={(estimated_delivery) => updateForm({ estimated_delivery })}
-              onUpdateSizeGuide={(size_guide) => updateForm({ size_guide })}
-              dict={dict}
-            />
+            {form.product_type === ProductType._MERCHANDISE && (
+              <DeliveryAndSizeGuideSection
+                estimatedDelivery={form.estimated_delivery}
+                sizeGuide={form.size_guide}
+                onUpdateDelivery={(estimated_delivery) => updateForm({ estimated_delivery })}
+                onUpdateSizeGuide={(size_guide) => updateForm({ size_guide })}
+                dict={dict}
+              />
+            )}
 
             <ImagesSection
               productImages={productImages}

@@ -1,8 +1,9 @@
 "use client";
 
 import { useMemo } from "react";
-import { Card, ColumnDef, DataTable } from "@neiist/ui";
+import { ColumnDef, DataTable } from "@neiist/ui";
 import type { Dictionary } from "@/i18n/dictionaries";
+import overviewStyles from "@/styles/components/shop/manage/ShopOverview.module.css";
 import styles from "@/styles/components/shop/manage/overview/OverviewProductTable.module.css";
 import type { OverviewProductFinance } from "@/types/shop/overview";
 import { formatMoney } from "@/utils/shop/moneyUtils";
@@ -105,17 +106,15 @@ export default function OverviewProductTable({ rows, dict }: OverviewProductTabl
   );
 
   return (
-    <Card>
-      <Card.Header title={dict.products_title} />
-      <Card.Body>
-        <DataTable
-          data={rows}
-          columns={columns}
-          getRowId={(row) => row.key}
-          emptyMessage={dict.no_data}
-          responsive="cards"
-        />
-      </Card.Body>
-    </Card>
+    <section className={overviewStyles.section}>
+      <h2 className={overviewStyles.sectionTitle}>{dict.products_title}</h2>
+      <DataTable
+        data={rows}
+        columns={columns}
+        getRowId={(row) => row.key}
+        emptyMessage={dict.no_data}
+        responsive="cards"
+      />
+    </section>
   );
 }

@@ -542,6 +542,11 @@ export default function CheckinScanner({ event, dict, basePath }: CheckinScanner
                   <Badge variant="secondary">{confirmingAttendee.ticket_code}</Badge>
                 </Text>
               )}
+              {confirmingAttendee.variant_label && (
+                <Text variant="muted">
+                  <Badge variant="outline">{confirmingAttendee.variant_label}</Badge>
+                </Text>
+              )}
               <Text>
                 {confirmingAttendee.checked_in_at
                   ? dict.confirm_prompt_undo

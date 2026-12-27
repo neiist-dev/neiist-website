@@ -80,7 +80,8 @@
   }
 
   .dateField,
-  .productField {
+  .productField,
+  .periodField {
     inline-size: 100%;
     min-inline-size: 0;
   }
