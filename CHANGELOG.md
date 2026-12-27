@@ -1,5 +1,21 @@
 # neiist
 
+## [4.22.0](https://github.com/neiist-dev/neiist-website/compare/v4.21.1...v4.22.0) (2026-12-27)
+
+
+### Features
+
+* **admin:** new event ticket form and migrate product form to @fox/ui ([98949c3](https://github.com/neiist-dev/neiist-website/commit/98949c35ae054ca9144410d2109d70c66635eec2))
+* all event tickets are a product for unified mangement (even free ([09316a8](https://github.com/neiist-dev/neiist-website/commit/09316a816ec27e710d0376f59c8ddf806edba414))
+* **types:** activity and product inheretance and types ([b680103](https://github.com/neiist-dev/neiist-website/commit/b6801033cb0f389afdbf7313f2f8f3772fc2e449))
+
+
+### Bug Fixes
+
+* **ui:** accordion no hover selection on mobile ([7613bed](https://github.com/neiist-dev/neiist-website/commit/7613bed3adeb2c2f1dae803006fc7848459b820a))
+* **ui:** overflow on hidden tooltip text ([6db5067](https://github.com/neiist-dev/neiist-website/commit/6db5067e1a0d9f9b1592f91753f20482a9cd867b))
+* **ui:** pill selector more options action ([e50bfae](https://github.com/neiist-dev/neiist-website/commit/e50bfaeae73dd1bdc3654406f800082e1e66d3a2))
+
 ## [4.21.1](https://github.com/neiist-dev/neiist-website/compare/v4.21.0...v4.21.1) (2026-12-15)
 
 
