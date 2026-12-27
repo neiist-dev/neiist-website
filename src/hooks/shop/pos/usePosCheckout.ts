@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { Alert } from "@neiist/ui";
-import { CartItem, Product, ProductVariant } from "@/types/shop/product";
+import { CartItem, Product, ProductType, ProductVariant } from "@/types/shop/product";
 import { useActivitySignupFields } from "@/components/activities/ActivitySignupFields";
 import { validateFormResponses } from "@/utils/calendarUtils";
 import { PosShift } from "@/types/shop/pos";
@@ -95,11 +95,13 @@ export function usePosCheckout({
     discount_value?: number;
   } | null>(null);
   const [isApplyingDiscount, setIsApplyingDiscount] = useState(false);
-  const ticketEventId = useMemo(
-    () =>
-      cart.find((item) => item.product.product_type === "event_ticket")?.product.event_id ?? null,
-    [cart]
-  );
+  const ticketEventId = useMemo(() => {
+    for (const item of cart) {
+      if (item.product.product_type === ProductType._EVENT_TICKET)
+        return item.product.event_id ?? null;
+    }
+    return null;
+  }, [cart]);
 
   const { signupFields, formResponses, setFormResponse, resetSignupFields } =
     useActivitySignupFields(pendingOrderNumber ? null : ticketEventId);
@@ -185,7 +187,7 @@ export function usePosCheckout({
             images: [],
             stock_type: "untracked",
             active: false,
-            product_type: it.event_id ? "event_ticket" : "merchandise",
+            product_type: it.event_id ? ProductType._EVENT_TICKET : ProductType._MERCHANDISE,
             channels: ["web"],
             event_id: it.event_id ?? null,
             variants: it.variant_id
@@ -326,8 +328,10 @@ export function usePosCheckout({
         return;
       }
 
-      if (product.product_type === "event_ticket") {
-        const existingTicket = cart.find((it) => it.product.product_type === "event_ticket");
+      if (product.product_type === ProductType._EVENT_TICKET) {
+        const existingTicket = cart.find(
+          (it) => it.product.product_type === ProductType._EVENT_TICKET
+        );
         if (existingTicket) {
           Alert.error(dict.alerts.ticket_single);
           return;
@@ -337,7 +341,7 @@ export function usePosCheckout({
           return;
         }
       } else {
-        const hasTicket = cart.some((it) => it.product.product_type === "event_ticket");
+        const hasTicket = cart.some((it) => it.product.product_type === ProductType._EVENT_TICKET);
         if (hasTicket) {
           Alert.error(dict.alerts.ticket_locked);
           return;
@@ -600,6 +604,19 @@ export function usePosCheckout({
       if (!res.ok || !data.orderNumber || !data.expiresAt)
         throw new Error(data.error || dict.payment.sale_error);
 
+      if (totalAmount === 0) {
+        await settlePosOrderAction({
+          orderNumber: data.orderNumber,
+          paymentMethod: "other",
+          paymentReference: appliedDiscount?.code || data.orderNumber,
+          shiftId: activeShift?.id ?? null,
+        });
+        clearHold();
+        resetCheckoutFields();
+        Alert.success(dict.payment.success_sale);
+        return;
+      }
+
       setPosHold({
         orderNumber: data.orderNumber,
         expiresAt: data.expiresAt,
@@ -628,8 +645,12 @@ export function usePosCheckout({
     signupFields,
     formResponses,
     activeShift?.id,
+    totalAmount,
+    clearHold,
+    resetCheckoutFields,
     dict.alerts.customer_required,
     dict.payment.sale_error,
+    dict.payment.success_sale,
   ]);
 
   const handleFinishSale = () => {

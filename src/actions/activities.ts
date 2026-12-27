@@ -6,12 +6,15 @@ import { hasPermission } from "@/lib/security/permissions";
 import {
   getEventAttendanceRoster,
   getActivityById,
-  getActivityByIdNoCache,
   upsertWebsiteActivity,
   deleteActivitiesEvent,
 } from "@/lib/db/repositories/event.repository";
-import { getProductNoCache, updateProduct } from "@/lib/db/repositories/shop.repository";
-import { deriveTicketStockFromActivity } from "@/lib/shop/pricing";
+import { getProductNoCache } from "@/lib/db/repositories/shop.repository";
+import {
+  createProductAction,
+  updateProductAction,
+  type SaveProductInput,
+} from "@/actions/shop/products";
 import {
   triggerDebouncedCalendarSync,
   scheduleEventReminder,
@@ -19,12 +22,13 @@ import {
 } from "@/lib/redis/queue";
 import { sendEmail } from "@/lib/email";
 import { interpolateEmailVariables, renderEmailMarkdownToHtml } from "@/lib/email/baseEmail";
-import type { Ticket, SignupField } from "@/types/events";
+import { ProductType } from "@/types/shop/product";
+import { ActivityType, type Ticket, type SignupField } from "@/types/events";
 
 export async function getActivitySignupFieldsAction(eventId: string): Promise<SignupField[]> {
   await requireUser();
   const event = await getActivityById(eventId);
-  return event?.signupFields ?? [];
+  return event?.type === ActivityType._EVENT ? (event.signupFields ?? []) : [];
 }
 
 export async function sendEventParticipantsEmailAction(payload: {
@@ -81,7 +85,6 @@ export async function saveActivityAction(payload: {
   title?: string;
   signupEnabled?: boolean;
   signupDeadline?: string | null;
-  maxAttendees?: number | string | null;
   customIcon?: string | null;
   description?: string | null;
   public?: boolean;
@@ -92,15 +95,21 @@ export async function saveActivityAction(payload: {
   end?: string | null;
   allDay?: boolean;
   url?: string | null;
+  ticket?: {
+    productId?: number;
+    product: SaveProductInput;
+  } | null;
 }): Promise<{ success: boolean; id?: string }> {
   const session = await requirePermission("events:write");
+  if (payload.ticket) {
+    await requirePermission("shop:write");
+  }
 
   const {
     eventId,
     title,
     signupEnabled,
     signupDeadline,
-    maxAttendees,
     customIcon,
     description,
     public: isPublic,
@@ -111,15 +120,10 @@ export async function saveActivityAction(payload: {
     end,
     allDay,
     url,
+    ticket,
   } = payload;
 
   if (!title) throw new Error("O título do evento é obrigatório");
-
-  if (signupEnabled && (type ?? "Event") !== "Advent of Code") {
-    const existing = eventId ? await getActivityByIdNoCache(eventId) : null;
-    if (!existing?.ticketProductId)
-      throw new Error("Para ativar inscrições, associa ou cria primeiro um bilhete na loja.");
-  }
 
   const upsertedId = await upsertWebsiteActivity({
     id: eventId || undefined,
@@ -127,32 +131,36 @@ export async function saveActivityAction(payload: {
     description: description ?? "",
     url: url ?? undefined,
     location: Array.isArray(location) ? location : location ? [location] : [],
-    type: type ?? "Event",
+    type: type ?? "event",
     start: start ? new Date(start) : new Date(),
     end: end ? new Date(end) : undefined,
     allDay: Boolean(allDay),
     public: isPublic !== false,
     signupEnabled: Boolean(signupEnabled),
     signupDeadline: signupDeadline ? new Date(signupDeadline) : null,
-    maxAttendees:
-      maxAttendees !== undefined && maxAttendees !== null && maxAttendees !== ""
-        ? Number(maxAttendees)
-        : null,
     customIcon: customIcon || null,
     signupFields: (signupFields as SignupField[] | null) ?? null,
     creatorIstid: session.user.istid,
   });
 
-  const updatedActivity = await getActivityByIdNoCache(upsertedId);
-  if (updatedActivity?.ticketProductId) {
-    const ticketProduct = await getProductNoCache(updatedActivity.ticketProductId);
-    if (ticketProduct) {
-      const synced = deriveTicketStockFromActivity(updatedActivity);
-      await updateProduct(ticketProduct.id, {
-        stock_type: synced.stock_type,
-        ...(ticketProduct.variants?.length ? {} : { stock_quantity: synced.stock_quantity }),
-        order_deadline: synced.order_deadline,
-      });
+  if (ticket) {
+    const productPayload: SaveProductInput = {
+      ...ticket.product,
+      product_type: ProductType._EVENT_TICKET,
+      event_id: upsertedId,
+      event_hook: "default_signup",
+      channels: (ticket.product.channels ?? ["web", "pos"]).filter((c) => c !== "fast-pos"),
+    };
+
+    if (ticket.productId) {
+      const existingProduct = await getProductNoCache(ticket.productId);
+      if (existingProduct) {
+        await updateProductAction(ticket.productId, productPayload);
+      } else {
+        await createProductAction(productPayload);
+      }
+    } else {
+      await createProductAction(productPayload);
     }
   }
 

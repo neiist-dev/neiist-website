@@ -77,7 +77,6 @@ export const upsertWebsiteActivity = async (data: {
   public?: boolean;
   signupEnabled?: boolean;
   signupDeadline?: string | Date | null;
-  maxAttendees?: number | null;
   customIcon?: string | null;
   signupFields?: unknown;
   creatorIstid?: string | null;
@@ -86,19 +85,18 @@ export const upsertWebsiteActivity = async (data: {
     title: data.title,
     description: data.description,
     location: data.location ?? [],
-    type: data.type ?? "Outros",
+    type: data.type ?? "event",
     start: data.start ?? null,
     end: data.end ?? null,
     all_day: data.allDay ?? false,
     public: data.public ?? true,
-    signup_enabled: data.signupEnabled ?? false,
-    signup_deadline: data.signupDeadline ?? null,
-    max_attendees: data.maxAttendees ?? null,
-    custom_icon: data.customIcon ?? null,
-    signup_fields: data.signupFields ?? null,
     created_by: data.creatorIstid ?? null,
     source_type: "website",
   };
+  if (data.signupEnabled !== undefined) payloadObj.signup_enabled = data.signupEnabled;
+  if (data.signupDeadline !== undefined) payloadObj.signup_deadline = data.signupDeadline;
+  if (data.customIcon !== undefined) payloadObj.custom_icon = data.customIcon;
+  if (data.signupFields !== undefined) payloadObj.signup_fields = data.signupFields;
   if (data.url !== undefined) payloadObj.url = data.url;
   if (data.teams !== undefined) payloadObj.teams = data.teams;
   if (data.attendees !== undefined) payloadObj.attendees = data.attendees;
@@ -134,17 +132,6 @@ export const signUpToEventNoCache = async (
     [eventId, istid, orderNumber ?? null, formResponses ? JSON.stringify(formResponses) : null]
   );
   return rows[0];
-};
-
-export const signUpToEvent = async (
-  eventId: string,
-  istid: string,
-  orderNumber?: string,
-  formResponses?: SignupFormResponses
-): Promise<{ ticket_code: string }> => {
-  const result = await signUpToEventNoCache(eventId, istid, orderNumber, formResponses);
-  revalidateTag("activities", "max");
-  return result;
 };
 
 export const getEventAttendanceRoster = async (eventId: string): Promise<Ticket[]> => {

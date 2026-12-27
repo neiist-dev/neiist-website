@@ -1,7 +1,7 @@
 // Advent of Code event settings, shared by every AoC-related file.
 // Only import this file from server code: it reads the AoC view key and join code.
 import type { DayProgress, Member } from "@/types/adventOfCode";
-import type { Activity } from "@/types/events";
+import { ActivityType, type AocActivity } from "@/types/events";
 import { syncLeaderboardToDb } from "@/lib/db/repositories/aoc.repository";
 import { getActivitiesEvents } from "@/lib/db/repositories/event.repository";
 import { getRedisClient } from "@/lib/redis/client";
@@ -198,23 +198,27 @@ export async function syncAocLeaderboard(year = getCurrentAocYear()): Promise<nu
 
 export type AocSignupState = "coming_soon" | "closed" | "open";
 
-export async function getActiveAocActivity(year: number): Promise<Activity | null> {
+export async function getActiveAocActivity(year: number): Promise<AocActivity | null> {
   const activities = await getActivitiesEvents(false);
   const aocActivities = activities
-    .filter((a) => a.type === "Advent of Code" && new Date(a.start).getFullYear() === year)
+    .filter(
+      (activity): activity is AocActivity =>
+        activity.type === ActivityType._ADVENT_OF_CODE &&
+        new Date(activity.start).getFullYear() === year
+    )
     .sort((a, b) => new Date(b.start).getTime() - new Date(a.start).getTime());
   return aocActivities[0] ?? null;
 }
 
-export function isAocEventOngoing(activity: Activity | null): boolean {
+export function isAocEventOngoing(activity: AocActivity | null): boolean {
   if (!activity) return false;
   const now = new Date();
   return now >= new Date(activity.start) && (!activity.end || now <= new Date(activity.end));
 }
 
-export function getAocSignupState(activity: Activity | null): AocSignupState {
+export function getAocSignupState(activity: AocActivity | null): AocSignupState {
   if (!activity) return "coming_soon";
-  if (!activity.signupEnabled || Boolean(activity.ticketProductId)) return "closed";
+  if (!activity.signupEnabled) return "closed";
   const now = new Date();
   if (activity.signupDeadline && now > new Date(activity.signupDeadline)) return "closed";
   if (activity.end && now > new Date(activity.end)) return "closed";

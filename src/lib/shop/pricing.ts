@@ -2,10 +2,15 @@ import { getActivityByIdNoCache, getUserEventTicket } from "@/lib/db/repositorie
 import { getProductNoCache, validateDiscountCode } from "@/lib/db/repositories/shop.repository";
 import { getUser } from "@/lib/db/repositories/user.repository";
 import { checkRoles, UserRole } from "@/types/roles";
-import type { Activity, SignupFormResponses } from "@/types/events";
+import { ActivityType, type SignupFormResponses } from "@/types/events";
 import type { StockRequestItem } from "@/types/redis";
 import type { OrderSource } from "@/types/shop/order";
-import type { Product, ProductChannel, ValidateProductRulesOptions } from "@/types/shop/product";
+import {
+  ProductType,
+  type Product,
+  type ProductChannel,
+  type ValidateProductRulesOptions,
+} from "@/types/shop/product";
 import type { User } from "@/types/user";
 import { validateFormResponses } from "@/utils/calendarUtils";
 import { addMoney, lineTotalMoney, subtractMoney } from "@/utils/shop/moneyUtils";
@@ -32,9 +37,9 @@ export function validateProductRules(
   if (isFastPos && products.some((p) => p.stock_type !== "untracked"))
     return "Apenas produtos com stock untracked podem ser vendidos no balcão rápido";
 
-  const hasTickets = products.some((p) => p.product_type === "event_ticket");
-  const hasMerchandise = products.some((p) => p.product_type === "merchandise");
-  const hasFoodDrink = products.some((p) => p.product_type === "food_drink");
+  const hasTickets = products.some((p) => p.product_type === ProductType._EVENT_TICKET);
+  const hasMerchandise = products.some((p) => p.product_type === ProductType._MERCHANDISE);
+  const hasFoodDrink = products.some((p) => p.product_type === ProductType._FOOD_DRINK);
 
   if (hasFoodDrink && !isFastPos) return "Produtos alimentares apenas disponíveis no balcão rápido";
 
@@ -94,7 +99,10 @@ export async function validateAndPriceCartItems(
 
     const prod = productsMap.get(it.product_id)!;
     if (!prod.active || isProductUpcoming(prod) || isProductDeadlinePassed(prod))
-      return { isValid: false, error: `O produto "${prod.name}" não está disponível.` };
+      return {
+        isValid: false,
+        error: `O produto "${prod.name}" não está disponível.`,
+      };
 
     if ((prod.variants?.length ?? 0) > 0) {
       const variant = prod.variants?.find((v) => v.id === it.variant_id);
@@ -165,10 +173,15 @@ export async function validateActivityTicketOrder(
 
   for (const item of items) {
     const product = productsMap.get(Number(item.product_id));
-    if (!product?.event_id) continue;
+    if (product?.product_type !== ProductType._EVENT_TICKET || !product.event_id) continue;
 
     const activity = await getActivityByIdNoCache(product.event_id);
-    if (!activity) return { ok: false, error: "Evento associado não encontrado.", statusCode: 404 };
+    if (!activity)
+      return {
+        ok: false,
+        error: "Evento associado não encontrado.",
+        statusCode: 404,
+      };
 
     if (!stockOverride) {
       if (!activity.public) {
@@ -182,20 +195,30 @@ export async function validateActivityTicketOrder(
           };
         }
       }
-      if (!activity.signupEnabled)
+      if (!product.active)
         return {
           ok: false,
           error: "As inscrições para esta atividade estão encerradas.",
           statusCode: 403,
         };
-      if (activity.signupDeadline && new Date() > new Date(activity.signupDeadline))
+      if (product.order_start && new Date() < new Date(product.order_start))
+        return {
+          ok: false,
+          error: "As inscrições para esta atividade ainda não abriram.",
+          statusCode: 403,
+        };
+      if (product.order_deadline && new Date() > new Date(product.order_deadline))
         return {
           ok: false,
           error: "O prazo de inscrição para esta atividade já terminou.",
           statusCode: 403,
         };
       if (activity.end && new Date() > new Date(activity.end))
-        return { ok: false, error: "Esta atividade já terminou.", statusCode: 403 };
+        return {
+          ok: false,
+          error: "Esta atividade já terminou.",
+          statusCode: 403,
+        };
     }
 
     const existingTicket = sessionUserIstid
@@ -208,41 +231,13 @@ export async function validateActivityTicketOrder(
         statusCode: 409,
       };
 
-    if (
-      !stockOverride &&
-      activity.maxAttendees != null &&
-      activity.subscriberCount >= activity.maxAttendees
-    ) {
-      return {
-        ok: false,
-        error: "O evento atingiu a capacidade máxima de participantes.",
-        statusCode: 409,
-      };
-    }
-
-    const validation = validateFormResponses(activity.signupFields, rawFormResponses);
+    const validation = validateFormResponses(
+      activity.type === ActivityType._EVENT ? activity.signupFields : null,
+      rawFormResponses
+    );
     if (!validation.valid) return { ok: false, error: validation.error, statusCode: 400 };
     if (validation.sanitized) formResponses = validation.sanitized;
   }
 
   return { ok: true, formResponses };
-}
-
-export function deriveTicketStockFromActivity(
-  activity: Pick<Activity, "maxAttendees" | "subscriberCount" | "signupDeadline">
-): {
-  stock_type: "limited" | "untracked";
-  stock_quantity: number | null;
-  order_deadline: string | null;
-} {
-  const hasCap = activity.maxAttendees != null;
-  return {
-    stock_type: hasCap ? "limited" : "untracked",
-    stock_quantity: hasCap
-      ? Math.max(0, activity.maxAttendees! - (activity.subscriberCount ?? 0))
-      : null,
-    order_deadline: activity.signupDeadline
-      ? new Date(activity.signupDeadline).toISOString()
-      : null,
-  };
 }

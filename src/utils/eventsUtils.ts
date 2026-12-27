@@ -1,7 +1,7 @@
 import { Client } from "@notionhq/client";
 import type { NotionPage, NotionApiResponse, NotionPerson, NotionEvent } from "@/types/notion";
 import { mapNotionResultToPage } from "@/types/notion";
-import type { Activity } from "@/types/events";
+import { ActivityType, type Activity } from "@/types/events";
 import {
   createActivitiesEvent,
   updateActivitiesEvent,
@@ -9,6 +9,19 @@ import {
   getActivitiesEventsNoCache,
 } from "@/lib/db/repositories/event.repository";
 import { scheduleEventReminder, cancelEventReminder } from "@/lib/redis/queue";
+
+const NOTION_ACTIVITY_TYPE_MAP: Record<string, ActivityType> = {
+  event: ActivityType._EVENT,
+  evento: ActivityType._EVENT,
+  meeting: ActivityType._MEETING,
+  reunião: ActivityType._MEETING,
+  advent_of_code: ActivityType._ADVENT_OF_CODE,
+  "advent of code": ActivityType._ADVENT_OF_CODE,
+};
+
+function parseNotionActivityType(raw?: string | null): ActivityType {
+  return NOTION_ACTIVITY_TYPE_MAP[(raw ?? "").trim().toLowerCase()] ?? ActivityType._EVENT;
+}
 
 const NOTION_API_KEY = process.env.NOTION_API_KEY!;
 const DATABASE_ID = process.env.DATABASE_ID!;
@@ -119,7 +132,7 @@ export async function syncNotionEventsToDb(prefetchedEvents?: NotionEvent[]): Pr
       description: "",
       url: event.url,
       location: event.location,
-      type: event.type || "",
+      type: parseNotionActivityType(event.type),
       teams: event.teams,
       attendees: event.attendees,
       start: dates.start,

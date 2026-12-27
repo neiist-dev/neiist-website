@@ -12,9 +12,7 @@ import {
   getProductNoCache,
   setProductSalesEnabled,
 } from "@/lib/db/repositories/shop.repository";
-import { getActivityByIdNoCache } from "@/lib/db/repositories/event.repository";
-import { deriveTicketStockFromActivity } from "@/lib/shop/pricing";
-import { Product, ProductVariantInput, StockChangeInput } from "@/types/shop/product";
+import { Product, ProductType, ProductVariantInput, StockChangeInput } from "@/types/shop/product";
 import { fromCents, toCents } from "@/utils/shop/moneyUtils";
 
 export interface SaveProductInput {
@@ -56,12 +54,7 @@ function revalidateProductCaches(id: number): void {
 export async function createProductAction(data: SaveProductInput): Promise<Product> {
   await requirePermission("shop:write");
 
-  const productType = data.product_type ?? "merchandise";
-  const linkedActivity =
-    productType === "event_ticket" && data.event_id
-      ? await getActivityByIdNoCache(data.event_id)
-      : null;
-  const syncedStock = linkedActivity ? deriveTicketStockFromActivity(linkedActivity) : null;
+  const productType = data.product_type ?? ProductType._MERCHANDISE;
   const hasVariants = Array.isArray(data.variants) && data.variants.length > 0;
 
   const newProduct = await addProduct({
@@ -71,14 +64,13 @@ export async function createProductAction(data: SaveProductInput): Promise<Produ
     unit_cost: data.unit_cost != null ? fromCents(toCents(data.unit_cost)) : null,
     images: data.images || [],
     category: data.category,
-    stock_type: syncedStock ? syncedStock.stock_type : data.stock_type,
-    stock_quantity:
-      syncedStock && !hasVariants ? syncedStock.stock_quantity : (data.stock_quantity ?? null),
+    stock_type: data.stock_type,
+    stock_quantity: data.stock_quantity ?? null,
     order_start: data.order_start ?? null,
-    order_deadline: syncedStock ? syncedStock.order_deadline : (data.order_deadline ?? null),
+    order_deadline: data.order_deadline ?? null,
     estimated_delivery: data.estimated_delivery ?? null,
     size_guide: data.size_guide ?? null,
-    active: true,
+    active: data.active ?? true,
     product_type: productType,
     channels:
       Array.isArray(data.channels) && data.channels.length > 0 ? data.channels : ["web", "pos"],
@@ -100,15 +92,6 @@ export async function updateProductAction(id: number, data: SaveProductInput): P
   await requirePermission("shop:write");
 
   const existing = await getProductNoCache(id);
-  const productType = data.product_type ?? existing?.product_type ?? "merchandise";
-  const linkedActivity =
-    productType === "event_ticket" && data.event_id
-      ? await getActivityByIdNoCache(data.event_id)
-      : null;
-  const syncedStock = linkedActivity ? deriveTicketStockFromActivity(linkedActivity) : null;
-  const hasVariants =
-    (Array.isArray(data.variants) && data.variants.length > 0) ||
-    Boolean(existing?.variants?.length);
 
   const updated = await updateProduct(id, {
     name: data.name,
@@ -122,10 +105,10 @@ export async function updateProductAction(id: number, data: SaveProductInput): P
           : fromCents(toCents(data.unit_cost)),
     images: data.images || [],
     category: data.category,
-    stock_type: syncedStock ? syncedStock.stock_type : data.stock_type,
-    stock_quantity: syncedStock && !hasVariants ? syncedStock.stock_quantity : data.stock_quantity,
+    stock_type: data.stock_type,
+    stock_quantity: data.stock_quantity,
     order_start: data.order_start,
-    order_deadline: syncedStock ? syncedStock.order_deadline : data.order_deadline,
+    order_deadline: data.order_deadline,
     estimated_delivery: data.estimated_delivery,
     size_guide: data.size_guide,
     active: data.active ?? existing?.active ?? true,

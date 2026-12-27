@@ -1,8 +1,13 @@
-import type { Activity, SignupField, SignupFormResponses } from "@/types/events";
+import {
+  ActivityType,
+  type Activity,
+  type SignupField,
+  type SignupFormResponses,
+} from "@/types/events";
 import type { User } from "@/types/user";
 
-const formatDate = (d: Date) =>
-  `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+const formatDate = (date: Date) =>
+  `${String(date.getDate()).padStart(2, "0")}/${String(date.getMonth() + 1).padStart(2, "0")}/${date.getFullYear()}`;
 
 export function formatEventDateTime(event: Activity): {
   startDate: string;
@@ -12,7 +17,13 @@ export function formatEventDateTime(event: Activity): {
   isAllDay: boolean;
 } {
   if (!event?.start && !event?.end)
-    return { startDate: "TBD", endDate: "TBD", startTime: "TBD", endTime: "TBD", isAllDay: false };
+    return {
+      startDate: "TBD",
+      endDate: "TBD",
+      startTime: "TBD",
+      endTime: "TBD",
+      isAllDay: false,
+    };
 
   const start = new Date(event.start);
   const end = new Date(event.end);
@@ -45,11 +56,11 @@ export function normalizeUserEmails(emails: Array<string | null | undefined>): S
 
 export function shouldIncludeCalendarEvent(event: Activity, userEmailSet?: Set<string>): boolean {
   if (!event.start) return false;
-  if (event.type === "Meeting") {
+  if (event.type === ActivityType._MEETING)
     return Boolean(
       userEmailSet && event.attendees.some((email) => userEmailSet.has(email.trim().toLowerCase()))
     );
-  }
+
   return userEmailSet ? true : event.public;
 }
 
@@ -78,17 +89,26 @@ export function validateFormResponses(
     if (field.type === "checkbox") {
       const checked = Boolean(val);
       if (field.required && !checked)
-        return { valid: false, error: `Campo obrigatório por preencher: ${field.label}` };
+        return {
+          valid: false,
+          error: `Campo obrigatório por preencher: ${field.label}`,
+        };
       sanitized[field.id] = checked;
       continue;
     }
 
     const strVal = typeof val === "string" ? val.trim() : val != null ? String(val).trim() : "";
     if (field.required && !strVal)
-      return { valid: false, error: `Campo obrigatório por preencher: ${field.label}` };
+      return {
+        valid: false,
+        error: `Campo obrigatório por preencher: ${field.label}`,
+      };
 
     if (strVal.length > 1000)
-      return { valid: false, error: `Resposta demasiado longa no campo: ${field.label}` };
+      return {
+        valid: false,
+        error: `Resposta demasiado longa no campo: ${field.label}`,
+      };
 
     if (
       field.type === "select" &&
@@ -118,11 +138,10 @@ export function resolveFormResponses(
   if (!formResponses || typeof formResponses !== "object") return [];
 
   const labelMap = new Map<string, string>();
-  if (Array.isArray(signupFields)) {
+  if (Array.isArray(signupFields))
     for (const field of signupFields) {
       if (field?.id && field?.label) labelMap.set(field.id, field.label);
     }
-  }
 
   return Object.entries(formResponses).map(([key, rawValue]) => {
     const label = labelMap.get(key) ?? key;

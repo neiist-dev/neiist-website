@@ -7,11 +7,14 @@ import {
   getAllOrders,
   getOrderByNumber,
   getOrderByNumberNoCache,
+  getProductNoCache,
   setOrderItemStatus,
   setOrderItemsStatusBatch,
   cancelOrder,
   updateOrder,
 } from "@/lib/db/repositories/shop.repository";
+import { getActivityByIdNoCache, getUserEventTicket } from "@/lib/db/repositories/event.repository";
+import { getCheckoutSession } from "@/lib/redis/sessions";
 import { Order } from "@/types/shop/order";
 import { OrderStatus } from "@/types/shop/orderStatus";
 import {
@@ -33,6 +36,7 @@ import {
   getOrderEmailKind,
   getStatusLabel,
   isTicketOrder,
+  isTicketOrderItem,
 } from "@/utils/shop/orderStatusUtils";
 import {
   computeReservationExpiryMs,
@@ -223,6 +227,24 @@ export async function cancelOrderAction(orderNumber: string): Promise<boolean> {
   if (order.status !== "pending") {
     if (!canDelete && !isOwnerFreeTicket)
       throw new Error("Forbidden: orders:delete required to cancel a non-pending order");
+
+    if (isOwnerFreeTicket && !canDelete) {
+      const ticketItem = order.items?.find(isTicketOrderItem);
+      const eventId = ticketItem?.event_id;
+      if (eventId) {
+        const [ticket, product, activity] = await Promise.all([
+          getUserEventTicket(eventId, user.istid),
+          ticketItem.product_id ? getProductNoCache(ticketItem.product_id) : Promise.resolve(null),
+          getActivityByIdNoCache(eventId),
+        ]);
+        if (ticket?.checked_in_at)
+          throw new Error("Não é possível cancelar um bilhete após o check-in.");
+
+        const cutoff = product?.order_deadline ?? activity?.start;
+        if (cutoff && new Date() > new Date(cutoff))
+          throw new Error("O prazo para cancelar esta inscrição já terminou.");
+      }
+    }
   } else {
     if (!canWrite && !canDelete && !canPos && !isOwner)
       throw new Error("Forbidden: orders:write, orders:delete, or pos:access required");
@@ -459,8 +481,18 @@ export async function settlePosOrdersBatchAction(payload: {
   if (!isPaymentMethodAllowedForChannel("pos", payload.paymentMethod))
     throw new Error("Invalid payment method for POS");
 
-  if (payload.paymentMethod === "other" && !hasPermission(session.user, "orders:override"))
-    throw new Error("Forbidden: orders:override required for 'other' payment method");
+  if (payload.paymentMethod === "other" && !hasPermission(session.user, "orders:override")) {
+    const totals = await Promise.all(
+      payload.orderNumbers.map(async (num) => {
+        const cs = await getCheckoutSession(num);
+        if (cs) return Number(cs.total_amount);
+        const ord = await getOrderByNumberNoCache(num);
+        return ord ? Number(ord.total_amount) : null;
+      })
+    );
+    if (totals.some((t) => t === null || t > 0))
+      throw new Error("Forbidden: orders:override required for 'other' payment method");
+  }
 
   if (payload.paymentMethod === "sumup-tpa" || payload.paymentMethod === "mbway")
     throw new Error("Electronic payments are settled exclusively via provider confirmation");

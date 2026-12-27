@@ -1,4 +1,8 @@
-export const EVENT_TYPES = ["Meeting", "Event", "Advent of Code"] as const;
+export enum ActivityType {
+  _EVENT = "event",
+  _MEETING = "meeting",
+  _ADVENT_OF_CODE = "advent_of_code",
+}
 
 export interface SignupField {
   id: string;
@@ -17,7 +21,7 @@ export interface DbActivity {
   description: string;
   url: string;
   location: string[];
-  type: string;
+  type: ActivityType;
   teams: string[];
   attendees: string[];
   start: Date;
@@ -37,7 +41,7 @@ export interface DbActivity {
   subscriber_count: string | number;
 }
 
-export interface Activity {
+interface ActivityFields {
   id: string;
   title: string;
   description: string;
@@ -45,25 +49,39 @@ export interface Activity {
   end: Date;
   allDay: boolean;
   location: string[];
-  type: string;
   teams: string[];
   attendees: string[];
   public: boolean;
-
-  signupEnabled: boolean;
-  signupDeadline: Date | null;
-  maxAttendees: number | null;
   customIcon: string | null;
-  ticketProductId?: number | null;
-  ticketPrice?: number | null;
-  signupFields?: SignupField[] | null;
-
   subscribers: string[];
   subscriberCount: number;
   url?: string;
   lastEditedTime?: Date;
   sourceType?: string;
 }
+
+export interface EventActivity extends ActivityFields {
+  type: ActivityType._EVENT;
+  signupEnabled: boolean;
+  signupDeadline: Date | null;
+  maxAttendees: number | null;
+  ticketProductId?: number | null;
+  ticketPrice?: number | null;
+  signupFields?: SignupField[] | null;
+}
+
+export interface MeetingActivity extends ActivityFields {
+  type: ActivityType._MEETING;
+}
+
+export interface AocActivity extends ActivityFields {
+  type: ActivityType._ADVENT_OF_CODE;
+  signupEnabled: boolean;
+  signupDeadline: Date | null;
+  maxAttendees: number | null;
+}
+
+export type Activity = EventActivity | AocActivity | MeetingActivity;
 
 export interface Ticket {
   ticket_code: string;
@@ -90,6 +108,9 @@ export interface Ticket {
   event_end?: Date;
   event_all_day?: boolean;
   event_custom_icon?: string | null;
+  variant_id?: number | null;
+  variant_label?: string | null;
+  variant_options?: Record<string, string> | null;
 }
 
 export interface CheckinResult {
@@ -115,30 +136,46 @@ export function mapDbRowToActivity(row: DbActivity): Activity {
       ? (JSON.parse(row.signup_fields) as SignupField[])
       : null;
 
-  return {
+  const base: ActivityFields = {
     id: row.id,
     title: row.title,
     description: row.description || "",
     url: row.url || "",
     location: row.location || [],
-    type: row.type || "",
     teams: row.teams || [],
     attendees: row.attendees || [],
     start: new Date(row.start),
     end: new Date(row.end),
     allDay: Boolean(row.all_day),
     public: row.public,
-    signupEnabled: Boolean(row.signup_enabled),
-    signupDeadline: row.signup_deadline ? new Date(row.signup_deadline) : null,
-    maxAttendees: row.max_attendees ?? null,
     customIcon: row.custom_icon ?? null,
-    ticketProductId: row.event_ticket_product_id ?? null,
-    ticketPrice: row.event_ticket_price != null ? Number(row.event_ticket_price) : null,
-    signupFields: parsedFields,
     subscribers: row.subscribers || [],
     subscriberCount: parseInt(String(row.subscriber_count), 10) || 0,
     lastEditedTime: row.last_edited_time ? new Date(row.last_edited_time) : undefined,
     sourceType: row.source_type,
+  };
+
+  if (row.type === ActivityType._MEETING) {
+    return { ...base, type: ActivityType._MEETING };
+  }
+
+  const signupFields = {
+    signupEnabled: Boolean(row.signup_enabled),
+    signupDeadline: row.signup_deadline ? new Date(row.signup_deadline) : null,
+    maxAttendees: row.max_attendees ?? null,
+  };
+
+  if (row.type === ActivityType._ADVENT_OF_CODE) {
+    return { ...base, type: ActivityType._ADVENT_OF_CODE, ...signupFields };
+  }
+
+  return {
+    ...base,
+    type: ActivityType._EVENT,
+    ...signupFields,
+    ticketProductId: row.event_ticket_product_id ?? null,
+    ticketPrice: row.event_ticket_price != null ? Number(row.event_ticket_price) : null,
+    signupFields: parsedFields,
   };
 }
 
