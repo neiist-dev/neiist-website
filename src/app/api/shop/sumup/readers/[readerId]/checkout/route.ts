@@ -128,7 +128,7 @@ export async function POST(
   let data: SumUpReaderCheckoutResponse;
   try {
     data = await withSumUp((client) =>
-      client.readers.createCheckout(SUMUP_MERCHANT_CODE!, readerId, payload)
+      client.readers.checkouts.create(SUMUP_MERCHANT_CODE!, readerId, payload)
     );
   } catch (error) {
     return sumupErrorResponse(error, undefined, { readerId });
@@ -183,7 +183,7 @@ export async function DELETE(
     return NextResponse.json({ success: true });
 
   try {
-    await withSumUp((client) => client.readers.terminateCheckout(SUMUP_MERCHANT_CODE!, readerId));
+    await withSumUp((client) => client.readers.checkouts.terminate(SUMUP_MERCHANT_CODE!, readerId));
     return NextResponse.json({ success: true });
   } catch (err) {
     return sumupErrorResponse(err);
