@@ -3,7 +3,10 @@
 import type { DayProgress, Member } from "@/types/adventOfCode";
 import { ActivityType, type AocActivity } from "@/types/events";
 import { syncLeaderboardToDb } from "@/lib/db/repositories/aoc.repository";
-import { getActivitiesEvents } from "@/lib/db/repositories/event.repository";
+import {
+  getActivitiesEvents,
+  getActivitiesEventsNoCache,
+} from "@/lib/db/repositories/event.repository";
 import { getRedisClient } from "@/lib/redis/client";
 import { RELEASE_LOCK_LUA } from "@/lib/redis/scripts";
 import { AOC_SYNC_LOCK_KEY } from "@/types/redis";
@@ -19,11 +22,6 @@ const FETCH_TIMEOUT_MS = 10_000;
 // AoC asks for at most one request every 15 minutes
 export const CACHE_TTL_SECONDS = 900;
 const OFF_SEASON_CHECK_MS = 24 * 60 * 60 * 1000;
-
-function isAocSeason(): boolean {
-  const month = new Date().getMonth();
-  return month === 10 || month === 11; // Nov–Dec
-}
 
 function reason(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -157,7 +155,7 @@ export async function getAocSyncScheduleDelayMs(
 ): Promise<number | null> {
   const config = readConfig();
   if (!config) return null;
-  if (!isAocSeason()) return OFF_SEASON_CHECK_MS;
+  if (!isAocEventOngoing(await getActiveAocActivity(year, true))) return OFF_SEASON_CHECK_MS;
 
   const ttl = await getRedisClient().ttl(cacheKey(config.leaderboardId, year));
   return ttl > 0 ? ttl * 1000 : 0;
@@ -166,7 +164,7 @@ export async function getAocSyncScheduleDelayMs(
 export async function syncAocLeaderboard(year = getCurrentAocYear()): Promise<number | null> {
   const config = readConfig();
   if (!config) return null;
-  if (!isAocSeason()) return OFF_SEASON_CHECK_MS;
+  if (!isAocEventOngoing(await getActiveAocActivity(year, true))) return OFF_SEASON_CHECK_MS;
 
   const redis = getRedisClient();
   const key = cacheKey(config.leaderboardId, year);
@@ -198,8 +196,13 @@ export async function syncAocLeaderboard(year = getCurrentAocYear()): Promise<nu
 
 export type AocSignupState = "coming_soon" | "closed" | "open";
 
-export async function getActiveAocActivity(year: number): Promise<AocActivity | null> {
-  const activities = await getActivitiesEvents(false);
+export async function getActiveAocActivity(
+  year: number,
+  noCache = false
+): Promise<AocActivity | null> {
+  const activities = noCache
+    ? await getActivitiesEventsNoCache(false)
+    : await getActivitiesEvents(false);
   const aocActivities = activities
     .filter(
       (activity): activity is AocActivity =>
