@@ -236,7 +236,6 @@ CREATE TYPE neiist.order_record AS (
   customer_phone TEXT,
   customer_nif TEXT,
   campus TEXT,
-  pickup_deadline TIMESTAMPTZ,
   notes TEXT,
   discount_code TEXT,
   discount_amount NUMERIC(10,2),
@@ -660,7 +659,6 @@ CREATE TABLE neiist.orders (
   order_source neiist.sales_channel_enum NOT NULL DEFAULT 'web',
   created_by TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  pickup_deadline TIMESTAMPTZ,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_by TEXT,
   terms_accepted_at TIMESTAMPTZ,
@@ -704,6 +702,7 @@ CREATE TABLE neiist.order_items (
   total_price NUMERIC(10,2) NOT NULL,
   status neiist.shop_order_status_enum NOT NULL DEFAULT 'pending',
   stock_decremented INTEGER NOT NULL DEFAULT 0 CHECK (stock_decremented >= 0),
+  pickup_deadline TIMESTAMPTZ DEFAULT NULL,
   delivered_at TIMESTAMPTZ DEFAULT NULL,
   delivered_by VARCHAR(10) REFERENCES neiist.users(istid),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -3184,7 +3183,6 @@ BEGIN
     END AS customer_phone,
     o.nif AS customer_nif,
     o.campus,
-    o.pickup_deadline,
     o.notes,
     o.discount_code,
     o.discount_amount,
@@ -3212,6 +3210,7 @@ BEGIN
           'unit_price', oi.unit_price,
           'total_price', oi.total_price,
           'status', oi.status,
+          'pickup_deadline', oi.pickup_deadline,
           'delivered_at', oi.delivered_at,
           'delivered_by', oi.delivered_by
         )
@@ -5062,7 +5061,8 @@ CREATE OR REPLACE FUNCTION neiist.set_order_items_status(
   p_item_ids INT[],
   p_status neiist.shop_order_status_enum,
   p_user_istid TEXT DEFAULT NULL,
-  p_allow_override BOOLEAN DEFAULT FALSE
+  p_allow_override BOOLEAN DEFAULT FALSE,
+  p_pickup_deadline TIMESTAMPTZ DEFAULT NULL
 ) RETURNS TABLE (
   order_number TEXT
 ) LANGUAGE plpgsql SECURITY DEFINER AS $$
@@ -5075,15 +5075,65 @@ BEGIN
   END IF;
 
   FOR r IN (
-    SELECT id, status FROM neiist.order_items WHERE id = ANY(p_item_ids) ORDER BY id FOR UPDATE
+    SELECT id, status, pickup_deadline FROM neiist.order_items WHERE id = ANY(p_item_ids) ORDER BY id FOR UPDATE
   ) LOOP
     PERFORM neiist.assert_item_transition(r.status, p_status, p_allow_override);
+    IF p_status = 'ready'::neiist.shop_order_status_enum AND COALESCE(p_pickup_deadline, r.pickup_deadline) IS NULL THEN
+      RAISE EXCEPTION 'Pickup deadline is required to mark items as ready' USING ERRCODE = '22023';
+    END IF;
   END LOOP;
 
   UPDATE neiist.order_items
   SET status = p_status,
+      pickup_deadline = CASE WHEN p_status = 'ready'::neiist.shop_order_status_enum AND p_pickup_deadline IS NOT NULL THEN p_pickup_deadline ELSE pickup_deadline END,
       delivered_at = CASE WHEN p_status = 'delivered' THEN NOW() ELSE delivered_at END,
       delivered_by = CASE WHEN p_status = 'delivered' THEN p_user_istid ELSE delivered_by END,
+      updated_at = NOW()
+  WHERE id = ANY(p_item_ids);
+
+  FOR v_ord IN
+    SELECT DISTINCT order_items.order_number FROM neiist.order_items WHERE id = ANY(p_item_ids)
+  LOOP
+    UPDATE neiist.orders
+    SET updated_at = NOW(),
+        updated_by = p_user_istid
+    WHERE orders.order_number = v_ord;
+
+    order_number := v_ord;
+    RETURN NEXT;
+  END LOOP;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION neiist.update_order_items_pickup_deadline(
+  p_item_ids INT[],
+  p_pickup_deadline TIMESTAMPTZ,
+  p_user_istid TEXT DEFAULT NULL
+) RETURNS TABLE (
+  order_number TEXT
+) LANGUAGE plpgsql SECURITY DEFINER AS $$
+DECLARE
+  v_ord TEXT;
+  r RECORD;
+BEGIN
+  IF p_item_ids IS NULL OR cardinality(p_item_ids) = 0 THEN
+    RETURN;
+  END IF;
+
+  IF p_pickup_deadline IS NULL THEN
+    RAISE EXCEPTION 'Pickup deadline cannot be cleared on ready items' USING ERRCODE = '22023';
+  END IF;
+
+  FOR r IN (
+    SELECT id, status FROM neiist.order_items WHERE id = ANY(p_item_ids) ORDER BY id FOR UPDATE
+  ) LOOP
+    IF r.status <> 'ready'::neiist.shop_order_status_enum THEN
+      RAISE EXCEPTION 'Pickup deadline can only be updated on ready items' USING ERRCODE = '22023';
+    END IF;
+  END LOOP;
+
+  UPDATE neiist.order_items
+  SET pickup_deadline = p_pickup_deadline,
       updated_at = NOW()
   WHERE id = ANY(p_item_ids);
 
@@ -5202,7 +5252,6 @@ BEGIN
       ELSE nif END,
     campus = CASE WHEN p_updates ? 'campus' THEN NULLIF(BTRIM(p_updates->>'campus'), '') ELSE campus END,
     notes = CASE WHEN p_updates ? 'notes' THEN NULLIF(BTRIM(p_updates->>'notes'), '') ELSE notes END,
-    pickup_deadline = CASE WHEN p_updates ? 'pickup_deadline' THEN NULLIF(BTRIM(p_updates->>'pickup_deadline'), '')::TIMESTAMPTZ ELSE pickup_deadline END,
     updated_at = NOW(),
     updated_by = p_user_istid
   WHERE order_number = p_order_number;
