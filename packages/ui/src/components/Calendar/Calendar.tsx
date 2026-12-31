@@ -20,6 +20,7 @@ export function Calendar({
   captionLayout = "dropdown",
   navLayout = "around",
   weekStartsOn = 1,
+  endMonth = new Date(new Date().getFullYear() + 5, 11),
   ref,
   ...props
 }: CalendarProps) {
@@ -29,6 +30,7 @@ export function Calendar({
         captionLayout={captionLayout}
         navLayout={navLayout}
         weekStartsOn={weekStartsOn}
+        endMonth={endMonth}
         {...props}
       />
     </div>

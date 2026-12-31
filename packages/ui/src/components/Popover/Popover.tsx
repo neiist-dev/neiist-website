@@ -25,6 +25,7 @@ export interface PopoverProps {
   mobileDrawerPosition?: "bottom" | "left" | "right";
   mobileDrawerTitle?: string;
   align?: "start" | "center" | "end";
+  portalContainer?: Element | null;
 }
 
 export interface PopoverPosition {
@@ -46,6 +47,7 @@ export function Popover({
   matchAnchorWidth = false,
   mobileDrawerTitle,
   align = "start",
+  portalContainer,
 }: PopoverProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<PopoverPosition | null>(null);
@@ -188,6 +190,6 @@ export function Popover({
     </div>
   );
 
-  const target = anchorRef?.current?.closest("dialog") || document.body;
+  const target = portalContainer || anchorRef?.current?.closest("dialog") || document.body;
   return createPortal(content, target);
 }

@@ -22,6 +22,7 @@ export interface InputDateDialogProps {
   mobileDrawerTitle?: string;
   confirmLabel?: string;
   cancelLabel?: string;
+  required?: boolean;
   onConfirm: (_value: string | null, _date?: Date) => void;
   onCancel: () => void;
 }
@@ -64,6 +65,7 @@ export function InputDateDialog({
   mobileDrawerTitle,
   confirmLabel = "Confirmar",
   cancelLabel = "Cancelar",
+  required = false,
   onConfirm,
   onCancel,
 }: InputDateDialogProps) {
@@ -77,8 +79,11 @@ export function InputDateDialog({
     }
   }, [open, initialValue, dateFormat]);
 
+  const isDateValid = Boolean(selectedDate && isValid(selectedDate));
+
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
+    if (required && !isDateValid) return;
     if (selectedDate && isValid(selectedDate)) {
       onConfirm(format(selectedDate, "yyyy-MM-dd"), selectedDate);
     } else {
@@ -113,7 +118,7 @@ export function InputDateDialog({
           <Button variant="ghost" type="button" onClick={onCancel}>
             {cancelLabel}
           </Button>
-          <Button variant="solid" color="primary" type="submit">
+          <Button variant="solid" color="primary" type="submit" disabled={required && !isDateValid}>
             {confirmLabel}
           </Button>
         </footer>

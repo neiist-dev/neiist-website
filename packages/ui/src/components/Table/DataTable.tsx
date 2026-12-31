@@ -99,6 +99,7 @@ export function DataTable<T>({
   const [contextMenuState, setContextMenuState] = useState<{
     row: T;
     point: { x: number; y: number };
+    dialog: Element | null;
   } | null>(null);
 
   const visibleColumns = useMemo(() => {
@@ -115,24 +116,28 @@ export function DataTable<T>({
       id: "actions",
       header: "",
       width: 50,
-      cell: (row: T) => (
-        <DropdownMenu align="end">
-          <DropdownMenu.Trigger>
-            <Button
-              type="button"
-              variant="ghost"
-              color="neutral"
-              size="icon"
-              aria-label={actionsTitle}
-              onClick={(e) => e.stopPropagation()}>
-              <FiMoreVertical size={16} />
-            </Button>
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Content align="end" mobileTitle={actionsTitle}>
-            {rowActions(row)}
-          </DropdownMenu.Content>
-        </DropdownMenu>
-      ),
+      cell: (row: T) => {
+        const actions = rowActions(row);
+        if (!actions) return null;
+        return (
+          <DropdownMenu align="end">
+            <DropdownMenu.Trigger>
+              <Button
+                type="button"
+                variant="ghost"
+                color="neutral"
+                size="icon"
+                aria-label={actionsTitle}
+                onClick={(e) => e.stopPropagation()}>
+                <FiMoreVertical size={16} />
+              </Button>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Content align="end" mobileTitle={actionsTitle}>
+              {actions}
+            </DropdownMenu.Content>
+          </DropdownMenu>
+        );
+      },
     };
 
     return [...cols, actionsCol];
@@ -270,10 +275,12 @@ export function DataTable<T>({
                 onContextMenu={
                   rowActions
                     ? (event) => {
+                        if (!rowActions(row)) return;
                         event.preventDefault();
                         setContextMenuState({
                           row,
                           point: { x: event.clientX, y: event.clientY },
+                          dialog: event.currentTarget.closest("dialog"),
                         });
                       }
                     : undefined
@@ -328,6 +335,7 @@ export function DataTable<T>({
           isOpen={true}
           onClose={() => setContextMenuState(null)}
           anchorPoint={contextMenuState.point}
+          portalContainer={contextMenuState.dialog}
           mobileDrawerTitle={actionsTitle}
           width="auto">
           <div
