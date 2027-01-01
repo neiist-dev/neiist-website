@@ -3,12 +3,15 @@
 import { useMemo } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { LuClock } from "react-icons/lu";
 import styles from "@/styles/components/shop/checkout/MyOrdersList.module.css";
 import { Order } from "@/types/shop/order";
 import { Product } from "@/types/shop/product";
 import { getCompactProductsSummary, findItemVariant, getItemImage } from "@/utils/shop/shopUtils";
-import { getLocalizedOrderStatusLabel } from "@/utils/shop/orderStatusUtils";
+import {
+  formatPickupDeadline,
+  getLocalizedOrderStatusLabel,
+  getOrderPickupDeadlineSummary,
+} from "@/utils/shop/orderStatusUtils";
 import { ColorfulText, SearchInput } from "@neiist/ui";
 import { useSearch } from "@/hooks/useSearch";
 import type { Dictionary } from "@/i18n/dictionaries";
@@ -21,18 +24,6 @@ interface MyOrdersListProps {
 }
 
 export default function MyOrdersList({ orders, products, dict, basePath }: MyOrdersListProps) {
-  const anyDeadlineNear = useMemo(() => {
-    if (!orders || orders.length === 0) return false;
-    const now = new Date();
-    return orders.some((order) => {
-      if (!order.pickup_deadline || order.status === "delivered" || order.status === "cancelled")
-        return false;
-      const deadline = new Date(order.pickup_deadline);
-      const diffDays = (deadline.getTime() - now.getTime()) / (1000 * 60 * 60 * 24);
-      return diffDays <= 28 && diffDays >= 0;
-    });
-  }, [orders]);
-
   const sortedOrders = useMemo(
     () => (orders ?? []).slice().sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at)),
     [orders]
@@ -85,12 +76,6 @@ export default function MyOrdersList({ orders, products, dict, basePath }: MyOrd
         </div>
       </div>
 
-      {anyDeadlineNear && (
-        <div className={styles.deadlineBanner} role="status">
-          {dict.deadline_banner}
-        </div>
-      )}
-
       <div className={styles.ordersGrid}>
         {filtered.length > 0 ? (
           filtered.map((order) => {
@@ -101,6 +86,8 @@ export default function MyOrdersList({ orders, products, dict, basePath }: MyOrd
               delivered_on: dict.delivered_on,
               ticket_confirmed: dict.ticket_confirmed,
             });
+            const deadlineSummary = getOrderPickupDeadlineSummary(order);
+            const formattedDeadline = formatPickupDeadline(deadlineSummary.earliest);
 
             return (
               <div key={order.order_number} className={styles.orderCard}>
@@ -120,22 +107,20 @@ export default function MyOrdersList({ orders, products, dict, basePath }: MyOrd
                       height={485}
                       className={styles.orderImage}
                     />
+                    {formattedDeadline && (
+                      <span
+                        className={`${styles.badge} ${deadlineSummary.isOverdue ? styles.badgeOverdue : ""}`}>
+                        {(deadlineSummary.isOverdue
+                          ? dict.pickup_deadline_overdue_tag
+                          : dict.pickup_deadline_tag
+                        ).replace("{date}", formattedDeadline)}
+                      </span>
+                    )}
                   </div>
 
                   <div className={styles.orderInfo}>
                     <div className={styles.orderProduct}>{productSummary}</div>
                     <div className={styles.orderStatus}>{statusLabel}</div>
-                    {order.pickup_deadline &&
-                      order.status !== "delivered" &&
-                      order.status !== "cancelled" && (
-                        <span className={styles.deadlineTag}>
-                          <LuClock size={12} />
-                          {dict.pickup_deadline_tag.replace(
-                            "{date}",
-                            new Date(order.pickup_deadline).toLocaleDateString("pt-PT")
-                          )}
-                        </span>
-                      )}
                   </div>
                 </Link>
               </div>
