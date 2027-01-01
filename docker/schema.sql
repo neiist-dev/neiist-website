@@ -702,7 +702,7 @@ CREATE TABLE neiist.order_items (
   total_price NUMERIC(10,2) NOT NULL,
   status neiist.shop_order_status_enum NOT NULL DEFAULT 'pending',
   stock_decremented INTEGER NOT NULL DEFAULT 0 CHECK (stock_decremented >= 0),
-  pickup_deadline TIMESTAMPTZ DEFAULT NULL,
+  pickup_deadline DATE DEFAULT NULL,
   delivered_at TIMESTAMPTZ DEFAULT NULL,
   delivered_by VARCHAR(10) REFERENCES neiist.users(istid),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -5062,7 +5062,7 @@ CREATE OR REPLACE FUNCTION neiist.set_order_items_status(
   p_status neiist.shop_order_status_enum,
   p_user_istid TEXT DEFAULT NULL,
   p_allow_override BOOLEAN DEFAULT FALSE,
-  p_pickup_deadline TIMESTAMPTZ DEFAULT NULL
+  p_pickup_deadline DATE DEFAULT NULL
 ) RETURNS TABLE (
   order_number TEXT
 ) LANGUAGE plpgsql SECURITY DEFINER AS $$
@@ -5107,7 +5107,7 @@ $$;
 
 CREATE OR REPLACE FUNCTION neiist.update_order_items_pickup_deadline(
   p_item_ids INT[],
-  p_pickup_deadline TIMESTAMPTZ,
+  p_pickup_deadline DATE,
   p_user_istid TEXT DEFAULT NULL
 ) RETURNS TABLE (
   order_number TEXT
