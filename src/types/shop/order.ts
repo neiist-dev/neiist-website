@@ -37,6 +37,7 @@ export interface OrderItem {
   total_price: number;
   status: OrderStatus;
   deliver_now?: boolean;
+  pickup_deadline?: string | null;
   delivered_at?: string | null;
   delivered_by?: string | null;
 }
@@ -95,6 +96,7 @@ export interface dbOrderItem {
   total_price: number | string;
   status?: string;
   stock_decremented?: number;
+  pickup_deadline?: string | null;
   delivered_at?: string | null;
   delivered_by?: string | null;
   created_at?: string;
@@ -109,7 +111,6 @@ export interface Order {
   customer_phone?: string;
   customer_nif?: string;
   campus?: string;
-  pickup_deadline?: string | null;
   items: OrderItem[];
   payments?: PaymentRecord[];
   notes?: string;
@@ -141,7 +142,6 @@ export interface dbOrder {
   customer_phone: string | null;
   customer_nif: string | null;
   campus: string | null;
-  pickup_deadline: string | null;
   items: dbOrderItem[] | null;
   payments?: dbPayment[] | null;
   notes: string | null;
@@ -218,6 +218,7 @@ export function mapdbOrderItemToOrderItem(
     unit_price: parseDbNumeric(item.unit_price),
     total_price: parseDbNumeric(item.total_price),
     status: (item.status as OrderStatus) || "pending",
+    pickup_deadline: item.pickup_deadline ?? undefined,
     delivered_at: item.delivered_at ?? undefined,
     delivered_by: item.delivered_by ?? undefined,
   };
@@ -242,7 +243,6 @@ export function mapdbOrderToOrder(row: dbOrder): Order {
     customer_phone: row.customer_phone ?? undefined,
     customer_nif: row.customer_nif ?? undefined,
     campus: row.campus ?? undefined,
-    pickup_deadline: row.pickup_deadline ?? undefined,
     items,
     payments,
     notes: row.notes ?? undefined,

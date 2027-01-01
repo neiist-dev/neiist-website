@@ -345,13 +345,14 @@ export const setOrderItemStatus = async (
   orderItemId: number,
   status: OrderStatus,
   userIstid?: string,
-  allowOverride: boolean = false
+  allowOverride: boolean = false,
+  pickupDeadline?: string | null
 ): Promise<Order | null> => {
   const {
     rows: [row],
   } = await db_query<{ order_number: string }>(
-    `SELECT * FROM neiist.set_order_items_status(ARRAY[$1]::INT[], $2::neiist.shop_order_status_enum, $3, $4::BOOLEAN)`,
-    [orderItemId, status, userIstid ?? null, allowOverride]
+    `SELECT * FROM neiist.set_order_items_status(ARRAY[$1]::INT[], $2::neiist.shop_order_status_enum, $3, $4::BOOLEAN, $5::DATE)`,
+    [orderItemId, status, userIstid ?? null, allowOverride, pickupDeadline ?? null]
   );
 
   const orderNumber = row?.order_number;
@@ -365,12 +366,30 @@ export const setOrderItemsStatusBatch = async (
   itemIds: number[],
   status: OrderStatus,
   userIstid?: string,
-  allowOverride: boolean = false
+  allowOverride: boolean = false,
+  pickupDeadline?: string | null
 ): Promise<string[]> => {
   if (itemIds.length === 0) return [];
   const { rows } = await db_query<{ order_number: string }>(
-    `SELECT * FROM neiist.set_order_items_status($1::INT[], $2::neiist.shop_order_status_enum, $3, $4::BOOLEAN)`,
-    [itemIds, status, userIstid ?? null, allowOverride]
+    `SELECT * FROM neiist.set_order_items_status($1::INT[], $2::neiist.shop_order_status_enum, $3, $4::BOOLEAN, $5::DATE)`,
+    [itemIds, status, userIstid ?? null, allowOverride, pickupDeadline ?? null]
+  );
+  revalidateTag("orders", "max");
+  for (const row of rows) {
+    revalidateTag(`order-${row.order_number}`, "max");
+  }
+  return rows.map((r) => r.order_number);
+};
+
+export const updateOrderItemsPickupDeadline = async (
+  itemIds: number[],
+  pickupDeadline: string,
+  userIstid?: string
+): Promise<string[]> => {
+  if (itemIds.length === 0) return [];
+  const { rows } = await db_query<{ order_number: string }>(
+    `SELECT * FROM neiist.update_order_items_pickup_deadline($1::INT[], $2::DATE, $3)`,
+    [itemIds, pickupDeadline, userIstid ?? null]
   );
   revalidateTag("orders", "max");
   for (const row of rows) {
@@ -492,7 +511,6 @@ export const updateOrder = async (
       "customer_nif",
       "campus",
       "notes",
-      "pickup_deadline",
     ].includes(k)
   );
 
