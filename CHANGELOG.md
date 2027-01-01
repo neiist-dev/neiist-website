@@ -1,5 +1,23 @@
 # neiist
 
+## [4.23.0](https://github.com/neiist-dev/neiist-website/compare/v4.22.0...v4.23.0) (2027-01-01)
+
+
+### Features
+
+* **db:** move pickup_deadline to order_items and required on ready ([e8609c5](https://github.com/neiist-dev/neiist-website/commit/e8609c540d5ff87083b7f8e5e27dc7129381a813))
+* **db:** update shop repository with pickup deadline ([53fb6a3](https://github.com/neiist-dev/neiist-website/commit/53fb6a3a6f9ad6b677897e54253f315d6afeb149))
+* **email:** warn on missing recipients and localize EmailComposerModal ([d05f0e2](https://github.com/neiist-dev/neiist-website/commit/d05f0e27e3de3cc159a0f50c3c8bec1c63101f69))
+* **shop:** order inline editing and deadline alerts ([435a734](https://github.com/neiist-dev/neiist-website/commit/435a7341537ae09c8038e5f3ac9d139c5c49626b))
+* **shop:** pickup reminders and deadline emails ([ad08b93](https://github.com/neiist-dev/neiist-website/commit/ad08b932908b769d1f3da0704525d84d9378f001))
+* **ui:** allow future calendar years, require value date, and modal context menus ([5c02e26](https://github.com/neiist-dev/neiist-website/commit/5c02e26507c0ab31330b906b5fa940cdbfc86c3f))
+
+
+### Bug Fixes
+
+* **aoc:** only run worker when the event is active ([4786e46](https://github.com/neiist-dev/neiist-website/commit/4786e465a441d8143a0812ecfb83c5d41172043c))
+* **db:** use DATE instead of TIMESTAMPZ for pickup_deadline ([6594331](https://github.com/neiist-dev/neiist-website/commit/6594331eada8d9a5001c410784ba941054e3ecbb))
+
 ## [4.22.0](https://github.com/neiist-dev/neiist-website/compare/v4.21.1...v4.22.0) (2026-12-27)
 
 
