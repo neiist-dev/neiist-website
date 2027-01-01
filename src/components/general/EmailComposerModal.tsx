@@ -13,6 +13,8 @@ export interface EmailComposerModalProps {
   onClose: () => void;
   title: string;
   recipientCount: number;
+  missingEmailCount?: number;
+  missingEmailWarning?: string;
   initialSubject?: string;
   initialBody?: string;
   variables?: EmailVariableDefinition[];
@@ -26,6 +28,8 @@ export default function EmailComposerModal({
   onClose,
   title,
   recipientCount,
+  missingEmailCount = 0,
+  missingEmailWarning,
   initialSubject = "",
   initialBody = "",
   variables = [],
@@ -66,6 +70,9 @@ export default function EmailComposerModal({
       <form onSubmit={handleSubmit} className={styles.container}>
         <div className={styles.variablesHint}>
           Destinatários: <strong>{recipientCount}</strong> selecionado(s)
+          {missingEmailCount > 0 && missingEmailWarning && (
+            <span className={modalStyles.missingEmailWarning}> — {missingEmailWarning}</span>
+          )}
         </div>
 
         <EmailComposer
@@ -94,7 +101,7 @@ export default function EmailComposerModal({
             color="primary"
             size="md"
             loading={isSending}
-            disabled={isSending || !subject.trim() || !body.trim()}>
+            disabled={isSending || recipientCount === 0 || !subject.trim() || !body.trim()}>
             <FaPaperPlane size={14} />
             <span>{isSending ? "A enviar..." : `${submitLabel} (${recipientCount})`}</span>
           </Button>
