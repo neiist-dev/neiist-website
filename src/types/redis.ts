@@ -27,6 +27,7 @@ export type JobType =
   | "calendar_sync"
   | "outlook_sync"
   | "event_reminder"
+  | "pickup_reminder"
   | "aoc_sync"
   | "voting_boundary";
 
@@ -64,6 +65,13 @@ export interface EventReminderJob {
   attempt?: number;
 }
 
+export interface PickupReminderJob {
+  type: "pickup_reminder";
+  order_number: string;
+  order_item_id: number;
+  attempt?: number;
+}
+
 export interface AocSyncJob {
   type: "aoc_sync";
   year?: number;
@@ -83,6 +91,7 @@ export type JobPayload =
   | CalendarSyncJob
   | OutlookSyncJob
   | EventReminderJob
+  | PickupReminderJob
   | AocSyncJob
   | VotingBoundaryJob;
 

@@ -1,4 +1,4 @@
-import { isTicketOrderItem } from "@/utils/shop/orderStatusUtils";
+import { formatPickupDeadline, isTicketOrderItem } from "@/utils/shop/orderStatusUtils";
 import {
   formatCampus,
   getCampusLocation,
@@ -53,7 +53,6 @@ const SHOP_EMAIL_COPY: Record<
       pickupCampusLabel: string;
       paymentMethodLabel: string;
       paymentReferenceLabel: string;
-      pickupDeadlineLabel: string;
       readyNotice: string;
       counterText: (_campusLocation: string) => string;
       methods: Record<Exclude<PaymentMethod, "cash" | "other">, string>;
@@ -82,11 +81,20 @@ const SHOP_EMAIL_COPY: Record<
       orderNumberLabel: string;
       currentStatusLabel: string;
       pickupDeadlineLabel: string;
-      pickupDeadlineNote: string;
+      pickupDeadlineNote: (_campusLocation: string) => string;
+      pickupDeadlineFallbackNote: string;
       defaultMessage: (_statusLabel: string) => string;
       messages: Record<string, string>;
-      readyAtLocation: (_campusLocation: string) => string;
-      readyFallback: string;
+      readyAtLocation: (_campusLocation: string, _scheduleLink: string) => string;
+      readyFallback: (_scheduleLink: string) => string;
+      readyItemsTitle: string;
+    };
+    pickupDeadline: {
+      updatedTitle: string;
+      reminderTitle: string;
+      updatedIntro: (_orderNumber: string) => string;
+      reminderIntro: (_orderNumber: string) => string;
+      itemsTitle: string;
     };
     autoCancelled: {
       title: string;
@@ -150,7 +158,6 @@ const SHOP_EMAIL_COPY: Record<
       pickupCampusLabel: "Campus de levantamento:",
       paymentMethodLabel: "Método de pagamento:",
       paymentReferenceLabel: "Referência de pagamento:",
-      pickupDeadlineLabel: "Prazo limite para levantamento:",
       readyNotice: "Receberás novo email quando a encomenda estiver pronta para levantamento.",
       counterText: (loc) => `Banca (POS) do NEIIST ou ${loc}.`,
       methods: {
@@ -187,7 +194,9 @@ const SHOP_EMAIL_COPY: Record<
       orderNumberLabel: "Número da encomenda:",
       currentStatusLabel: "Estado atual:",
       pickupDeadlineLabel: "Prazo limite para levantamento:",
-      pickupDeadlineNote: "Por favor levanta a tua encomenda na Sala do NEIIST até esta data.",
+      pickupDeadlineNote: (loc) => `Por favor levanta a tua encomenda em ${loc} até esta data.`,
+      pickupDeadlineFallbackNote:
+        "Por favor levanta a tua encomenda no campus selecionado até esta data.",
       defaultMessage: (label) => `O estado da tua encomenda foi atualizado para: ${label}`,
       messages: {
         paid: "O estado da tua encomenda foi atualizado para pago.",
@@ -195,10 +204,20 @@ const SHOP_EMAIL_COPY: Record<
         delivered: "A tua encomenda foi entregue com sucesso!",
         cancelled: "A tua encomenda foi cancelada pela equipa da loja.",
       },
-      readyAtLocation: (loc) =>
-        `A tua encomenda está pronta para ser levantada no <strong>${loc}</strong>. Consulta as nossas redes sociais para saber os horários de funcionamento!`,
-      readyFallback:
-        "A tua encomenda está pronta para ser levantada no campus selecionado. Consulta as nossas redes sociais para saber os horários de funcionamento!",
+      readyAtLocation: (loc, scheduleLink) =>
+        `A tua encomenda está pronta para ser levantada em <strong>${loc}</strong>.${scheduleLink}`,
+      readyFallback: (scheduleLink) =>
+        `A tua encomenda está pronta para ser levantada no campus selecionado.${scheduleLink}`,
+      readyItemsTitle: "Artigos prontos para levantamento",
+    },
+    pickupDeadline: {
+      updatedTitle: "Prazo de Levantamento Atualizado",
+      reminderTitle: "Lembrete: Prazo de Levantamento",
+      updatedIntro: (orderNumber) =>
+        `O prazo limite para levantamento da tua encomenda <strong>${orderNumber}</strong> foi atualizado.`,
+      reminderIntro: (orderNumber) =>
+        `Faltam 7 dias para o fim do prazo de levantamento da tua encomenda <strong>${orderNumber}</strong>.`,
+      itemsTitle: "Artigos incluídos",
     },
     autoCancelled: {
       title: "Encomenda Cancelada Automaticamente",
@@ -262,7 +281,6 @@ const SHOP_EMAIL_COPY: Record<
       pickupCampusLabel: "Pickup campus:",
       paymentMethodLabel: "Payment method:",
       paymentReferenceLabel: "Payment reference:",
-      pickupDeadlineLabel: "Pickup deadline:",
       readyNotice: "You will receive another email when your order is ready for pickup.",
       counterText: (loc) => `NEIIST Desk or ${loc}.`,
       methods: {
@@ -299,7 +317,8 @@ const SHOP_EMAIL_COPY: Record<
       orderNumberLabel: "Order number:",
       currentStatusLabel: "Current status:",
       pickupDeadlineLabel: "Pickup deadline:",
-      pickupDeadlineNote: "Please pick up your order at the NEIIST office by this date.",
+      pickupDeadlineNote: (loc) => `Please pick up your order at ${loc} by this date.`,
+      pickupDeadlineFallbackNote: "Please pick up your order at the selected campus by this date.",
       defaultMessage: (label) => `Your order status has been updated to: ${label}`,
       messages: {
         paid: "Your order status has been updated to paid.",
@@ -307,10 +326,20 @@ const SHOP_EMAIL_COPY: Record<
         delivered: "Your order has been delivered successfully!",
         cancelled: "Your order was cancelled by the shop team.",
       },
-      readyAtLocation: (loc) =>
-        `Your order is ready for pickup at <strong>${loc}</strong>. Check our social media for opening hours!`,
-      readyFallback:
-        "Your order is ready for pickup at the selected campus. Check our social media for opening hours!",
+      readyAtLocation: (loc, scheduleLink) =>
+        `Your order is ready for pickup at <strong>${loc}</strong>.${scheduleLink}`,
+      readyFallback: (scheduleLink) =>
+        `Your order is ready for pickup at the selected campus.${scheduleLink}`,
+      readyItemsTitle: "Items ready for pickup",
+    },
+    pickupDeadline: {
+      updatedTitle: "Pickup Deadline Updated",
+      reminderTitle: "Reminder: Pickup Deadline",
+      updatedIntro: (orderNumber) =>
+        `The pickup deadline for your order <strong>${orderNumber}</strong> has been updated.`,
+      reminderIntro: (orderNumber) =>
+        `There are 7 days left until the pickup deadline for your order <strong>${orderNumber}</strong>.`,
+      itemsTitle: "Items included",
     },
     autoCancelled: {
       title: "Order Automatically Cancelled",
@@ -391,27 +420,40 @@ export function formatPaymentDeadline(
   });
 }
 
-export function formatPickupDeadline(
-  pickupDeadline?: string | Date | null,
-  locale: Locale = "pt"
-): string | null {
-  if (!pickupDeadline) return null;
-  const dt = typeof pickupDeadline === "string" ? new Date(pickupDeadline) : pickupDeadline;
-  if (Number.isNaN(dt.getTime())) return null;
+function renderOrderScheduleLink(orderNumber: string, locale: Locale): string {
+  const { scheduleLabel, scheduleLinkText } = SHOP_EMAIL_COPY[locale].pending;
+  const url = `${getBaseUrl()}/${locale}/my-orders?orderId=${encodeURIComponent(orderNumber)}`;
+  return ` ${scheduleLabel} <a href="${url}" target="_blank" rel="noopener noreferrer" style="color: #2863FD; text-decoration: underline;">${scheduleLinkText}</a>`;
+}
 
-  return dt.toLocaleDateString(SHOP_EMAIL_COPY[locale].dateLocale, {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
+function renderPickupDeadlineNotice(
+  pickupDeadline: string | null | undefined,
+  campus: string | undefined,
+  locale: Locale
+): string {
+  const formatted = formatPickupDeadline(pickupDeadline);
+  if (!formatted) return "";
+  const su = SHOP_EMAIL_COPY[locale].statusUpdate;
+  const campusLocation = escapeHtml(getCampusLocation(campus, locale));
+  const note = campusLocation
+    ? su.pickupDeadlineNote(campusLocation)
+    : su.pickupDeadlineFallbackNote;
+  return `
+    <div style="background: #fef3c7; border-left: 4px solid #f59e0b; padding: 1rem; border-radius: 0.5rem; margin: 1.25rem 0;">
+      <p style="margin: 0; color: #92400e; font-weight: bold;">${su.pickupDeadlineLabel} ${formatted}</p>
+      <p style="margin: 0.25rem 0 0 0; color: #b45309; font-size: 0.9rem;">${note}</p>
+    </div>
+  `;
 }
 
 export function renderItemsTable(
   items: OrderEmailItem[],
   total: number,
-  locale: Locale = "pt"
+  locale: Locale = "pt",
+  options?: { title?: string; showPrices?: boolean }
 ): string {
   const copy = SHOP_EMAIL_COPY[locale];
+  const showPrices = options?.showPrices ?? true;
   const itemsHtml = items
     .map((item) => {
       const variant = formatVariantForEmail(item.variant_options);
@@ -422,31 +464,35 @@ export function renderItemsTable(
             ${escapeHtml(item.product_name)}${variantText}
           </td>
           <td style="padding: 0.5rem; border-bottom: 1px solid #e9ecef; text-align: center;">${item.quantity}</td>
-          <td style="padding: 0.5rem; border-bottom: 1px solid #e9ecef; text-align: right;">€${item.unit_price.toFixed(2)}</td>
+          ${showPrices ? `<td style="padding: 0.5rem; border-bottom: 1px solid #e9ecef; text-align: right;">€${item.unit_price.toFixed(2)}</td>` : ""}
         </tr>
       `;
     })
     .join("");
 
   return `
-    <h3 style="color: #2863FD; margin-top: 2rem;">${copy.summaryTitle}</h3>
+    <h3 style="color: #2863FD; margin-top: 2rem;">${options?.title ?? copy.summaryTitle}</h3>
     <table style="width: 100%; margin: 1rem 0; border-collapse: collapse;">
       <thead>
         <tr style="background: #f8f9fa;">
           <th style="padding: 0.5rem; text-align: left; border-bottom: 2px solid #dee2e6;">${copy.colProduct}</th>
           <th style="padding: 0.5rem; text-align: center; border-bottom: 2px solid #dee2e6;">${copy.colQty}</th>
-          <th style="padding: 0.5rem; text-align: right; border-bottom: 2px solid #dee2e6;">${copy.colPrice}</th>
+          ${showPrices ? `<th style="padding: 0.5rem; text-align: right; border-bottom: 2px solid #dee2e6;">${copy.colPrice}</th>` : ""}
         </tr>
       </thead>
       <tbody>
         ${itemsHtml}
       </tbody>
-      <tfoot>
+      ${
+        showPrices
+          ? `<tfoot>
         <tr>
           <td colspan="2" style="padding: 1rem 0.5rem; text-align: right; font-weight: bold;">Total:</td>
           <td style="padding: 1rem 0.5rem; text-align: right; font-weight: bold; color: #2863FD;">€${total.toFixed(2)}</td>
         </tr>
-      </tfoot>
+      </tfoot>`
+          : ""
+      }
     </table>
   `;
 }
@@ -506,7 +552,6 @@ export function getOrderPaidTemplate(
   campus?: string,
   paymentMethod?: PaymentMethod,
   paymentReference?: string,
-  pickupDeadline?: string | null,
   locale: Locale = "pt"
 ): string {
   const copy = SHOP_EMAIL_COPY[locale];
@@ -519,7 +564,6 @@ export function getOrderPaidTemplate(
       ? counterText
       : p.methods[paymentMethod]
     : undefined;
-  const formattedPickup = formatPickupDeadline(pickupDeadline, locale);
 
   const content = `
     <h2 style="color: #2863FD; margin-bottom: 1rem;">${p.title}</h2>
@@ -531,7 +575,6 @@ export function getOrderPaidTemplate(
     ${campus ? `<p><strong>${p.pickupCampusLabel}</strong> ${escapeHtml(formatCampus(campus))}</p>` : ""}
     ${paymentMethodText ? `<p><strong>${p.paymentMethodLabel}</strong> ${paymentMethodText}</p>` : ""}
     ${paymentReference ? `<p><strong>${p.paymentReferenceLabel}</strong> ${escapeHtml(paymentReference)}</p>` : ""}
-    ${formattedPickup ? `<p><strong>${p.pickupDeadlineLabel}</strong> ${formattedPickup}</p>` : ""}
 
     <p style="margin-top: 1.25rem;">${p.readyNotice}</p>
 
@@ -630,7 +673,8 @@ export function getStatusUpdateOrderEmailTemplate(
   statusLabel: string,
   campus?: string,
   pickupDeadline?: string | null,
-  locale: Locale = "pt"
+  locale: Locale = "pt",
+  readyItems?: OrderEmailItem[]
 ): string {
   const copy = SHOP_EMAIL_COPY[locale];
   const su = copy.statusUpdate;
@@ -640,27 +684,21 @@ export function getStatusUpdateOrderEmailTemplate(
   const message = su.messages[status] || su.defaultMessage(safeStatusLabel);
 
   const campusLocation = escapeHtml(getCampusLocation(campus, locale));
-  const formattedPickup =
+  const pickupNotice =
     status !== "delivered" && status !== "cancelled"
-      ? formatPickupDeadline(pickupDeadline, locale)
-      : null;
+      ? renderPickupDeadlineNotice(pickupDeadline, campus, locale)
+      : "";
 
-  const pickupNotice = formattedPickup
-    ? `
-    <div style="background: #fef3c7; border-left: 4px solid #f59e0b; padding: 1rem; border-radius: 0.5rem; margin: 1.25rem 0;">
-      <p style="margin: 0; color: #92400e; font-weight: bold;">
-        ${su.pickupDeadlineLabel} ${formattedPickup}
-      </p>
-      <p style="margin: 0.25rem 0 0 0; color: #b45309; font-size: 0.9rem;">
-        ${su.pickupDeadlineNote}
-      </p>
-    </div>
-    `
-    : "";
+  const scheduleLink = renderOrderScheduleLink(orderNumber, locale);
 
   const readyParagraph =
     status === "ready"
-      ? `<p>${campusLocation ? su.readyAtLocation(campusLocation) : su.readyFallback}</p>`
+      ? `<p>${campusLocation ? su.readyAtLocation(campusLocation, scheduleLink) : su.readyFallback(scheduleLink)}</p>`
+      : "";
+
+  const itemsHtml =
+    status === "ready" && readyItems && readyItems.length > 0
+      ? renderItemsTable(readyItems, 0, locale, { title: su.readyItemsTitle, showPrices: false })
       : "";
 
   const content = `
@@ -670,9 +708,49 @@ export function getStatusUpdateOrderEmailTemplate(
     <p><strong>${su.orderNumberLabel}</strong> ${safeOrderNumber}</p>
     <p><strong>${su.currentStatusLabel}</strong> ${safeStatusLabel}</p>
 
+    ${itemsHtml}
+
     ${pickupNotice}
 
     ${readyParagraph}
+  `;
+
+  return renderBaseEmailLayout({ content });
+}
+
+export function getPickupDeadlineEmailTemplate(params: {
+  kind: "updated" | "reminder";
+  orderNumber: string;
+  customerName?: string | null;
+  items: OrderEmailItem[];
+  campus?: string;
+  pickupDeadline: string;
+  locale?: Locale;
+}): string {
+  const locale = params.locale ?? "pt";
+  const copy = SHOP_EMAIL_COPY[locale];
+  const su = copy.statusUpdate;
+  const pd = copy.pickupDeadline;
+  const greetingName = escapeHtml(params.customerName?.trim() || copy.defaultCustomer);
+  const safeOrderNumber = escapeHtml(params.orderNumber);
+  const title = params.kind === "reminder" ? pd.reminderTitle : pd.updatedTitle;
+  const intro =
+    params.kind === "reminder"
+      ? pd.reminderIntro(safeOrderNumber)
+      : pd.updatedIntro(safeOrderNumber);
+  const scheduleLink = renderOrderScheduleLink(params.orderNumber, locale);
+
+  const content = `
+    <h2 style="color: #2863FD; margin-bottom: 1rem;">${title}</h2>
+    <p style="font-size: 1.1rem;">${copy.greeting(greetingName)}</p>
+    <p>${intro}</p>
+    <p><strong>${su.orderNumberLabel}</strong> ${safeOrderNumber}</p>
+
+    ${renderItemsTable(params.items, 0, locale, { title: pd.itemsTitle, showPrices: false })}
+
+    ${renderPickupDeadlineNotice(params.pickupDeadline, params.campus, locale)}
+
+    <p>${scheduleLink.trim()}</p>
   `;
 
   return renderBaseEmailLayout({ content });
@@ -750,7 +828,6 @@ export function getPaidOrderEmailTemplate(
   paymentMethod?: PaymentMethod,
   paymentReference?: string,
   isTicket?: boolean,
-  pickupDeadline?: string | null,
   locale: Locale = "pt"
 ): string {
   const isTicketOrder = isTicket ?? items.some(isTicketOrderItem);
@@ -775,7 +852,6 @@ export function getPaidOrderEmailTemplate(
     campus,
     paymentMethod,
     paymentReference,
-    pickupDeadline,
     locale
   );
 }

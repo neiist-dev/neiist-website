@@ -17,6 +17,7 @@ import {
   ExpireJob,
   EventHookJob,
   EventReminderJob,
+  PickupReminderJob,
   CalendarSyncJob,
   OutlookSyncJob,
   AocSyncJob,
@@ -360,6 +361,43 @@ const jobHandlers: {
       await finishVoting(job.session_id);
     }
   },
+  async pickup_reminder(job: PickupReminderJob) {
+    const { getOrderByNumberNoCache } = await import("@/lib/db/repositories/shop.repository");
+    const order = await getOrderByNumberNoCache(job.order_number);
+    const item = order?.items.find((entry) => entry.id === job.order_item_id);
+    if (
+      !order ||
+      !order.customer_email ||
+      !item ||
+      item.status !== "ready" ||
+      !item.pickup_deadline
+    ) {
+      return;
+    }
+
+    const { sendEmail } = await import("@/lib/email");
+    const { getPickupDeadlineEmailTemplate } = await import("@/lib/email/templates/shop");
+    const { defaultLocale, isValidLocale } = await import("@/i18n/i18n-config");
+    const orderLocale = isValidLocale(order.locale) ? order.locale : defaultLocale;
+    const subject =
+      orderLocale === "en"
+        ? `Order ${order.order_number} - Pickup Reminder`
+        : `Encomenda ${order.order_number} - Lembrete de Levantamento`;
+    const html = getPickupDeadlineEmailTemplate({
+      kind: "reminder",
+      orderNumber: order.order_number,
+      customerName: order.customer_name,
+      items: [item],
+      campus: order.campus ?? undefined,
+      pickupDeadline: item.pickup_deadline,
+      locale: orderLocale,
+    });
+    const sent = await sendEmail({ to: order.customer_email, subject, html });
+    if (!sent)
+      console.warn(
+        `[redis-worker] pickup_reminder email returned false for ${order.order_number}#${job.order_item_id}`
+      );
+  },
 };
 
 export async function processJob(job: JobPayload): Promise<string | void> {
@@ -369,6 +407,9 @@ export async function processJob(job: JobPayload): Promise<string | void> {
 function getDeadLetterKey(job: JobPayload, streamId: string): string {
   if ("order_number" in job && "event_id" in job)
     return `${job.type}:${job.order_number}:${job.event_id}`;
+
+  if ("order_number" in job && "order_item_id" in job)
+    return `${job.type}:${job.order_number}:${job.order_item_id}`;
 
   if ("order_number" in job) return `${job.type}:${job.order_number}`;
 

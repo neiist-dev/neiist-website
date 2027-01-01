@@ -10,9 +10,11 @@ import {
   getProductNoCache,
   setOrderItemStatus,
   setOrderItemsStatusBatch,
+  updateOrderItemsPickupDeadline,
   cancelOrder,
   updateOrder,
 } from "@/lib/db/repositories/shop.repository";
+import { cancelPickupReminder, schedulePickupReminder } from "@/lib/redis/queue";
 import { getActivityByIdNoCache, getUserEventTicket } from "@/lib/db/repositories/event.repository";
 import { getCheckoutSession } from "@/lib/redis/sessions";
 import { Order } from "@/types/shop/order";
@@ -24,20 +26,25 @@ import {
 } from "@/types/shop/payment";
 import { sendEmail } from "@/lib/email";
 import {
-  formatPickupDeadline,
   getAutoCancelledOrderEmailTemplate,
   getPaidOrderEmailTemplate,
   getPendingOrderEmailTemplate,
+  getPickupDeadlineEmailTemplate,
   getStatusUpdateOrderEmailTemplate,
 } from "@/lib/email/templates/shop";
 import { interpolateEmailVariables, renderEmailMarkdownToHtml } from "@/lib/email/baseEmail";
 import {
   canTransitionOrderStatus,
+  formatPickupDeadline,
+  getEarliestReadyPickupDeadline,
   getOrderEmailKind,
+  getReadyItemsWithDeadline,
   getStatusLabel,
   isTicketOrder,
   isTicketOrderItem,
+  isValidPickupDeadline,
 } from "@/utils/shop/orderStatusUtils";
+import { formatCampus } from "@/utils/shop/shopUtils";
 import {
   computeReservationExpiryMs,
   finalizePaidOrders,
@@ -61,10 +68,66 @@ export async function getAllOrdersAction(): Promise<Order[]> {
   return orders;
 }
 
+export interface OrderActionResult {
+  order: Order;
+  emailFailed?: boolean;
+}
+
+function revalidateOrderPaths(orderNumber: string): void {
+  revalidateTag("orders", "max");
+  revalidateTag(`order-${orderNumber}`, "max");
+  revalidatePath("/orders");
+  revalidatePath("/[locale]/orders", "page");
+  revalidatePath("/my-orders");
+  revalidatePath("/[locale]/my-orders", "page");
+}
+
+async function syncPickupReminders(
+  orderNumber: string,
+  itemIds: number[],
+  pickupDeadlineIso: string | null
+): Promise<void> {
+  for (const itemId of itemIds) {
+    try {
+      if (pickupDeadlineIso) await schedulePickupReminder(orderNumber, itemId, pickupDeadlineIso);
+      else await cancelPickupReminder(orderNumber, itemId);
+    } catch (err) {
+      console.warn(`[orders] Failed to sync pickup reminder for ${orderNumber}#${itemId}:`, err);
+    }
+  }
+}
+
+async function sendOrderReadyEmail(
+  order: Order,
+  readyItems: Order["items"],
+  pickupDeadlineIso: string
+): Promise<boolean> {
+  if (!order.customer_email) return false;
+
+  const orderLocale = isValidLocale(order.locale) ? order.locale : defaultLocale;
+  const ordersTableDict = getDictionary(orderLocale).orders_table;
+  const readyLabel = getStatusLabel("ready", ordersTableDict.status);
+  const orderPrefix = orderLocale === "en" ? "Order" : "Encomenda";
+  const subject = `${orderPrefix} ${order.order_number} - ${readyLabel}`;
+  const html = getStatusUpdateOrderEmailTemplate(
+    order.order_number,
+    order.customer_name,
+    "ready",
+    readyLabel,
+    order.campus ?? undefined,
+    pickupDeadlineIso,
+    orderLocale,
+    readyItems
+  );
+  const sent = await sendEmail({ to: order.customer_email, subject, html }).catch(() => false);
+  return !sent;
+}
+
 export async function setOrderStatusAction(
   orderNumber: string,
-  nextStatus: OrderStatus
-): Promise<Order> {
+  nextStatus: OrderStatus,
+  options?: { pickupDeadline?: string }
+): Promise<OrderActionResult> {
   const session = await requireUser();
   const user = session.user;
   const canWrite = hasPermission(user, "orders:write");
@@ -80,7 +143,7 @@ export async function setOrderStatusAction(
     await cancelOrderAction(orderNumber);
     const cancelledOrder = await getOrderByNumber(orderNumber);
     if (!cancelledOrder) throw new Error("Failed to cancel order");
-    return cancelledOrder;
+    return { order: cancelledOrder };
   }
 
   if (!canTransitionOrderStatus(order.status, nextStatus, isTicketOrder(order))) {
@@ -94,17 +157,49 @@ export async function setOrderStatusAction(
     throw new Error("Forbidden: orders:write required");
   }
 
-  const itemIds = order.items
-    .filter((i) => i.status !== "cancelled" && i.status !== "delivered")
-    .map((i) => i.id)
+  let pickupDeadline: string | null = null;
+  if (nextStatus === "ready") {
+    if (isTicketOrder(order)) throw new Error("Ticket orders cannot be marked ready for pickup");
+    const resolved = options?.pickupDeadline?.trim() ?? null;
+    if (!isValidPickupDeadline(resolved))
+      throw new Error("Pickup deadline is required to mark order as ready");
+    pickupDeadline = resolved;
+  }
+
+  const targetItems =
+    nextStatus === "ready"
+      ? order.items.filter(
+          (item) =>
+            !isTicketOrderItem(item) &&
+            item.status !== "cancelled" &&
+            item.status !== "delivered" &&
+            item.status !== "ready"
+        )
+      : order.items.filter((item) => item.status !== "cancelled" && item.status !== "delivered");
+
+  const itemIds = targetItems
+    .map((item) => item.id)
     .filter((id): id is number => typeof id === "number");
+
+  if (nextStatus === "ready" && itemIds.length === 0)
+    throw new Error("No eligible items to mark as ready");
+
   if (itemIds.length > 0)
-    await setOrderItemsStatusBatch(itemIds, nextStatus, user.istid, canOverride);
+    await setOrderItemsStatusBatch(itemIds, nextStatus, user.istid, canOverride, pickupDeadline);
 
   const updated = await getOrderByNumber(order.order_number);
   if (!updated) throw new Error("Failed to update order status");
 
-  if (updated.customer_email) {
+  if (nextStatus === "ready" && pickupDeadline) {
+    await syncPickupReminders(updated.order_number, itemIds, pickupDeadline);
+  } else if (nextStatus === "delivered") {
+    await syncPickupReminders(updated.order_number, itemIds, null);
+  }
+
+  let emailFailed = false;
+  if (nextStatus === "ready" && pickupDeadline) {
+    emailFailed = await sendOrderReadyEmail(updated, targetItems, pickupDeadline);
+  } else if (updated.customer_email) {
     const orderLocale = isValidLocale(updated.locale) ? updated.locale : defaultLocale;
     const ordersTableDict = getDictionary(orderLocale).orders_table;
     const statusLabel = getStatusLabel(updated.status, ordersTableDict.status, {
@@ -119,19 +214,19 @@ export async function setOrderStatusAction(
       updated.status,
       statusLabel,
       updated.campus ?? undefined,
-      updated.pickup_deadline ?? undefined,
+      undefined,
       orderLocale
     );
-    void sendEmail({ to: updated.customer_email, subject, html }).catch(() => {});
+    const sent = await sendEmail({
+      to: updated.customer_email,
+      subject,
+      html,
+    }).catch(() => false);
+    emailFailed = !sent;
   }
 
-  revalidateTag("orders", "max");
-  revalidateTag(`order-${updated.order_number}`, "max");
-  revalidatePath("/orders");
-  revalidatePath("/[locale]/orders", "page");
-  revalidatePath("/my-orders");
-  revalidatePath("/[locale]/my-orders", "page");
-  return updated;
+  revalidateOrderPaths(updated.order_number);
+  return { order: updated, emailFailed };
 }
 
 export async function updateOrderAction(
@@ -143,10 +238,8 @@ export async function updateOrderAction(
 
   const order = await getOrderByNumber(orderNumber);
   if (!order) throw new Error("Order not found");
-  if (updates.pickup_deadline !== undefined && order.status === "cancelled")
-    throw new Error("Cannot set pickup deadline on a cancelled order");
 
-  const allowedFields = ["notes", "pickup_deadline", "campus", "nif"];
+  const allowedFields = ["notes", "campus", "nif"];
 
   const filteredUpdates: Record<string, unknown> = {};
   for (const key of allowedFields) {
@@ -166,45 +259,76 @@ export async function updateOrderAction(
   const updated = await updateOrder(order.order_number, filteredUpdates, false, user.istid);
   if (!updated) throw new Error("Failed to update order");
 
-  const orderLocale = isValidLocale(updated.locale) ? updated.locale : defaultLocale;
-  const formattedDeadline =
-    updates.pickup_deadline !== undefined &&
-    updated.customer_email &&
-    updated.pickup_deadline &&
-    order.status !== "delivered" &&
-    order.status !== "cancelled"
-      ? formatPickupDeadline(updated.pickup_deadline, orderLocale)
-      : null;
+  revalidateOrderPaths(updated.order_number);
+  return updated;
+}
 
-  if (formattedDeadline && updated.customer_email) {
+export async function updateOrderItemsPickupDeadlineAction(payload: {
+  orderNumber: string;
+  itemIds?: number[];
+  pickupDeadline: string;
+}): Promise<{ order: Order; updatedCount: number; emailFailed?: boolean }> {
+  const session = await requirePermission("orders:write");
+  const pickupDeadline = payload.pickupDeadline.trim();
+  if (!isValidPickupDeadline(pickupDeadline)) throw new Error("Invalid pickup deadline");
+
+  const order = await getOrderByNumber(payload.orderNumber);
+  if (!order) throw new Error("Order not found");
+
+  const itemIdFilter = payload.itemIds ? new Set(payload.itemIds) : null;
+  const readyItems = order.items.filter(
+    (item) =>
+      !isTicketOrderItem(item) &&
+      item.status === "ready" &&
+      typeof item.id === "number" &&
+      (!itemIdFilter || itemIdFilter.has(item.id))
+  );
+
+  if (readyItems.length === 0)
+    throw new Error("Only ready items can have their pickup deadline updated");
+
+  const changedItems = readyItems.filter((item) => item.pickup_deadline !== pickupDeadline);
+
+  if (changedItems.length === 0) return { order, updatedCount: 0 };
+
+  const changedIds = changedItems
+    .map((item) => item.id)
+    .filter((id): id is number => typeof id === "number");
+
+  await updateOrderItemsPickupDeadline(changedIds, pickupDeadline, session.user.istid);
+
+  const updated = await getOrderByNumber(order.order_number);
+  if (!updated) throw new Error("Failed to reload order after deadline update");
+
+  await syncPickupReminders(updated.order_number, changedIds, pickupDeadline);
+
+  let emailFailed = false;
+  if (updated.customer_email) {
+    const orderLocale = isValidLocale(updated.locale) ? updated.locale : defaultLocale;
+    const formattedDate = formatPickupDeadline(pickupDeadline) ?? pickupDeadline;
     const subject =
       orderLocale === "en"
-        ? `Order ${updated.order_number} - Pickup Deadline (${formattedDeadline})`
-        : `Encomenda ${updated.order_number} - Prazo Limite para Levantamento (${formattedDeadline})`;
-    const ordersTableDict = getDictionary(orderLocale).orders_table;
-    const statusLabel = getStatusLabel(updated.status, ordersTableDict.status, {
-      isTicket: isTicketOrder(updated),
-      ticketConfirmedLabel: ordersTableDict.ticket_confirmed,
+        ? `Order ${updated.order_number} - Pickup Deadline Updated (${formattedDate})`
+        : `Encomenda ${updated.order_number} - Prazo Limite Atualizado (${formattedDate})`;
+    const html = getPickupDeadlineEmailTemplate({
+      kind: "updated",
+      orderNumber: updated.order_number,
+      customerName: updated.customer_name,
+      items: changedItems,
+      campus: updated.campus ?? undefined,
+      pickupDeadline,
+      locale: orderLocale,
     });
-    const html = getStatusUpdateOrderEmailTemplate(
-      updated.order_number,
-      updated.customer_name,
-      updated.status,
-      statusLabel,
-      updated.campus ?? undefined,
-      updated.pickup_deadline,
-      orderLocale
-    );
-    void sendEmail({ to: updated.customer_email, subject, html }).catch(() => {});
+    const sent = await sendEmail({
+      to: updated.customer_email,
+      subject,
+      html,
+    }).catch(() => false);
+    emailFailed = !sent;
   }
 
-  revalidateTag("orders", "max");
-  revalidateTag(`order-${updated.order_number}`, "max");
-  revalidatePath("/orders");
-  revalidatePath("/[locale]/orders", "page");
-  revalidatePath("/my-orders");
-  revalidatePath("/[locale]/my-orders", "page");
-  return updated;
+  revalidateOrderPaths(updated.order_number);
+  return { order: updated, updatedCount: changedIds.length, emailFailed };
 }
 
 export async function cancelOrderAction(orderNumber: string): Promise<boolean> {
@@ -251,6 +375,10 @@ export async function cancelOrderAction(orderNumber: string): Promise<boolean> {
   }
 
   await cancelOrder(orderNumber, user.istid);
+  const itemIds = order.items
+    .map((item) => item.id)
+    .filter((id): id is number => typeof id === "number");
+  await syncPickupReminders(orderNumber, itemIds, null);
   if (isFreeTicket) sendTicketCancelledEmails(order);
   revalidateTag("orders", "max");
   revalidateTag(`order-${orderNumber}`, "max");
@@ -263,8 +391,9 @@ export async function cancelOrderAction(orderNumber: string): Promise<boolean> {
 
 export async function setOrderItemStatusAction(
   orderItemId: number,
-  status: OrderStatus
-): Promise<Order | null> {
+  status: OrderStatus,
+  options?: { pickupDeadline?: string }
+): Promise<OrderActionResult | null> {
   if (status === "paid") throw new Error("Use settlePosOrderAction to mark order as paid");
   if (status === "cancelled") throw new Error("Use cancelOrderAction to cancel an order");
 
@@ -272,10 +401,17 @@ export async function setOrderItemStatusAction(
   const canWrite = hasPermission(session.user, "orders:write");
   const canDeliver = hasPermission(session.user, "orders:deliver");
 
+  let pickupDeadline: string | null = null;
   if (status === "delivered") {
     if (!canDeliver && !canWrite) throw new Error("Forbidden: orders:deliver required");
   } else {
     if (!canWrite) throw new Error("Forbidden: orders:write required");
+    if (status === "ready") {
+      const resolved = options?.pickupDeadline?.trim() ?? null;
+      if (!isValidPickupDeadline(resolved))
+        throw new Error("Pickup deadline is required to mark item as ready");
+      pickupDeadline = resolved;
+    }
   }
 
   const canOverride = hasPermission(session.user, "orders:override");
@@ -283,16 +419,24 @@ export async function setOrderItemStatusAction(
     orderItemId,
     status,
     session.user.istid,
-    canOverride
+    canOverride,
+    pickupDeadline
   );
-  revalidateTag("orders", "max");
-  if (updatedOrder?.order_number) revalidateTag(`order-${updatedOrder.order_number}`, "max");
+  if (!updatedOrder) return null;
 
-  revalidatePath("/orders");
-  revalidatePath("/[locale]/orders", "page");
-  revalidatePath("/my-orders");
-  revalidatePath("/[locale]/my-orders", "page");
-  return updatedOrder ?? null;
+  let emailFailed = false;
+
+  if (status === "ready" && pickupDeadline) {
+    await syncPickupReminders(updatedOrder.order_number, [orderItemId], pickupDeadline);
+    const readyItem = updatedOrder.items.find((item) => item.id === orderItemId);
+    if (readyItem)
+      emailFailed = await sendOrderReadyEmail(updatedOrder, [readyItem], pickupDeadline);
+  } else if (status === "delivered") {
+    await syncPickupReminders(updatedOrder.order_number, [orderItemId], null);
+  }
+
+  revalidateOrderPaths(updatedOrder.order_number);
+  return { order: updatedOrder, emailFailed };
 }
 
 export async function batchSetOrderItemsStatusAction(
@@ -315,12 +459,8 @@ export async function batchSetOrderItemsStatusAction(
     throw new Error("Invalid order item ID for this order");
 
   await setOrderItemsStatusBatch(deliveredItemIds, "delivered", session.user.istid);
-  revalidateTag("orders", "max");
-  revalidateTag(`order-${orderNumber}`, "max");
-  revalidatePath("/orders");
-  revalidatePath("/[locale]/orders", "page");
-  revalidatePath("/my-orders");
-  revalidatePath("/[locale]/my-orders", "page");
+  await syncPickupReminders(orderNumber, deliveredItemIds, null);
+  revalidateOrderPaths(orderNumber);
   return { success: true, count: deliveredItemIds.length };
 }
 
@@ -357,7 +497,6 @@ export async function resendOrderEmailAction(orderNumber: string): Promise<{ suc
       order.payment_method ?? undefined,
       order.payment_reference ?? undefined,
       isTicketOrder(order),
-      order.pickup_deadline ?? undefined,
       orderLocale
     );
   } else if (emailKind === "pending") {
@@ -390,14 +529,17 @@ export async function resendOrderEmailAction(orderNumber: string): Promise<{ suc
       orderLocale
     );
   } else {
+    const readyItems = getReadyItemsWithDeadline(order);
+    const earliestDeadline = getEarliestReadyPickupDeadline(order);
     html = getStatusUpdateOrderEmailTemplate(
       order.order_number,
       customerName,
       order.status,
       statusLabel,
       order.campus ?? undefined,
-      order.pickup_deadline ?? undefined,
-      orderLocale
+      earliestDeadline ?? undefined,
+      orderLocale,
+      order.status === "ready" ? readyItems : undefined
     );
   }
 
@@ -525,22 +667,41 @@ export async function sendCustomOrderEmailAction(payload: {
   orderNumbers: string[];
   subject: string;
   body: string;
-}): Promise<{ success: boolean; sentCount: number }> {
+}): Promise<{
+  success: boolean;
+  sentCount: number;
+  skippedNoEmailCount: number;
+  failedCount: number;
+}> {
   await requirePermission("orders:write");
 
   let sentCount = 0;
+  let skippedNoEmailCount = 0;
+  let failedCount = 0;
   const uniqueOrderNumbers = [...new Set(payload.orderNumbers)];
 
   for (const orderNum of uniqueOrderNumbers) {
     const order = await getOrderByNumber(orderNum);
-    if (!order || !order.customer_email) continue;
+    if (!order || !order.customer_email) {
+      skippedNoEmailCount++;
+      continue;
+    }
+
+    const orderLocale = isValidLocale(order.locale) ? order.locale : defaultLocale;
+    const ordersTableDict = getDictionary(orderLocale).orders_table;
+    const localizedStatus = getStatusLabel(order.status, ordersTableDict.status, {
+      isTicket: isTicketOrder(order),
+      ticketConfirmedLabel: ordersTableDict.ticket_confirmed,
+    });
+    const formattedDeadline = formatPickupDeadline(getEarliestReadyPickupDeadline(order)) ?? "-";
 
     const vars: Record<string, string> = {
       name: order.customer_name || "Cliente",
       order_number: order.order_number,
       total: `${Number(order.total_amount).toFixed(2)}€`,
-      status: order.status,
-      campus: order.campus || "",
+      status: localizedStatus,
+      campus: order.campus ? formatCampus(order.campus) : "",
+      pickup_deadline: formattedDeadline,
       email: order.customer_email,
     };
 
@@ -553,8 +714,12 @@ export async function sendCustomOrderEmailAction(payload: {
       html,
     });
 
-    if (sent) sentCount++;
+    if (sent) {
+      sentCount++;
+    } else {
+      failedCount++;
+    }
   }
 
-  return { success: true, sentCount };
+  return { success: true, sentCount, skippedNoEmailCount, failedCount };
 }

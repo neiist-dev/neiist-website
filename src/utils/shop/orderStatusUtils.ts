@@ -1,21 +1,63 @@
+import { differenceInCalendarDays, isValid, parseISO } from "date-fns";
 import { ProductType } from "@/types/shop/product";
 import {
   ORDER_STATUS_CONFIG,
   type OrderStatus,
   type OrderStatusDict,
 } from "@/types/shop/orderStatus";
-import type { Order } from "@/types/shop/order";
+import type { Order, OrderItem } from "@/types/shop/order";
 import type { PaymentMethod } from "@/types/shop/payment";
 import { getPaymentLabel } from "@/utils/shop/shopUtils";
+
+const DATE_REG = /^\d{4}-\d{2}-\d{2}$/;
+
+export function isValidPickupDeadline(value: string | null | undefined): value is string {
+  return Boolean(value && DATE_REG.test(value) && isValid(parseISO(value)));
+}
+
+export function formatPickupDeadline(value: string | null | undefined): string | null {
+  return isValidPickupDeadline(value) ? value.split("-").reverse().join("/") : null;
+}
+
+export function getReadyItemsWithDeadline(order: Pick<Order, "items">): OrderItem[] {
+  return (order.items ?? []).filter(
+    (item) => !isTicketOrderItem(item) && item.status === "ready" && Boolean(item.pickup_deadline)
+  );
+}
+
+export function getEarliestReadyPickupDeadline(order: Pick<Order, "items">): string | null {
+  let earliest: string | null = null;
+  for (const item of getReadyItemsWithDeadline(order)) {
+    if (item.pickup_deadline && (!earliest || item.pickup_deadline < earliest))
+      earliest = item.pickup_deadline;
+  }
+  return earliest;
+}
+
+export function getOrderPickupDeadlineSummary(order: Pick<Order, "items">): {
+  earliest: string | null;
+  isOverdue: boolean;
+  isNear: boolean;
+} {
+  const earliest = getEarliestReadyPickupDeadline(order);
+  if (!earliest) return { earliest: null, isOverdue: false, isNear: false };
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Lisbon" }).format(new Date());
+  const daysLeft = differenceInCalendarDays(parseISO(earliest), parseISO(today));
+  return {
+    earliest,
+    isOverdue: daysLeft < 0,
+    isNear: daysLeft >= 0 && daysLeft <= 7,
+  };
+}
 
 export function getStatusLabel(
   status: OrderStatus,
   dict: Record<OrderStatus, string>,
   options?: { isTicket?: boolean; ticketConfirmedLabel?: string }
 ): string {
-  if (options?.isTicket && status === "paid" && options.ticketConfirmedLabel) {
+  if (options?.isTicket && status === "paid" && options.ticketConfirmedLabel)
     return options.ticketConfirmedLabel;
-  }
+
   return dict[status];
 }
 

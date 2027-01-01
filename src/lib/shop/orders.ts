@@ -358,7 +358,6 @@ export function sendOrderPaidEmails(order: Order, paymentReference?: string): vo
       order.payment_method ?? undefined,
       isCashPayment(order.payment_method) ? undefined : paymentReference,
       undefined,
-      order.pickup_deadline ?? undefined,
       orderLocale
     ),
   }).catch((err) => console.warn("Confirmation email couldn't be sent:", err));

@@ -2,6 +2,7 @@ import { getRedisClient } from "@/lib/redis/client";
 import { PUMP_DELAYED_JOBS_LUA } from "@/lib/redis/scripts";
 import {
   EventReminderJob,
+  PickupReminderJob,
   CalendarSyncJob,
   OutlookSyncJob,
   JobPayload,
@@ -10,9 +11,20 @@ import {
   DEAD_LETTER_KEY,
   CALENDAR_SYNC_PENDING_KEY,
 } from "@/types/redis";
+import { isValidPickupDeadline } from "@/utils/shop/orderStatusUtils";
 
 const reminderMember = (eventId: string): string =>
-  JSON.stringify({ type: "event_reminder", event_id: eventId } satisfies EventReminderJob);
+  JSON.stringify({
+    type: "event_reminder",
+    event_id: eventId,
+  } satisfies EventReminderJob);
+
+const pickupReminderMember = (orderNumber: string, orderItemId: number): string =>
+  JSON.stringify({
+    type: "pickup_reminder",
+    order_number: orderNumber,
+    order_item_id: orderItemId,
+  } satisfies PickupReminderJob);
 
 /**
  * Schedules a delayed job in the Redis ZSET.
@@ -119,4 +131,32 @@ export async function scheduleEventReminder(event: {
  */
 export async function cancelEventReminder(eventId: string): Promise<void> {
   await getRedisClient().zrem(DELAYED_JOBS_KEY, reminderMember(eventId));
+}
+
+export async function schedulePickupReminder(
+  orderNumber: string,
+  orderItemId: number,
+  pickupDeadline: string
+): Promise<void> {
+  const dueAtMs = isValidPickupDeadline(pickupDeadline)
+    ? new Date(`${pickupDeadline}T09:00:00.000Z`).getTime() - 7 * 24 * 60 * 60 * 1000
+    : NaN;
+  if (Number.isNaN(dueAtMs) || dueAtMs <= Date.now()) {
+    await cancelPickupReminder(orderNumber, orderItemId);
+    return;
+  }
+
+  const job: PickupReminderJob = {
+    type: "pickup_reminder",
+    order_number: orderNumber,
+    order_item_id: orderItemId,
+  };
+  await scheduleDelayedJob(job, dueAtMs);
+}
+
+export async function cancelPickupReminder(
+  orderNumber: string,
+  orderItemId: number
+): Promise<void> {
+  await getRedisClient().zrem(DELAYED_JOBS_KEY, pickupReminderMember(orderNumber, orderItemId));
 }
